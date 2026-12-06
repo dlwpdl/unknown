@@ -42,7 +42,7 @@ export function NearbyPlacesLocation({ location, analyticsId }: { location: Curr
 export function CityPopularPlaces({ cityId, page = 0 }: { cityId: string; page?: number }) {
   const { tr } = useLanguage(), { fontScale } = useWindowDimensions(), large = fontScale > 1.2;
   const router = useRouter(), { play } = useInteractionFeedback();
-  useCityPlacesRevision();
+  useCityPlacesRevision(cityId);
   const city = CITIES.find(item => item.id === cityId), location = useCurrentLocation(cityId, !!city);
   const [signals, setSignals] = useState<{ cityId: string; ids: string[] }>({ cityId: '', ids: [] });
   useEffect(() => {

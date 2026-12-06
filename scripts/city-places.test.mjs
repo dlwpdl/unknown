@@ -184,7 +184,7 @@ test('invalid more places cannot change the last valid catalog', () => {
     city => { city.morePlaces = null; },
     city => { city.morePlaces.push({ ...city.places[0] }); },
     city => { city.morePlaces.push({ ...city.extraPlaces[0] }); },
-    city => { city.morePlaces = Array.from({ length: 501 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` })); },
+    city => { city.morePlaces = Array.from({ length: 4501 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` })); city.moreRecommendations = []; city.morePhotos = []; },
     city => { city.moreRecommendations[0].placeId = city.extraPlaces[0].id; },
     city => { city.morePhotos[0].placeId = city.places[0].id; },
     city => { city.morePhotos[0].license = 'Unknown'; },
@@ -195,7 +195,8 @@ test('invalid more places cannot change the last valid catalog', () => {
     assert.equal(api.cityPlacesRevision(), before);
   }
   const { seed, city } = moreFixture();
-  city.morePlaces = Array.from({ length: 500 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
+  // 200 + 300 extra + 4,500 more: 5,000 places a city (owner 2026-12-06).
+  city.morePlaces = Array.from({ length: 4500 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
   city.moreRecommendations = []; city.morePhotos = [];
   assert.equal(data().replaceCityPlacesCatalog(seed, fixtureNow), true);
 });
@@ -1056,6 +1057,66 @@ test('saved DB photo and rating metadata is applied together on the next catalog
   assert.equal(api.replaceCityPlacesCatalog(next, fixtureNow), true);
   assert.equal(api.getCityPlaces('toronto').find(p => p.id === row.placeId).photo.imageSha256, 'd'.repeat(64));
   assert.equal(ratingsApi.getPlaceExternalRatings(rating.cityId, rating.placeId)[0].count, rating.count + 12);
+});
+
+// What get_city_place_catalog_city returns: the catalog's top-level fields with only that city's rows.
+function citySlice(full, cityId) {
+  const one = group => group && { ...group, cities: Object.hasOwn(group.cities, cityId) ? { [cityId]: group.cities[cityId] } : {} };
+  const out = { ...structuredClone(full), cities: { [cityId]: structuredClone(full.cities[cityId]) } };
+  if (full.externalRatings) out.externalRatings = full.externalRatings.filter(row => row.cityId === cityId);
+  if (full.photoCatalog) out.photoCatalog = { ...one(full.photoCatalog), ...(full.photoCatalog.additionalCatalog && { additionalCatalog: one(full.photoCatalog.additionalCatalog) }),
+    ...(full.photoCatalog.flickrCatalog && { flickrCatalog: one(full.photoCatalog.flickrCatalog) }) };
+  return out;
+}
+
+test('one city downloaded on its own replaces only that city', () => {
+  const ratings = JSON.parse(readFileSync(new URL('src/lib/place-external-ratings.json', root), 'utf8'));
+  const full = dailyCatalog(); full.photoCatalog = structuredClone(photos());
+  const row = full.photoCatalog.cities.toronto[0];
+  full.photoCatalog.cities.toronto = full.photoCatalog.cities.toronto.map(photo => photo.placeId === row.placeId ? { ...photo, imageSha256: 'e'.repeat(64) } : photo);
+  const rating = ratings.find(r => r.cityId === 'toronto'), other = ratings.find(r => r.cityId === 'vancouver');
+  full.externalRatings = [{ ...rating, count: rating.count + 7 }, other];
+  const { seed, city: vancouver, more } = moreFixture();
+  // Toronto's slice is a day newer and carries a 4,500-place tail (5,000 a city).
+  full.cities.toronto.morePlaces = [{ ...more, cityId: 'toronto', id: 'osm:node:999999999996', sourceUrl: 'https://www.openstreetmap.org/node/999999999996' }];
+  const ratingsApi = externalRatings(), api = module('src/lib/city-places.ts', { '@/lib/mock': { CITIES: cities }, './place-external-ratings': ratingsApi });
+  const vancouverBefore = JSON.stringify(api.getCityPlaces('vancouver')), revision = api.cityPlacesRevision();
+  const otherCount = ratingsApi.getPlaceExternalRatings(other.cityId, other.placeId)[0].count;
+  const toronto = citySlice(full, 'toronto');
+  assert.deepEqual(Object.keys(toronto.cities), ['toronto']);
+  assert.equal(api.replaceCityPlacesCatalog(toronto, fixtureNow), true);
+  assert.equal(api.cityPlacesRevision(), revision + 1);
+  assert.ok(api.getCityDiscoveryPlaces('toronto').some(place => place.id === 'osm:node:999999999996'));
+  assert.equal(api.getCityPlaces('toronto').find(p => p.id === row.placeId).photo.imageSha256, 'e'.repeat(64));
+  assert.equal(ratingsApi.getPlaceExternalRatings(rating.cityId, rating.placeId)[0].count, rating.count + 7);
+  // Vancouver keeps its own places and ratings until its own slice arrives.
+  assert.equal(JSON.stringify(api.getCityPlaces('vancouver')), vancouverBefore);
+  assert.equal(ratingsApi.getPlaceExternalRatings(other.cityId, other.placeId)[0].count, otherCount);
+  // The same slice again is not newer; an older Vancouver slice is still newer than Vancouver's bundled copy.
+  assert.equal(api.replaceCityPlacesCatalog(citySlice(full, 'toronto'), fixtureNow), false);
+  seed.collectedAt = new Date(fixtureTime - 1000).toISOString();
+  assert.equal(api.replaceCityPlacesCatalog(citySlice(seed, 'vancouver'), fixtureNow), true);
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(place => place.id === more.id));
+  assert.ok(api.getCityDiscoveryPlaces('toronto').some(place => place.id === 'osm:node:999999999996'));
+  assert.equal(vancouver.morePlaces.length, 1);
+  // A whole catalog no newer than a city already applied is not taken over it.
+  assert.equal(api.replaceCityPlacesCatalog(dailyCatalog(), fixtureNow), false);
+});
+
+test('a city slice with wrong rows leaves every city unchanged', () => {
+  const ratings = JSON.parse(readFileSync(new URL('src/lib/place-external-ratings.json', root), 'utf8'));
+  for (const bad of ['unknownCity', 'otherCityRating', 'photoForOtherCity', 'tooManyMore']) {
+    const full = dailyCatalog(); full.photoCatalog = structuredClone(photos());
+    const toronto = citySlice(full, 'toronto');
+    if (bad === 'unknownCity') toronto.cities = { atlantis: toronto.cities.toronto };
+    if (bad === 'otherCityRating') toronto.externalRatings = [ratings.find(r => r.cityId === 'vancouver')];
+    if (bad === 'photoForOtherCity') toronto.photoCatalog.cities.vancouver = full.photoCatalog.cities.vancouver;
+    if (bad === 'tooManyMore') toronto.cities.toronto.morePlaces = Array.from({ length: 4501 }, (_, index) => ({ ...toronto.cities.toronto.places[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
+    const api = data(), before = api.cityPlacesRevision(), places = JSON.stringify(api.getCityPlaces('toronto'));
+    assert.throws(() => api.replaceCityPlacesCatalog(toronto, fixtureNow), /INVALID_PLACE_CATALOG/, bad);
+    assert.equal(api.cityPlacesRevision(), before, bad);
+    assert.equal(JSON.stringify(api.getCityPlaces('toronto')), places, bad);
+  }
 });
 
 test('unsafe DB photo paths, wrong identities and invalid ratings leave the whole catalog unchanged', () => {

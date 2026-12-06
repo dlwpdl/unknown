@@ -1,0 +1,12 @@
+Every meetup tool is now free for everyone, including auto-approval, automatic waitlist invites, templates, repeating sessions, scheduled notices and attendance tracking, plus one co-host. Limits such as seats still depend on your plan.
+You can hand a meetup over to one of its members. Once they accept, they become the host and you stay on as a member.
+Hosts can open a date and place poll from the + menu in the meetup chat. Nobody can see who picked what, and the poll closes on its own a day before the earliest date option. If there’s a tie, the host decides.
+Pick Chilling when you create a meetup and you can open it from one screen with just a title, a time and a group size. In the full steps, choose a topic and we’ll fill in an example title and intro.
+The map and place screens now download places only for the city you’re looking at, so they use less data.
+If a host doesn’t answer a join request within 7 days, the request closes and we let you know.
+When you’re signed in and an event or place page has no open meetup, tap “Tell me when one opens” and you’ll get a notification when a public meetup opens there.
+The pass you get when a friend goes to their first meetup now lasts 4 weeks instead of 2.
+Business posts that can’t be messaged in Gling now show “Contact” when the post lists a phone number, email or KakaoTalk ID, so you can text, call or email. Tap a KakaoTalk ID to copy it, then paste it into Add by ID in KakaoTalk.
+Open a post and long-press its text to copy it.
+Choose a topic when you create a meetup to fill in info fields like what to bring or the cost per person, and they show up separately on the meetup screen.
+Notification settings now have a “Friend and bubble requests” switch that turns friend requests, folder invites and bubble chat requests on or off together.

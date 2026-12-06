@@ -83,7 +83,6 @@ function MeetupCreateForm() {
   const theme = useTheme(), router = useRouter(), clay = useClay();
   const { city } = useCommunityCity();
   const params = useLocalSearchParams();
-  useCityPlacesRevision();
   const { destination, invalid: invalidDestination } = resolveMeetupDestination(params as MeetupDestinationParams);
   const sourcePlace = destination?.kind === 'place' ? destination.place : null;
   const ticketmasterEventId = destination?.kind === 'event' ? destination.eventId : undefined, ticketmasterCityId = destination?.cityId;
@@ -99,6 +98,7 @@ function MeetupCreateForm() {
   // 바꾸기 picks this meetup's city without moving the person's community city; a place or event fixes its own city.
   const [cityId, setCityId] = useState<string | null>(null), [cityOpen, setCityOpen] = useState(false);
   const meetupCity = destination ? CITIES.find(item => item.id === destination.cityId && item.state === 'open') : invalidDestination ? undefined : CITIES.find(item => item.id === cityId && item.state === 'open') ?? city;
+  useCityPlacesRevision(meetupCity?.id);
   const [eventReady, setEventReady] = useState(!invalidDestination && !ticketmasterEventId), [eventError, setEventError] = useState(''), [eventAttempt, setEventAttempt] = useState(0);
   const now = useNow(), [sourceEvent, setSourceEvent] = useState<TicketmasterEvent | null>(null);
   const loadedEvent = useRef('');

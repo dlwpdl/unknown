@@ -48,7 +48,8 @@ type PlaceCatalog = {
   collectedAt: string; selectionRevision?: number; recommendationTheme?: 'photo-spots'; cities: Record<string, { coverage: string; places: CityPlace[]; regionalPlaces?: CityPlace[]; regionalPhotos?: PlacePhoto[]; recommendations?: PlaceRecommendation[]; diningRecommendations?: PlaceRecommendation[];
     // Places past the 200 that 1.4.4/1.4.5 accept per city; those apps ignore these fields.
     extraPlaces?: CityPlace[]; extraRecommendations?: PlaceRecommendation[]; extraPhotos?: PlacePhoto[];
-    // Up to 500 places past the 500 (200 + 300 extra) that 1.5.1 and earlier accept per city; those apps ignore these fields.
+    // Places past the 500 (200 + 300 extra) that 1.5.1 and earlier accept per city; those apps ignore these fields.
+    // Up to 4,500, so a city holds 5,000 (owner 2026-12-06 "다음 앱에 그 여유를 각도시별 5000개로 늘려"); 1.6.0 and earlier take 500.
     morePlaces?: CityPlace[]; moreRecommendations?: PlaceRecommendation[]; morePhotos?: PlacePhoto[] }>;
 };
 // Seoul has no places yet and stays out of the catalog: released apps reject a server payload with any other city set.
@@ -57,6 +58,12 @@ const withEmptyCities = (value: PlaceCatalog): PlaceCatalog => ({ ...value, citi
 const snapshot = withEmptyCities(bundledCatalog as PlaceCatalog);
 let catalog = snapshot;
 let photoCatalog = photoSnapshot as PhotoCatalog;
+// The app downloads one city at a time (get_city_place_catalog_city), so each city keeps the date of the copy it last applied.
+type CatalogStamp = Pick<PlaceCatalog, 'selectionRevision' | 'collectedAt'>;
+let cityStamps: Record<string, CatalogStamp> = {};
+const cityStamp = (cityId: string): CatalogStamp => cityStamps[cityId] ?? catalog;
+const isNewer = (next: CatalogStamp, current: CatalogStamp) => (next.selectionRevision ?? 0) > (current.selectionRevision ?? 0)
+  || ((next.selectionRevision ?? 0) === (current.selectionRevision ?? 0) && Date.parse(next.collectedAt) > Date.parse(current.collectedAt));
 export let CITY_PLACES_COLLECTED_AT = catalog.collectedAt;
 let revision = 0;
 const listeners = new Set<() => void>();
@@ -112,21 +119,25 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
       || !licensePath || license.pathname.replace(/\/$/, '') !== licensePath) invalid();
   };
   const catalogCities = CITIES.filter(city => !Object.hasOwn(withoutCatalog, city.id));
+  const keys = next?.cities && typeof next.cities === 'object' ? Object.keys(next.cities) : [];
+  // Either the whole catalog or one city's slice from get_city_place_catalog_city, which carries only that city's rows.
+  const slice = keys.length === 1 && catalogCities.length > 1, cityId = keys[0];
+  const targetCities = slice ? catalogCities.filter(city => city.id === cityId) : catalogCities;
   if (!next || !text(next.collectedAt, 80) || !Number.isFinite(Date.parse(next.collectedAt)) || Date.parse(next.collectedAt) > now + 300_000
-    || !next.cities || Object.keys(next.cities).length !== catalogCities.length || Object.keys(next.cities).some(id => !catalogCities.some(c => c.id === id))) invalid();
+    || !next.cities || keys.length !== targetCities.length || keys.some(id => !targetCities.some(c => c.id === id))) invalid();
   if (next.recommendationTheme !== 'photo-spots') return false;
-  const nextSelection = next.selectionRevision ?? 0, currentSelection = catalog.selectionRevision ?? 0;
+  const nextSelection = next.selectionRevision ?? 0;
   if (!Number.isSafeInteger(nextSelection) || nextSelection < 0) invalid();
-  // A catalog that would not replace the current one skips the full per-city validation below.
-  if (nextSelection < currentSelection || (nextSelection === currentSelection && Date.parse(next.collectedAt) <= Date.parse(catalog.collectedAt))) return false;
-  for (const city of catalogCities) {
+  // A catalog that would not replace the current one skips the full per-city validation below. A whole catalog must also be newer than every city slice.
+  if ((slice ? [cityStamp(cityId)] : [catalog, ...Object.values(cityStamps)]).some(current => !isNewer(next, current))) return false;
+  for (const city of targetCities) {
     const data = next.cities[city.id];
-    if (next.photoCatalog && (!next.photoCatalog.cities || Object.keys(next.photoCatalog.cities).length !== catalogCities.length)) invalid();
+    if (next.photoCatalog && (!next.photoCatalog.cities || Object.keys(next.photoCatalog.cities).length !== targetCities.length)) invalid();
     if (!data || !['municipal-boundary', 'city-center'].includes(data.coverage) || !Array.isArray(data.places) || !data.places.length || data.places.length > 200) invalid();
     const ids = new Set<string>();
     if (data.regionalPlaces !== undefined && (!Array.isArray(data.regionalPlaces) || data.regionalPlaces.length > 200)) invalid();
     if (data.extraPlaces !== undefined && (!Array.isArray(data.extraPlaces) || data.extraPlaces.length > 300)) invalid();
-    if (data.morePlaces !== undefined && (!Array.isArray(data.morePlaces) || data.morePlaces.length > 500)) invalid();
+    if (data.morePlaces !== undefined && (!Array.isArray(data.morePlaces) || data.morePlaces.length > 4500)) invalid();
     for (const rows of [data.places, data.regionalPlaces ?? [], data.extraPlaces ?? [], data.morePlaces ?? []]) {
       const seen = new Set<string>();
       for (const p of rows) {
@@ -150,7 +161,7 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
     const moreIds = new Set((data.morePlaces ?? []).map(place => place.id));
     if ([...extraIds].some(id => baseIds.has(id)) || [...moreIds].some(id => baseIds.has(id) || extraIds.has(id))) invalid();
     for (const [photos, photoIds, regional, max] of [...(next.photoCatalog ? [[next.photoCatalog.cities[city.id], baseIds, false, 200] as const] : []), ...(data.regionalPhotos !== undefined ? [[data.regionalPhotos, ids, true, 200] as const] : []),
-      ...(data.extraPhotos !== undefined ? [[data.extraPhotos, extraIds, false, 300] as const] : []), ...(data.morePhotos !== undefined ? [[data.morePhotos, moreIds, false, 500] as const] : [])]) {
+      ...(data.extraPhotos !== undefined ? [[data.extraPhotos, extraIds, false, 300] as const] : []), ...(data.morePhotos !== undefined ? [[data.morePhotos, moreIds, false, 4500] as const] : [])]) {
       const seenPhotos = new Set<string>();
       if (!Array.isArray(photos) || photos.length > max) invalid();
       for (const photo of photos) {
@@ -172,7 +183,7 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
         seenPhotos.add(photo.placeId);
       }
     }
-    for (const [picks, dining, pickIds, max] of [[data.recommendations, false, baseIds, 50], [data.diningRecommendations ?? [], true, baseIds, 200], [data.extraRecommendations ?? [], false, extraIds, 300], [data.moreRecommendations ?? [], false, moreIds, 500]] as const) {
+    for (const [picks, dining, pickIds, max] of [[data.recommendations, false, baseIds, 50], [data.diningRecommendations ?? [], true, baseIds, 200], [data.extraRecommendations ?? [], false, extraIds, 300], [data.moreRecommendations ?? [], false, moreIds, 4500]] as const) {
       if (!Array.isArray(picks) || picks.length > max) invalid();
       const selected = new Set<string>();
       for (const pick of picks!) {
@@ -204,10 +215,21 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
   if (next.externalRatings !== undefined) {
     if (!Array.isArray(next.externalRatings) || next.externalRatings.some(row => !row || typeof row !== 'object'
       || !next.cities[row.cityId]?.places.some(place => place.id === row.placeId && place.name === row.placeName))
-      || !replaceExternalPlaceRatings(next.externalRatings)) invalid();
+      || !replaceExternalPlaceRatings(next.externalRatings, slice ? cityId : undefined)) invalid();
   }
-  if (next.photoCatalog) photoCatalog = { ...next.photoCatalog, additionalCatalog: optional.additionalCatalog, flickrCatalog: optional.flickrCatalog };
-  catalog = withEmptyCities(next); CITY_PLACES_COLLECTED_AT = next.collectedAt; revision++;
+  if (slice) {
+    // A slice replaces only its own city's rows; other cities keep what they last applied.
+    const withCity = (group: { cities: Record<string, PlacePhoto[]> } | undefined, rows: PlacePhoto[] | undefined) => ({ cities: { ...group?.cities, [cityId]: rows ?? [] } });
+    if (next.photoCatalog) photoCatalog = { ...photoCatalog, cities: { ...photoCatalog.cities, [cityId]: next.photoCatalog.cities[cityId] },
+      additionalCatalog: withCity(photoCatalog.additionalCatalog, optional.additionalCatalog?.cities[cityId]), flickrCatalog: withCity(photoCatalog.flickrCatalog, optional.flickrCatalog?.cities[cityId]) };
+    catalog = { ...catalog, recommendationTheme: 'photo-spots', cities: { ...catalog.cities, [cityId]: next.cities[cityId] } };
+    cityStamps = { ...cityStamps, [cityId]: { selectionRevision: next.selectionRevision, collectedAt: next.collectedAt } };
+  } else {
+    if (next.photoCatalog) photoCatalog = { ...next.photoCatalog, additionalCatalog: optional.additionalCatalog, flickrCatalog: optional.flickrCatalog };
+    catalog = withEmptyCities(next); cityStamps = {};
+  }
+  // shortcut: one date for all cities, that of the copy applied last (the city on screen); give each city its own if a screen lists several.
+  CITY_PLACES_COLLECTED_AT = next.collectedAt; revision++;
   listeners.forEach(listener => listener());
   return true;
 }
@@ -216,8 +238,9 @@ function reviewedPicks(cityId: string): PlaceRecommendation[] {
   if (catalog.recommendationTheme !== 'photo-spots') return [];
   const current = catalog.cities[cityId].recommendations ?? [];
   // Bundled additions belong only to the same editorial selection.
-  const additions = (catalog.selectionRevision === (snapshot as PlaceCatalog).selectionRevision ? (snapshot as PlaceCatalog).cities[cityId].recommendations ?? [] : [])
-    .filter(pick => Date.parse(pick.verifiedAt) > Date.parse(catalog.collectedAt) && !current.some(item => item.placeId === pick.placeId));
+  const stamp = cityStamp(cityId);
+  const additions = (stamp.selectionRevision === (snapshot as PlaceCatalog).selectionRevision ? (snapshot as PlaceCatalog).cities[cityId].recommendations ?? [] : [])
+    .filter(pick => Date.parse(pick.verifiedAt) > Date.parse(stamp.collectedAt) && !current.some(item => item.placeId === pick.placeId));
   return [...current, ...additions].slice(0, 50);
 }
 
