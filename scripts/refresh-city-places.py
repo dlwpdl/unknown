@@ -15,8 +15,8 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = 'wjvahbdwmctzpkndqaxa'
-# Same limit as the octet_length(payload::text) check in supabase/migrations/20261116180000_city_place_catalog_4mb.sql; raise both together.
-CATALOG_DB_LIMIT = 4_000_000
+# Same limit as the octet_length(payload::text) check in supabase/migrations/20261206140000_city_place_catalog_split.sql; raise both together.
+CATALOG_DB_LIMIT = 16_000_000
 
 def https(value):
     if not isinstance(value, str) or len(value) > 2500: return False
@@ -242,8 +242,8 @@ def http(url, body, headers):
     cert = Path('/etc/ssl/cert.pem')
     context = ssl.create_default_context(cafile=str(cert) if cert.exists() else None)
     with urlopen(Request(url, data=body, headers=headers, method='GET' if body is None else 'POST'), context=context, timeout=60) as response:
-        raw = response.read(8_000_001)  # the published catalog was 1.6 MB on 2026-11-11 and grows with every discovered place
-    if len(raw) > 8_000_000: raise ValueError('PLACE_RESPONSE_TOO_LARGE')
+        raw = response.read(20_000_001)  # reads back the published catalog, which the database caps at 16 MB of jsonb text
+    if len(raw) > 20_000_000: raise ValueError('PLACE_RESPONSE_TOO_LARGE')
     return json.loads(raw)
 
 def current_catalog():
@@ -289,16 +289,25 @@ def operations_token():
     if key.returncode or not key.stdout.strip(): raise ValueError('SUPABASE_CONNECTION_REQUIRED')
     return key.stdout.strip()
 
+# The query API refuses request bodies over 3 MiB (413, measured 2026-12-06), so the catalog goes up in parts that stay
+# under it even at 4 UTF-8 bytes a character, and the database publishes the joined text only when its sha256 matches.
+PUBLISH_PART = 700_000
+
 def publish(payload, token=None):
     token = token or operations_token()
     body = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-    tag = '$city_' + hashlib.sha256(body.encode()).hexdigest()[:16] + '$'
-    if tag in body: raise ValueError('INVALID_PLACE_PAYLOAD')
-    query = f"""insert into private.city_place_catalog as current(id,payload,refreshed_on)
-      values(true,{tag}{body}{tag}::jsonb,(now() at time zone 'America/Vancouver')::date)
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    tag = '$city_' + digest[:16] + '$'
+    if tag[:-1] in body: raise ValueError('INVALID_PLACE_PAYLOAD')  # a part ending in the tag's start would close the quote early
+    send = lambda query: http(f'https://api.supabase.com/v1/projects/{PROJECT}/database/query', json.dumps({'query':query}, ensure_ascii=False).encode(), {'Content-Type':'application/json','Authorization':'Bearer '+token})
+    for part, start in enumerate(range(0, len(body), PUBLISH_PART)):
+        send(f"insert into private.city_place_catalog_upload(upload_id,part,body) values('{digest}',{part},{tag}{body[start:start+PUBLISH_PART]}{tag}) on conflict do nothing;")
+    return send(f"""with whole as (select string_agg(body,'' order by part) body from private.city_place_catalog_upload where upload_id='{digest}')
+      insert into private.city_place_catalog as current(id,payload,refreshed_on)
+      select true,body::jsonb,(now() at time zone 'America/Vancouver')::date from whole where encode(sha256(convert_to(body,'UTF8')),'hex')='{digest}'
       on conflict(id) do update set payload=excluded.payload,refreshed_on=excluded.refreshed_on,updated_at=now()
-      where current.refreshed_on < excluded.refreshed_on returning refreshed_on;"""
-    return http(f'https://api.supabase.com/v1/projects/{PROJECT}/database/query', json.dumps({'query':query}).encode(), {'Content-Type':'application/json','Authorization':'Bearer '+token})
+      where current.refreshed_on < excluded.refreshed_on returning refreshed_on;
+      delete from private.city_place_catalog_upload where upload_id='{digest}' or created_at < now() - interval '2 days';""")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
