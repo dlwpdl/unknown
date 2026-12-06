@@ -86,8 +86,8 @@ def build_catalog(seed, elements, now):
     if type(selection_revision) is not int or not 0 <= selection_revision <= 9007199254740991: raise ValueError('INVALID_SELECTION_REVISION')
     if not elements: raise ValueError('EMPTY_OSM_RESPONSE')
     for city in seed['cities'].values():
-        # extraPlaces: a city's places past the 200 that 1.4.4/1.4.5 accept; morePlaces: past the 500 that 1.5.1 and earlier accept. Older apps ignore each field.
-        for field, limit in [('regionalPlaces', 200), ('extraPlaces', 300), ('morePlaces', 500)]:
+        # extraPlaces: a city's places past the 200 that 1.4.4/1.4.5 accept; morePlaces: past the 500 that 1.5.1 and earlier accept, up to 5,000 a city that 1.7.0+ accepts (minimum build 87 on both stores). Older apps ignore each field.
+        for field, limit in [('regionalPlaces', 200), ('extraPlaces', 300), ('morePlaces', 4500)]:
             rows = city.get(field, [])
             if not isinstance(rows, list) or len(rows) > limit or any(not isinstance(p, dict) or not isinstance(p.get('id'), str) for p in rows): raise ValueError('INVALID_PLACE_CATALOG')
     expected = {p['id'] for city in seed['cities'].values() for p in [*city['places'], *city.get('regionalPlaces', []), *city.get('extraPlaces', []), *city.get('morePlaces', [])]}
@@ -171,7 +171,7 @@ def build_catalog(seed, elements, now):
         if 'morePlaces' in city: result['cities'][city_id]['morePlaces'] = more_places
         for field in ['recommendations', *[f for f in ['diningRecommendations', 'extraRecommendations', 'moreRecommendations'] if f in city]]:
             picks = city.get(field, [])
-            if not isinstance(picks, list) or len(picks) > {'diningRecommendations': 200, 'extraRecommendations': 300, 'moreRecommendations': 500}.get(field, 50): raise ValueError('CITY_RECOMMENDATIONS_NOT_VERIFIED')
+            if not isinstance(picks, list) or len(picks) > {'diningRecommendations': 200, 'extraRecommendations': 300, 'moreRecommendations': 4500}.get(field, 50): raise ValueError('CITY_RECOMMENDATIONS_NOT_VERIFIED')
             targets = {p['id'] for p in {'extraRecommendations': extra, 'moreRecommendations': more}.get(field, city['places'])}
             # A pick follows its place: one dropped from the published list (closed, or already in an earlier list) drops its pick too.
             shown = {p['id'] for p in {'extraRecommendations': extra_places, 'moreRecommendations': more_places}.get(field, places)}
@@ -202,7 +202,7 @@ def build_catalog(seed, elements, now):
             result['cities'][city_id]['extraPhotos'] = deepcopy([photo for photo in rows if photo['placeId'] in current])
         if 'morePhotos' in city:
             rows = city['morePhotos']
-            validate_photos(rows, city_id, {p['id'] for p in city.get('morePlaces', [])}, limit=500)
+            validate_photos(rows, city_id, {p['id'] for p in city.get('morePlaces', [])}, limit=4500)
             current = {p['id'] for p in result['cities'][city_id].get('morePlaces', [])}
             result['cities'][city_id]['morePhotos'] = deepcopy([photo for photo in rows if photo['placeId'] in current])
     if 'photoCatalog' in seed:

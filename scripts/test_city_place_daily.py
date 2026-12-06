@@ -200,7 +200,7 @@ class DailyPlaces(unittest.TestCase):
         removed = m.build_catalog(seed, closed, now)['cities']['vancouver']
         self.assertEqual((removed['extraPlaces'], removed['extraRecommendations'], removed['extraPhotos']), ([], [], []))
 
-    def test_more_places_carry_picks_photos_and_osm_facts_past_the_500_installed_apps_accept(self):
+    def test_more_places_carry_picks_photos_and_osm_facts_up_to_5000_a_city(self):
         m = implementation(); seed, osm, now = self.fixture()
         city = seed['cities']['vancouver']
         bar = dict(city['places'][0], id='osm:node:3', name='Fixture Bar', category='food', nightlife=True, address='1 Bar St', sourceUrl='https://www.openstreetmap.org/node/3')
@@ -224,7 +224,7 @@ class DailyPlaces(unittest.TestCase):
         for mutate in [lambda c: c['moreRecommendations'][0].update(placeId='osm:node:1'),
                        lambda c: c['morePhotos'][0].update(placeId='osm:node:1'),
                        lambda c: c['morePlaces'].append(dict(cafe)),
-                       lambda c: c.update(morePlaces=[dict(cafe, id=f'osm:node:{i}', sourceUrl=f'https://www.openstreetmap.org/node/{i}') for i in range(10, 511)])]:
+                       lambda c: c.update(morePlaces=[dict(cafe, id=f'osm:node:{i}', sourceUrl=f'https://www.openstreetmap.org/node/{i}') for i in range(10, 4511)])]:
             bad = json.loads(json.dumps(seed)); mutate(bad['cities']['vancouver'])
             with self.assertRaises(ValueError): m.build_catalog(bad, osm, now)
         closed = json.loads(json.dumps(osm)); closed[-1]['tags']['closed'] = 'yes'
