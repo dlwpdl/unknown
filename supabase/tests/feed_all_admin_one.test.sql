@@ -41,7 +41,15 @@ update public.posts set sort_at=now()+interval '9 hours' where id='c6062000-0000
 select is(pg_temp.shown(null,null,false),'02,04','a bumped old admin post does not take the 전체 spot (latest)');
 select is(pg_temp.shown(null,null,true),'02,04','popular 전체 still shows the newest admin post');
 
+-- The owner's TripleUp intro stays in 전체 next to the one admin post and never takes that spot (owner 2026-12-06 "트리플업은예외").
+insert into public.posts(id,author_id,city_id,tag_id,title,body,status,created_at) values
+ ('c6062000-0000-4000-8000-000000000006','c6060000-0000-4000-8000-000000000001','vancouver',1,'트리플업앤코 · 한개점검 소개','본문','published',now()-interval '30 minutes');
+update public.posts set sort_at=now()+interval '10 hours' where id='c6062000-0000-4000-8000-000000000006';
+select is(pg_temp.shown(null,null,false),'02,04,06','the TripleUp intro shows in 전체 next to the one admin post (latest)');
+select is(pg_temp.shown(null,null,true),'02,04,06','the TripleUp intro shows in 전체 next to the one admin post (popular)');
+
 select ok(not has_function_privilege('anon','private.feed_admin_pick(text)','execute'),'clients cannot call the pick directly');
+select ok(not has_function_privilege('anon','private.feed_admin_kept()','execute'),'clients cannot call the kept list directly');
 
 select * from finish();
 rollback;
