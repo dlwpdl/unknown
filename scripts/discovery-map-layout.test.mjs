@@ -24,6 +24,8 @@ const text = node => node == null || typeof node === 'boolean' ? '' : typeof nod
 // The filter sheet's own 지도 보기, not the header's list/map switch with the same name.
 const modalControl = (tree, label) => control(nodes(tree).find(node => node.type === 'Modal' && node.props.visible), label);
 const emptyCards = tree => [...nodes(tree), ...nodes(nodes(tree).find(node => node.type === 'FlatList')?.props.ListEmptyComponent)].filter(node => node.type === 'StateCard');
+// The filter button's name carries how many things are on (owner 2026-12-06), so this finds it whatever the count.
+const openFilters = (view, tree) => { nodes(tree).find(node => node.props?.accessibilityLabel?.startsWith?.('분류와 날짜 필터 열기')).props.onPress(); return view.render(); };
 const control = (tree, label) => { const result = nodes(tree).find(node => node.props?.accessibilityLabel === label || node.type === 'Pressable' && text(node).trim() === label); assert.ok(result, `Missing control: ${label}`); return result; };
 
 // Render the actual route and run its handlers; only native/external services are replaced.
@@ -49,7 +51,7 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
     'expo-router': { useFocusEffect: fn => focusEffects.push(fn), useIsFocused: () => focused, useLocalSearchParams: () => routeParams, useRouter: () => router },
     '@/lib/mock': { CITIES: cities },
     '@/constants/theme': { Colors: { dark: { ...theme, card: '#171722' }, light: theme } }, '@/constants/design-system': designSystem, '@/hooks/use-language': { useLanguage: () => ({ tr }) },
-    '@/components/analytics-controls': { FlatList: 'FlatList', ScrollView: 'ScrollView', Pressable: 'Pressable' }, '@/components/page-header': { PageHeader: 'PageHeader' },
+    '@/components/analytics-controls': { FlatList: 'FlatList', ScrollView: 'ScrollView', Pressable: 'Pressable', SwitchMark: 'SwitchMark' }, '@/components/page-header': { PageHeader: 'PageHeader' },
     '@/components/selection-chip': { SelectionChip: 'Pressable' }, '@/components/disclosure': { animateLayout() {}, Disclosure: 'Disclosure' },
     '@/components/chilling-date-input': { ChillingDateInput: 'ChillingDateInput' }, '@/lib/chilling-date': chillingDate,
     '@/lib/delivery-partners': { DELIVERY_PARTNERS: [], deliveryPartnerPlace: () => undefined },
@@ -87,7 +89,7 @@ test('main categories toggle independently and event dates belong to the festiva
   control(tree, '분류와 날짜 필터 열기').props.onPress(); tree = view.render();
   assert.ok(nodes(tree).some(node => node.type === 'Modal' && node.props.visible));
   // QA A-map-03: the sheet is named for what it shows, and the TOP 50 note opens in place instead of a system dialog.
-  assert.ok(nodes(tree).some(node => node.props?.accessibilityRole === 'header' && node.props.children === '분류'));
+  assert.ok(nodes(tree).some(node => node.props?.accessibilityRole === 'header' && node.props.children === '필터'));
   assert.equal(nodes(tree).find(node => node.type === 'Disclosure')?.props.title, 'TOP 50 선정 배지 안내');
   control(tree, '나이트라이프').props.onPress(); tree = view.render();
   control(tree, '카페').props.onPress(); tree = view.render();
@@ -99,7 +101,7 @@ test('main categories toggle independently and event dates belong to the festiva
   control(tree, '오늘').props.onPress(); tree = view.render();
   control(tree, '지도 보기').props.onPress(); tree = view.render();
   assert.ok(!nodes(tree).some(node => node.type === 'Modal'));
-  assert.equal(control(tree, '분류와 날짜 필터 열기').props.accessibilityState.expanded, false);
+  assert.equal(control(tree, '분류와 날짜 필터 열기, 4개 켜짐').props.accessibilityState.expanded, false, 'three chips and a date other than the festival default');
   assert.ok(view.feedback.length >= 5);
 });
 
@@ -121,7 +123,7 @@ test('the quick category row preserves the owner-selected restaurant, cafe, fest
   const tree = mount().render();
   const row = nodes(tree).find(node => node.type === 'ScrollView' && node.props.horizontal);
   // The live-map chips (말풍선, 근처 모임) are for members only, so a guest sees the row as before.
-  assert.deepEqual(children(row).filter(Boolean).map(node => node.props.accessibilityLabel), ['보여 줄 곳, 모두', '전체', '지금 영업 중', '다녀온 곳', 'TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']);
+  assert.deepEqual(children(row).filter(Boolean).map(node => node.props.accessibilityLabel), ['보여 줄 곳, 모두', '전체', '다녀온 곳', 'TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']);
 });
 
 test('Visited (다녀온 곳) selects only attested map pins while dining, cafe and All remain independent', () => {
@@ -190,7 +192,7 @@ test('an explicit event date is cleared on All and cannot remain active in housi
 test('custom dates validate before closing and reset clears both category and date choices', () => {
   const view = mount(); let tree = view.render();
   control(tree, '페스티벌').props.onPress(); tree = view.render();
-  control(tree, '분류와 날짜 필터 열기').props.onPress(); tree = view.render();
+  control(tree, '분류와 날짜 필터 열기, 1개 켜짐').props.onPress(); tree = view.render();
   control(tree, '날짜 지정').props.onPress(); tree = view.render();
   // QA A-map-03: the day comes from the calendar, and the one-year bound still holds before the sheet closes.
   const picker = () => nodes(tree).find(node => node.type === 'ChillingDateInput');
@@ -204,7 +206,9 @@ test('custom dates validate before closing and reset clears both category and da
   picker().props.onChange(chillingDate.parseLocalDay(tomorrow)); tree = view.render();
   modalControl(tree, '지도 보기').props.onPress(); tree = view.render();
   assert.ok(!nodes(tree).some(node => node.type === 'Modal'));
-  control(tree, '분류와 날짜 필터 열기').props.onPress(); tree = view.render();
+  const button = control(tree, '분류와 날짜 필터 열기, 2개 켜짐');
+  assert.equal(text(button).trim(), '2', 'the button shows the count: 페스티벌 and its own date');
+  button.props.onPress(); tree = view.render();
   control(tree, '초기화').props.onPress(); tree = view.render();
   assert.equal(control(tree, '전체').props.accessibilityState.selected, true);
   assert.deepEqual(Array.from(view.days), []);
@@ -382,7 +386,7 @@ test('coming back to the map refreshes quietly; only a view with nothing to show
   await new Promise(setImmediate); tree = view.render();
   assert.ok(emptyCard(tree));
   control(tree, '카페').props.onPress(); tree = view.render();
-  assert.ok(covered(tree), 'a new filter has nothing to show yet, so it waits under the loader');
+  assert.ok(!covered(tree), 'a chip tap filters what is already loaded, so nothing waits under the loader (owner 2026-12-06 lag)');
 });
 
 test('approved distance appears on place cards and unknown locations do not show a made-up value', () => {
@@ -413,7 +417,7 @@ test('delivery-only discount sorting preserves the default nearest order and res
   let tree = view.render();
   assert.ok(!nodes(tree).some(node => node.props?.accessibilityLabel === '할인율 높은 순'));
   control(tree, '배달 할인').props.onPress(); tree = view.render();
-  assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.snap, 'half', 'a category tap raises the list half way');
+  assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.snap, 'closed', 'a chip tap no longer opens the list (owner 2026-12-06 lag)');
   control(tree, '내 위치 사용').props.onPress();
   await new Promise(setImmediate); tree = view.render();
   const data = () => nodes(tree).find(node => node.type === 'FlatList').props.data.map(item => item.title);
@@ -542,10 +546,15 @@ test('지금 영업 중 removes closed and unknown places from the map and keeps
   const view = mount({ places: [fixturePlace(1, { name: 'Always open', openingHours: '24/7' }), fixturePlace(2, { name: 'Closed all week', openingHours: 'Mo-Su off' }), fixturePlace(3, { name: 'No hours' }), fixturePlace(4, { name: 'Unreadable', openingHours: 'sunrise-sunset' })] });
   let tree = view.render();
   assert.equal(pinsOf(tree).length, 4);
+  assert.ok(!nodes(tree).some(node => node.props?.analyticsId === 'discovery.open-now'), 'it left the chip row for the filter sheet (owner 2026-12-06)');
+  tree = openFilters(view, tree);
   const chip = control(tree, '지금 영업 중');
-  assert.equal(chip.props.accessibilityState.selected, false);
+  assert.equal(chip.props.accessibilityRole, 'switch');
+  assert.equal(chip.props.accessibilityState.checked, false);
+  assert.equal(nodes(chip).find(node => node.type === 'SwitchMark').props.value, false, 'the switch only shows the row\'s state');
   chip.props.onPress(); tree = view.render();
-  assert.equal(control(tree, '지금 영업 중').props.accessibilityState.selected, true);
+  assert.equal(control(tree, '지금 영업 중').props.accessibilityState.checked, true);
+  assert.ok(control(tree, '분류와 날짜 필터 열기, 1개 켜짐'));
   assert.deepEqual(pinsOf(tree), ['Always open']);
   assert.deepEqual(listOf(tree), ['Always open']);
   const row = footerOf(tree).find(node => node.props?.analyticsId === 'discovery.unknown-hours');
@@ -557,40 +566,35 @@ test('지금 영업 중 removes closed and unknown places from the map and keeps
   assert.ok(!footerOf(tree).some(node => node.props?.analyticsId === 'discovery.unknown-hours'), 'the row moves above the places it opened');
   control(tree, '지금 영업 중').props.onPress(); tree = view.render();
   assert.equal(pinsOf(tree).length, 4);
-  assert.deepEqual(view.feedback, ['selection', 'selection', 'selection']);
+  assert.deepEqual(view.feedback, ['selection', 'selection', 'selection', 'selection']);
 });
 
-test('price chips show without a category once a place has a price, select several levels, and an empty result offers 가격 필터 풀기', async () => {
+test('price levels sit in the filter sheet once a place has a price, add up, and an empty result offers 가격 필터 풀기 (owner 2026-12-06)', async () => {
   const places = [fixturePlace(1, { name: 'Cheap lunch', priceLevel: 1, subcategories: ['lunch'] }), fixturePlace(2, { name: 'Date night', priceLevel: 3, subcategories: ['date', 'dinner'] }), fixturePlace(3, { name: 'No price' }),
     fixturePlace(4, { name: 'Cafe', category: 'cafe' })];
   const view = mount({ places }); let tree = view.render();
-  const priceChip = tree => nodes(tree).some(node => /^가격( 필터| .+, 바꾸기)$/.test(node.props?.accessibilityLabel ?? ''));
-  const sheet = () => nodes(tree).find(node => node.type === 'PriceSheet');
-  const pick = levels => { control(tree, priceChipLabel(tree)).props.onPress(); tree = view.render(); sheet().props.onDraft(levels); tree = view.render(); sheet().props.onApply(sheet().props.draft); tree = view.render(); };
-  const priceChipLabel = tree => nodes(tree).find(node => /^가격( 필터| .+, 바꾸기)$/.test(node.props?.accessibilityLabel ?? '')).props.accessibilityLabel;
+  const level = n => nodes(tree).find(node => node.props?.accessibilityLabel === `가격대 ${n}단계`);
+  const overlay = () => nodes(nodes(tree).find(node => node.props?.testID === 'map-filter-overlay'));
   const header = () => text(nodes(tree).find(node => node.type === 'FlatList').props.ListHeaderComponent);
-  assert.ok(priceChip(tree), 'the price chip shows before any category once a place has a price (owner 2026-11-13)');
-  assert.equal(sheet().props.draft, null, 'the sheet starts closed');
-  assert.equal(sheet().props.analyticsId, 'discovery.price');
-  assert.ok(!header().includes('가격 정보가 있는 곳만 보여요'));
   control(tree, '레스토랑').props.onPress(); tree = view.render();
   view.readResults(); await new Promise(setImmediate); tree = view.render();
-  assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.snap, 'half');
-  assert.ok(nodes(nodes(tree).find(node => node.props?.testID === 'map-filter-overlay')).some(node => node.props?.analyticsId === 'discovery.subcategory'), 'sub-filters sit right under the big chips, not only in the list (owner 2026-11-05)');
+  assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.snap, 'closed', 'a chip tap leaves the list closed');
+  assert.ok(overlay().some(node => node.props?.analyticsId === 'discovery.subcategory'), 'sub-filters sit right under the big chips, not only in the list (owner 2026-11-05)');
   assert.deepEqual(nodes(tree).filter(node => node.props?.analyticsId === 'discovery.subcategory' && node.props.accessibilityLabel).map(node => node.props.accessibilityLabel), ['점심', '저녁', '데이트'], 'only sub-filters some place has');
-  assert.ok(priceChip(tree), 'and stays with a priced category');
-  control(tree, '가격 필터').props.onPress(); tree = view.render();
-  assert.deepEqual(Array.from(sheet().props.draft), [], 'the chip opens the sheet with the current levels');
-  assert.ok(view.feedback.includes('selection'));
-  sheet().props.onDraft([1, 2]); tree = view.render();
-  assert.deepEqual(listOf(tree), ['Cheap lunch', 'Date night', 'No price'], 'a draft changes nothing until it is applied');
-  sheet().props.onApply(sheet().props.draft); tree = view.render();
-  assert.equal(sheet().props.draft, null, 'applying closes the sheet');
-  assert.ok(nodes(tree).some(node => node.props?.accessibilityLabel === '가격 $–$$, 바꾸기'));
+  assert.ok(!overlay().some(node => ['discovery.price', 'discovery.status', 'discovery.open-now'].includes(node.props?.analyticsId)), 'the sub-chip row holds sub-categories only');
+  assert.equal(level(1), undefined, 'price waits in the filter sheet');
+  tree = openFilters(view, tree);
+  assert.equal(level(1).props.analyticsId, 'discovery.price');
+  assert.ok(!header().includes('가격 정보가 있는 곳만 보여요'));
+  const before = view.feedback.length;
+  level(1).props.onPress(); tree = view.render(); level(2).props.onPress(); tree = view.render();
+  assert.equal(view.feedback.length, before + 2);
+  assert.equal(level(2).props.accessibilityState.selected, true);
   assert.deepEqual(listOf(tree), ['Cheap lunch'], 'places without a price leave while a price is chosen');
   assert.deepEqual(pinsOf(tree), ['Cheap lunch']);
   assert.ok(header().includes('가격 정보가 있는 곳만 보여요'), 'the list says why places without a price left');
-  pick([2, 4]);
+  assert.ok(control(tree, '분류와 날짜 필터 열기, 2개 켜짐'), 'the category and the price count once each');
+  level(1).props.onPress(); tree = view.render(); level(2).props.onPress(); tree = view.render(); level(4).props.onPress(); tree = view.render();
   assert.deepEqual(listOf(tree), []);
   const empty = emptyCards(tree).find(node => node.props.actionLabel === '가격 필터 풀기');
   assert.ok(empty, 'an empty price result can be cleared in one tap');
@@ -601,7 +605,7 @@ test('price chips show without a category once a place has a price, select sever
   control(tree, '점심').props.onPress(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Cheap lunch', 'Date night'], 'sub-filters add up');
   control(tree, '레스토랑').props.onPress(); control(tree, '카페').props.onPress(); tree = view.render();
-  assert.ok(!priceChip(tree) && !nodes(tree).some(node => node.props?.analyticsId === 'discovery.subcategory'), 'a category with no values shows neither row');
+  assert.ok(!level(1) && !nodes(tree).some(node => node.props?.analyticsId === 'discovery.subcategory'), 'a category with no values shows neither');
   assert.deepEqual(listOf(tree), ['Cafe'], 'leftover sub-filters never hide another category');
 });
 
@@ -645,7 +649,6 @@ test('category chips show the 3D icon in the icon spot and each press replays on
   assert.equal(name('다녀온 곳').props.children, '다녀온 곳', 'the name under the logo is Korean and a screen reader says the same name (QA C15-1)');
   assert.equal(control(tree, '다녀온 곳').props.accessibilityLabel, '다녀온 곳');
   assert.equal(Object.assign({}, ...[name('카페').props.style].flat(Infinity)).borderWidth, 1, 'every name has an edge so a white chip still reads on a light map (QA H43-2)');
-  assert.equal(icon(tree, '지금 영업 중').props.id, 'open', '지금 영업 중 draws the desk clock');
   for (const label of ['TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']) assert.equal(icon(tree, label).props.play, 0, label);
   control(tree, '카페').props.onPress(); tree = view.render();
   const first = icon(tree, '카페').props.play;
@@ -814,10 +817,15 @@ test('M1: 뜨는 중·인기 show on the pin and the card and filter the list; a
   assert.ok(pin(markers(), 'Place 2').sublabel.startsWith('인기 · '), 'the second line leads with the state');
   assert.equal(pin(markers(), 'Place 3').statusColor, discovery.PLACE_STATUS.trending.color);
   assert.ok(pin(markers(), 'Place 3').sublabel.startsWith('뜨는 중 · '));
-  assert.equal(pin(markers(), 'Place 1').statusColor, undefined, 'a save count alone is no state');
-  assert.ok(!pin(markers(), 'Place 1').sublabel.includes('·'));
+  // 로우키 (owner 2026-12-06): two members saved it, yet it is on neither list.
+  assert.equal(pin(markers(), 'Place 1').statusColor, discovery.PLACE_STATUS.lowkey.color);
+  assert.ok(pin(markers(), 'Place 1').sublabel.startsWith('로우키 · '));
+  assert.equal(pin(markers(), 'Place 4').statusColor, undefined, 'no saves, no state');
   const chip = label => nodes(tree).find(node => node.props?.accessibilityLabel === label);
-  assert.ok(chip('뜨는 중') && chip('인기'));
+  assert.equal(chip('인기'), undefined, 'states left the chip rows for the filter sheet');
+  tree = openFilters(view, tree);
+  assert.ok(chip('뜨는 중') && chip('인기') && chip('로우키'));
+  assert.equal(chip('새로 생김, 아직 없어요').props.disabled, true, 'a state no place has yet stays, dimmed');
   assert.equal(chip('인기').props.analyticsId, 'discovery.status', 'its own target, registered by the same migration as the state rule');
   assert.ok(chip('인기').props.style.flat().some(style => style?.minHeight === 44), 'a 44pt target');
   chip('인기').props.onPress(); tree = view.render();
@@ -827,8 +835,10 @@ test('M1: 뜨는 중·인기 show on the pin and the card and filter the list; a
   assert.ok(view.feedback.includes('selection'));
   chip('인기').props.onPress(); tree = view.render();
   assert.equal(listOf(tree).length, 4, 'pressing it again clears it');
+  chip('로우키').props.onPress(); tree = view.render();
+  assert.deepEqual(listOf(tree), ['Place 1']);
   chip('뜨는 중').props.onPress(); tree = view.render();
-  assert.deepEqual(listOf(tree), ['Place 3']);
+  assert.deepEqual(listOf(tree), ['Place 3'], 'one state at a time');
   const card = view.renderCard(nodes(tree).find(node => node.type === 'FlatList').props.data[0], null, { saverCount: 12, status: 'popular' }, 'popular');
   const listed = nodes(tree).find(node => node.type === 'FlatList').props;
   assert.equal(nodes(listed.renderItem({ item: listed.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryCard').props.status, 'trending', 'the list hands each card its state');
@@ -837,14 +847,16 @@ test('M1: 뜨는 중·인기 show on the pin and the card and filter the list; a
   assert.equal(nodes(line).find(node => node.type === 'View' && node !== line).props.style.flat().at(-1).backgroundColor, discovery.PLACE_STATUS.popular.color, 'the same colour as the pin');
 
   const unknown = mount({ places, loadSaves: async () => new Map([['osm:node:2', { saverCount: 12, status: null }]]) });
-  tree = unknown.render(); unknown.readSaves(); await new Promise(setImmediate); tree = unknown.render();
-  assert.equal(chip('인기'), undefined, 'no place has it, so no chip');
+  tree = unknown.render(); unknown.readSaves(); await new Promise(setImmediate); tree = openFilters(unknown, unknown.render());
+  assert.equal(chip('인기'), undefined, 'no place has it, so it cannot be chosen');
+  assert.equal(chip('인기, 아직 없어요').props.accessibilityState.disabled, true);
 
   for (const loadSaves of [async () => null, async () => { throw new Error('offline'); }]) {
     const old = mount({ places, loadSaves });
-    tree = old.render(); old.readSaves(); await new Promise(setImmediate); tree = old.render();
+    tree = old.render(); old.readSaves(); await new Promise(setImmediate); tree = openFilters(old, old.render());
     assert.equal(chip('인기'), undefined);
     assert.equal(chip('뜨는 중'), undefined);
+    assert.equal(chip('로우키, 아직 없어요').props.disabled, true);
     assert.ok(markers().every(marker => marker.statusColor === undefined && !marker.sublabel.includes('·')));
     assert.equal(listOf(tree).length, 4);
   }
@@ -855,7 +867,7 @@ test('M1: an empty result under a state filter offers to clear it, and the choic
   let answer = new Map([['osm:node:2', { saverCount: 12, status: 'popular' }]]);
   const view = mount({ places, loadSaves: async () => answer });
   let tree = view.render();
-  view.readResults(); view.readSaves(); await new Promise(setImmediate); tree = view.render();
+  view.readResults(); view.readSaves(); await new Promise(setImmediate); tree = openFilters(view, view.render());
   const chip = label => nodes(tree).find(node => node.props?.accessibilityLabel === label);
   chip('인기').props.onPress(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Place 2']);
@@ -883,6 +895,7 @@ test('새로 생김·친구가 저장·요즘 뜨는 곳 (owner 2026-11-13): ope
   const chip = label => nodes(tree).find(node => node.props?.accessibilityLabel === label);
   const pin = label => Array.from(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers).find(marker => marker.label === label);
   assert.equal(view.readFriends(), undefined, 'a signed-out visitor never reads friends');
+  tree = openFilters(view, tree);
   assert.ok(chip('새로 생김') && chip('뜨는 중'));
   assert.equal(chip('친구가 저장'), undefined);
   assert.equal(pin('Place 1').statusColor, discovery.PLACE_STATUS.new.color);

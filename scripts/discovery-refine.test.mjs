@@ -65,9 +65,17 @@ test('place states: 새로 생김 within 90 days of opening, 뜨는 중 from the
   assert.deepEqual(placeStatuses(undefined, 'trending', false, now), ['trending']);
   assert.deepEqual(placeStatuses(undefined, 'popular', true, now), ['popular', 'friends']);
   assert.deepEqual(placeStatuses({ ...opened('2026-11-01'), ...hot('2026-11-01') }, 'popular', true, now), ['new', 'trending', 'popular', 'friends'], 'the pin shows the first; every filter still finds it');
+  // 로우키 (owner 2026-12-06): two or more members keep it saved, yet it is in neither the 뜨는 중 nor the 인기 list.
+  assert.deepEqual(placeStatuses(undefined, null, false, now, 2), ['lowkey']);
+  assert.deepEqual(placeStatuses(opened('2026-11-01'), null, true, now, 7), ['new', 'lowkey', 'friends']);
+  assert.deepEqual(placeStatuses(undefined, null, false, now, 1), [], 'one saver is not enough');
+  assert.deepEqual(placeStatuses(undefined, null, false, now), [], 'an older server sends no count');
+  assert.deepEqual(placeStatuses(undefined, 'trending', false, now, 9), ['trending'], 'on the 뜨는 중 list it is not low-key');
+  assert.deepEqual(placeStatuses(undefined, 'popular', false, now, 9), ['popular'], 'on the 인기 list it is not low-key');
+  assert.deepEqual(placeStatuses(hot('2026-11-01'), null, false, now, 9), ['trending'], 'an outside mention makes it 뜨는 중, not low-key');
   for (const id of Object.keys(PLACE_STATUS)) {
     assert.match(PLACE_STATUS[id].color, /^#[0-9A-F]{6}$/, 'a plain hex value crosses into the map');
     for (const text of [PLACE_STATUS[id].label, PLACE_STATUS[id].empty]) assert.ok(uiEnglish[text], `English for ${text}`);
   }
-  assert.equal(new Set(Object.values(PLACE_STATUS).map(value => value.color)).size, 4, 'each state has its own colour');
+  assert.equal(new Set(Object.values(PLACE_STATUS).map(value => value.color)).size, 5, 'each state has its own colour');
 });
