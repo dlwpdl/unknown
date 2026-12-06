@@ -34,6 +34,13 @@ select is(pg_temp.shown(null,'한개점검',false),'01,02,03,04','search in 전�
 update public.posts set status='removed' where id='c6062000-0000-4000-8000-000000000003';
 select is(pg_temp.shown(null,null,false),'02,04','the next newest admin post fills the one 전체 spot');
 
+-- An old admin post bumped to the top must not take the spot: popular only ranks the last 7 days, so it would empty 전체 there.
+insert into public.posts(id,author_id,city_id,tag_id,title,body,status,created_at) values
+ ('c6062000-0000-4000-8000-000000000005','c6060000-0000-4000-8000-000000000001','vancouver',1,'한개점검 끌어올린 옛 글','본문','published',now()-interval '10 days');
+update public.posts set sort_at=now()+interval '9 hours' where id='c6062000-0000-4000-8000-000000000005';
+select is(pg_temp.shown(null,null,false),'02,04','a bumped old admin post does not take the 전체 spot (latest)');
+select is(pg_temp.shown(null,null,true),'02,04','popular 전체 still shows the newest admin post');
+
 select ok(not has_function_privilege('anon','private.feed_admin_pick(text)','execute'),'clients cannot call the pick directly');
 
 select * from finish();
