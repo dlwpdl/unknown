@@ -38,7 +38,7 @@ export default function PlacesScreen() {
 }
 
 function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; nearby?: boolean }) {
-  useCityPlacesRevision();
+  useCityPlacesRevision(city?.id);
   const { tr, language, locale: appLocale } = useLanguage();
   const categories: { id: PlaceCategory; label: string }[] = [
     { id: 'all', get label() { return nearby ? tr("전체") : tr("TOP 50"); } }, { id: 'food', get label() { return tr("레스토랑"); } }, { id: 'cafe', get label() { return tr("카페"); } }, { id: 'places', get label() { return tr("가볼 만한 곳"); } },

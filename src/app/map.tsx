@@ -294,7 +294,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
 
   // Map lag 2026-11-11 (owner "화면 통째로 다시 계산"): the places, list and pins below are rebuilt only when something they show changes,
   // not on a pan, a layout pass or a live-map refresh. A new place catalog comes in as a new revision.
-  const placesRevision = useCityPlacesRevision();
+  const placesRevision = useCityPlacesRevision(city.id);
   const { catalogItems, targetItem } = useMemo(() => {
     void placesRevision;
     const catalogPlaces = getCityDiscoveryPlaces(city.id);

@@ -55,7 +55,6 @@ import { supabase } from '@/lib/supabase';
 import { INSTAGRAM_LINK_SVG, instagramPostLink } from '../../../supabase/functions/_shared/post-links';
 
 export default function PlaceDetailScreen() {
-  useCityPlacesRevision();
   const { tr, language, locale: appLocale } = useLanguage();
   const [viewport, setViewport] = useState({ y: 0, height: 0 });
   const [sharing, setSharing] = useState(false), [reviewRequest, setReviewRequest] = useState(0);
@@ -83,6 +82,7 @@ export default function PlaceDetailScreen() {
   useLayoutEffect(() => { identity.current = userId; return () => { identity.current = null; }; }, [userId]);
   const { city: selected } = useCommunityCity();
   const city = CITIES.find(item => item.id === (cityId ?? selected.id));
+  useCityPlacesRevision(city?.id);
   const theme = useTheme(), clay = useClay(), clayBox = useClayBox(), router = useRouter(), { play } = useInteractionFeedback();
   const reduced = useReducedMotion();
   let found: CityPlace | undefined;

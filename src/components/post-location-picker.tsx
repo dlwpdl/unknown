@@ -39,9 +39,9 @@ export function PostLocationPicker({ visible, initialPin, initialLabel = '', cit
   const revision = useRef(0);
   const [ready, setReady] = useState(false), [cardHeight, setCardHeight] = useState(150);
   const [dropping, setDropping] = useState(false), [center, setCenter] = useState<{ latitude: number; longitude: number; requestId: number } | null>(initialPin && { latitude: initialPin.latitude, longitude: initialPin.longitude, requestId: 0 });
-  const catalog = useCityPlacesRevision();
   // Our map's places come first (owner 2026-11-08 "글쓰기에서 장소추가하면 우리 지도에 있는걸 가져와야"): the phone's address search alone never finds them by name.
   const cityId = CITIES.find(city => city.englishName === cityName)?.id, needle = query.trim().toLocaleLowerCase();
+  const catalog = useCityPlacesRevision(cityId);
   let ours: CityPlace[] = [];
   if (needle && cityId) { try { ours = getCityDiscoveryPlaces(cityId).filter(place => placeMatchesQuery(place, needle)).slice(0, 4); } catch { /* A missing catalog leaves the address search. */ } }
   // The picker opens on the map tab's own place pins for the city (owner 2026-11-11 "장소 추가를 열면 지도가 텅 비어 있고"): a place is one tap away and search is for the rest.
