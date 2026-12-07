@@ -229,6 +229,10 @@ test('the map canvas draws at most two pixels per point (map lag 2026-11-11 "지
   for (const [device, drawn] of [[undefined, 1], [1, 1], [2, 2], [3, 2]]) assert.equal(canvas([marker], undefined, {}, { devicePixelRatio: device }).map.config.pixelRatio, drawn, String(device));
 });
 
+test('names and pins appear without a fade, so a chip tap redraws the map a few times instead of ~38 (filter lag 2026-12-06)', () => {
+  assert.equal(canvas([marker]).map.config.fadeDuration, 0);
+});
+
 test('own GPS marker stays separate from camera and place selection, updates and clears explicitly', () => {
   const c = canvas();
   const userLocation = { latitude: 49.29, longitude: -123.14 };
