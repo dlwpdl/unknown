@@ -1,5 +1,5 @@
 import { useRef, type ComponentProps } from 'react';
-import { Platform, Switch as NativeSwitch, SectionList as NativeSectionList, type SectionListProps, Pressable as NativePressable, ScrollView as NativeScrollView, FlatList as NativeFlatList, type FlatListProps, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
+import { Platform, View, Switch as NativeSwitch, SectionList as NativeSectionList, type SectionListProps, Pressable as NativePressable, ScrollView as NativeScrollView, FlatList as NativeFlatList, type FlatListProps, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
 import { behavior, behaviorView, scrollThresholds } from '@/lib/behavior-analytics';
 import { FlatPressable } from '@/components/flat-pressable';
 import { useTheme } from '@/hooks/use-theme';
@@ -37,10 +37,19 @@ export function FlatList<T>({ analyticsId, onScroll, ...props }: FlatListProps<T
 // One look on every screen: on = accent, off = line, white thumb. Without these Android and web fall back to their default teal.
 // Android's off switch has no shadow or edge, so a white thumb on the pale track vanished on white cards (QA F34-2): it gets the secondary text grey, as Android's own off thumb does.
 export function Switch({ analyticsId, onValueChange, ...props }: Omit<ComponentProps<typeof NativeSwitch>, 'trackColor' | 'thumbColor' | 'ios_backgroundColor'> & Tracking) {
+  const look = useSwitchLook(props.value, props.disabled);
+  return <NativeSwitch {...props} {...look} style={[props.style, look.style]} onValueChange={(value) => { behavior('press', `${analyticsId}.${value ? 'on' : 'off'}`); onValueChange?.(value); }} />;
+}
+/** The same switch drawn inside a row whose own press is the control and carries the analytics (map 지금 영업 중); it takes no touches and screen readers hear the row. */
+export function SwitchMark({ value }: { value: boolean }) {
+  const look = useSwitchLook(value, false);
+  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><NativeSwitch value={value} {...look} /></View>;
+}
+function useSwitchLook(value: boolean | undefined, disabled: boolean | null | undefined) {
   const theme = useTheme();
   // Android keeps these colours when the switch is disabled, so a switch that cannot change looked live (QA A-noti-01); it fades like other disabled controls. iOS dims its own.
-  const faded = Platform.OS === 'android' && props.disabled ? { opacity: ControlMotion.disabledOpacity } : null;
-  return <NativeSwitch {...props} style={[props.style, faded]} trackColor={{ false: theme.line, true: theme.accent }} thumbColor={Platform.OS === 'android' && !props.value ? theme.textSecondary : '#FFFFFF'} ios_backgroundColor={theme.line} {...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : {})} onValueChange={(value) => { behavior('press', `${analyticsId}.${value ? 'on' : 'off'}`); onValueChange?.(value); }} />;
+  const style = Platform.OS === 'android' && disabled ? { opacity: ControlMotion.disabledOpacity } : null;
+  return { style, trackColor: { false: theme.line, true: theme.accent }, thumbColor: Platform.OS === 'android' && !value ? theme.textSecondary : '#FFFFFF', ios_backgroundColor: theme.line, ...(Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : {}) };
 }
 export function SectionList<T, S>({ analyticsId, onScroll, ...props }: SectionListProps<T, S> & Tracking) {
   const record = useScroll(analyticsId, props.horizontal, onScroll);

@@ -153,18 +153,19 @@ test('changing accounts remounts the map and clears the previous private GPS cam
   assert.equal(exports.default().props.city.id, 'vancouver', 'unregistered route city cannot create a new city');
 });
 
-function requests({ deferFirst = false, filter = 'used', includeEvents = filter === 'all' || filter === 'events' || filter === 'festival', daysKey = '', failDay = '', festivalRow = null } = {}) {
+// The loader no longer sees the chips (owner 2026-12-06 lag fix); `events: false` stands for a city without events, so post paging is seen alone.
+function requests({ deferFirst = false, filter = 'used', events = filter !== 'used', daysKey = '', failDay = '', festivalRow = null } = {}) {
   const start = source.indexOf('    request.current?.abort();');
-  const end = source.indexOf('  }, [key, isAuthed, filter, city.id, search, viewerScope, daysKey, includeEvents]);', start);
+  const end = source.indexOf('  }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);', start);
   assert.ok(start > 0 && end > start);
   const calls = [], eventCalls = [], results = [], exports = {}, request = { current: null }, flight = { now: 0, most: 0 };
   let finishOld;
   const asked = async query => { eventCalls.push(query); flight.most = Math.max(flight.most, ++flight.now); await tick(); flight.now--; };
   vm.runInNewContext(compile(`export function run(previous) { ${source.slice(start, end)}\n}`), {
-    exports, request, tr, key: previous.key, AbortController, Promise, Map, Set, isAuthed: true, filter, includeEvents,
+    exports, request, tr, key: previous.key, AbortController, Promise, Map, Set, isAuthed: true, festivalOnly: filter === 'festival',
     city: { id: 'vancouver' }, search: '', viewerScope: 'viewer', daysKey, supabase: {}, morePending: { current: false },
     setResult: value => results.push(value), setPendingKey() {},
-    EVENT_CITIES: { vancouver: 'Vancouver' }, discoveryEvent: (event, _city, _now, festival) => ({ id: `event:${event.id}`, category: festival ? 'festival' : 'event' }),
+    EVENT_CITIES: events ? { vancouver: 'Vancouver' } : {}, discoveryEvent: (event, _city, _now, festival) => ({ id: `event:${event.id}`, category: festival ? 'festival' : 'event' }),
     loadTicketmasterEvents: async query => { await asked(query); if (query.date && query.date === failDay) throw new Error('offline'); return { events: [{ id: `available${query.date ? `-${query.date}` : ''}` }], hasMore: false }; },
     loadPublicFestivals: async (_client, cityId) => { await asked({ cityId, festival: true }); if (festivalRow) return { events: festivalRow }; throw new Error('offline'); },
     loadDiscoveryPosts: (...args) => {
@@ -271,10 +272,10 @@ test('pagination retains a source warning until a full refresh retries it', asyn
 });
 
 
-test('mixed place or trading selections fetch an unrestricted public post page without unselected event calls', async () => {
-  const ui = requests({ filter: 'all', includeEvents: false });
-  ui.load(null); await tick();
-  assert.equal(ui.calls[0][2], 'all');
-  assert.equal(ui.eventCalls.length, 0);
-  assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new']);
+test('chip choices never reach the loader: one unrestricted post page and the events, filtered on the phone (owner 2026-12-06 lag)', async () => {
+  const ui = requests({ filter: 'all', festivalRow: [] });
+  ui.load(null); await settle();
+  assert.equal(ui.calls[0][2], 'all', 'no server-side category');
+  assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new', 'event:available']);
+  assert.match(source, /const key = `\$\{city\.id\}:\$\{viewerScope\}:\$\{festivalOnly \? 'festival' : 'all'\}:\$\{search\}:\$\{daysKey\}:\$\{attempt\}`;/, 'a chip tap keeps the same request key');
 });

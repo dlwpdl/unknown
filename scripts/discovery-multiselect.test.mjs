@@ -79,7 +79,7 @@ test('real map chips toggle a union and All clears category and date state', () 
     styles: {}, theme: { accent: '#CBB9FF', line: '#ccc', backgroundSelected: '#ddd', backgroundElement: '#eee', text: '#222' },
     ScrollView: 'scroll', Pressable: 'button', SelectionChip: 'button', chipBackground: '#eee', View: 'view', ThemedText: 'text', GlingVisitedBadge: 'visited-badge', SymbolView: 'symbol', CategoryIcon: 'category-icon', IconSize, tr: value => value,
     filterRow: { scroll: {}, chip: () => undefined },
-    bump: { id: '', n: 0 }, setBump() {}, liveOn: false, meetupsOn: false, scope: 'all', scopeOpen: false, setScopeOpen() {}, scopeName: '모두', openNow: false, setOpenNow() {}, setShowUnknown() {}, setMeetupsOnly() {}, setSubcategories() {}, filtersOpen: false, sheet: 'closed', setSheet() {}, setSelectedId() {},
+    bump: { id: '', n: 0 }, setBump() {}, liveOn: true, meetupsOn: true, scope: 'all', scopeOpen: false, setScopeOpen() {}, scopeName: '모두', openNow: false, setOpenNow() {}, setShowUnknown() {}, setMeetupsOnly() {}, setSubcategories() {}, filtersOpen: false, sheet: 'closed', setSheet() {}, setSelectedId() {},
     play: value => feedback.push(value), setRevealedFilter: () => {}, setSelectedFilters: update => { selected = Array.from(typeof update === 'function' ? update(selected) : update); },
     setDateFilter() {}, setDate() {}, setDateOpen() {}, setDateError() {}, setSortBy: value => { sort = typeof value === 'function' ? value(sort) : value; },
     get selectedFilters() { return selected; },
@@ -91,7 +91,19 @@ test('real map chips toggle a union and All clears category and date state', () 
   const buttons = () => [exports.render().props.children].flat(Infinity).filter(node => node.key && node.props.analyticsId === 'discovery.filter');
   const row = [exports.render().props.children].flat(Infinity);
   assert.equal(row[0].props.analyticsId, 'discovery.scope', '보여 줄 곳 leads the row');
-  assert.equal(row[row.findIndex(node => node.key === 'all') + 1].props.analyticsId, 'discovery.open-now', '지금 영업 중 sits right after 전체');
+  // 지금 영업 중 moved to the filter sheet (owner 2026-12-06), so 다녀온 곳 follows 전체.
+  assert.deepEqual(row.slice(0, 5).map(node => node.key), ['scope', 'bubble', 'events', 'all', 'visited']);
+  assert.ok(!row.some(node => node.props.analyticsId === 'discovery.open-now'));
+  // 말풍선·근처 모임 are chosen like categories: off until picked, and picking them is part of the same union.
+  const layer = id => row.find(node => node.key === id);
+  assert.equal(layer('bubble').props.accessibilityState.selected, false);
+  layer('bubble').props.onPress();
+  assert.deepEqual(selected, ['bubble']);
+  layer('events').props.onPress();
+  assert.deepEqual(selected, ['bubble', 'meetups'], 'the 근처 모임 chip chooses meetups');
+  layer('bubble').props.onPress(); layer('events').props.onPress();
+  assert.deepEqual(selected, []);
+  feedback.length = 0;
   const button = id => buttons().find(node => node.key === id);
   assert.deepEqual(buttons().map(node => node.key), ['all', 'visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used']);
   button('top25').props.onPress();
@@ -138,12 +150,37 @@ test('the real result pipeline applies city, hidden author, listing expiry and e
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['fixture-pick-0', 'ordinary', '2026-10-17']);
   context.query = 'ordinary';
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['ordinary']);
+  // 지금 영업 중 (like price and state) holds for places only (owner 2026-12-06): the festival stays, places without hours leave.
+  context.query = ''; context.openNow = true;
+  assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['2026-10-17']);
+  context.openNow = false;
+  // 말풍선·근처 모임 alone hide every place, post and event; with a category they add to it.
+  context.selectedFilters = ['bubble'];
+  assert.deepEqual(Array.from(exports.run(), item => item.sourceId), []);
+  context.selectedFilters = ['meetups', 'cafe'];
+  assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['fixture-pick-0', 'ordinary']);
+});
+
+test('말풍선·근처 모임 follow the chip rule: nothing chosen shows all, a choice shows only what is chosen (owner 2026-12-06)', () => {
+  const source = readFileSync(new URL('../src/app/map.tsx', import.meta.url), 'utf8');
+  const lines = source.match(/  const showBubbles = [^\n]+\n  const layersOnly = [^\n]+/);
+  assert.ok(lines, 'map decides the live layers from the chosen chips');
+  const run = selectedFilters => {
+    const exports = {};
+    vm.runInNewContext(ts.transpileModule(`${lines[0]}\nexports.value = { showBubbles, showMeetups, layersOnly };`, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, selectedFilters });
+    return { ...exports.value };
+  };
+  assert.deepEqual(run([]), { showBubbles: true, showMeetups: true, layersOnly: false });
+  assert.deepEqual(run(['cafe']), { showBubbles: false, showMeetups: false, layersOnly: false }, 'picking 카페 no longer leaves bubbles and meetups on');
+  assert.deepEqual(run(['bubble']), { showBubbles: true, showMeetups: false, layersOnly: true }, 'bubbles alone');
+  assert.deepEqual(run(['bubble', 'meetups']), { showBubbles: true, showMeetups: true, layersOnly: true });
+  assert.deepEqual(run(['meetups', 'dining']), { showBubbles: false, showMeetups: true, layersOnly: false });
 });
 
 test('a home link opens the map with a union of categories and ignores unknown ones', () => {
   const source = readFileSync(new URL('../src/app/map.tsx', import.meta.url), 'utf8');
   const filterStart = source.indexOf('const filters:'), filterEnd = source.indexOf('type Result = ', filterStart);
-  const marker = 'useState<DiscoveryFilter[]>(', start = source.indexOf(marker) + marker.length, end = source.indexOf(');\n  const filter: DiscoveryFilter', start);
+  const marker = 'useState<DiscoveryFilter[]>(', start = source.indexOf(marker) + marker.length, end = source.indexOf(');\n  // Chip taps filter the loaded city here', start);
   assert.ok(filterStart > 0 && start > marker.length && end > start);
   const exports = {};
   vm.runInNewContext(ts.transpileModule(`${source.slice(filterStart, filterEnd)}\nexports.initial = initialCategory => (${source.slice(start, end)})();`, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, TOP25_GOLD: '#F4CA78' });
