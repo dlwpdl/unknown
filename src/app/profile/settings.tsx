@@ -20,8 +20,8 @@ import { ContentTranslationSettings } from '@/components/content-translation';
 import { ProfileSharingCard } from '@/components/profile-overview';
 import { resetStartGuide } from '@/components/start-guide';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing, TabBarHeight } from '@/constants/theme';
-import { useTheme, useThemePreference } from '@/hooks/use-theme';
+import { Colors, MaxContentWidth, Spacing, TabBarHeight } from '@/constants/theme';
+import { useTheme, useThemePreference, type ThemeChoice } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { deleteMyAccount } from '@/lib/community-data';
 import { CONTACT_EMAIL } from '@/lib/legal-documents';
@@ -49,7 +49,7 @@ type Confirm = 'removePhoto' | 'signOut' | 'signOutAll' | 'delete' | 'deleteFina
 export default function SettingsScreen() {
   const { tr, t } = useLanguage();
   const theme = useTheme();
-  const { scheme, design, isSaving: themeSaving, setScheme, setDesign } = useThemePreference();
+  const { choice, design, isSaving: themeSaving, setScheme, setDesign } = useThemePreference();
   const router = useRouter();
   const { expectSignOut, isAuthed, isAuthLoading, me, prepareAppleAccountDeletion, setProfilePhoto, signOut } = useAuth();
   const { hapticsEnabled, play, setHapticsEnabled, setSoundEnabled, soundEnabled } = useInteractionFeedback();
@@ -116,6 +116,7 @@ export default function SettingsScreen() {
   const pressedRow = ({ pressed }: { pressed: boolean }) => [styles.navRow, pressed && { backgroundColor: theme.backgroundSelected }];
   const divider = <View style={[styles.divider, { backgroundColor: theme.line }]} />;
   const section = (title: string) => <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary" style={styles.sectionTitle}>{title}</ThemedText>;
+  const appearanceSaved = (saved: boolean) => { if (!saved) { play('warning'); Alert.alert(t.profile.appearanceSaveErrorTitle, t.profile.appearanceSaveErrorBody); } };
   const themeSwitch = (analyticsId: string, label: string, hint: string, note: string, value: boolean, change: (on: boolean) => Promise<boolean>) => <View style={styles.row}>
     <View style={styles.navCopy}>
       <ThemedText type="smallBold">{label}</ThemedText>
@@ -125,9 +126,7 @@ export default function SettingsScreen() {
       accessibilityState={{ disabled: themeSaving, busy: themeSaving }} hitSlop={7}
       onValueChange={(enabled) => {
         play('selection');
-        void change(enabled).then((saved) => {
-          if (!saved) { play('warning'); Alert.alert(t.profile.appearanceSaveErrorTitle, t.profile.appearanceSaveErrorBody); }
-        });
+        void change(enabled).then(appearanceSaved);
       }} />
   </View>;
 
@@ -139,13 +138,19 @@ export default function SettingsScreen() {
           <LanguageCard />
           <ContentTranslationSettings />
 
+          {section(tr("화면 모드"))}
+          {/* Three preview cards, light first (owner 2026-12-07). */}
+          <View accessibilityRole="radiogroup" accessibilityLabel={tr("화면 모드")} style={styles.themeCards}>
+            {(['light', 'dark', 'system'] as const).map(value => <ThemeCard key={value} value={value} label={value === 'light' ? tr("라이트") : value === 'dark' ? tr("다크") : tr("시스템")}
+              selected={choice === value} disabled={themeSaving}
+              onPress={() => { if (choice === value) return; play('selection'); void setScheme(value).then(appearanceSaved); }} />)}
+          </View>
+          <ThemedText type="small" themeColor="textSecondary" style={styles.inset}>{tr("시스템을 고르면 폰 설정(밤에 다크 등)을 따라가요.")}</ThemedText>
+
           {section(tr("화면과 소리"))}
-          {/* The switch is the one place to choose (QA H43-1·F34-1): a checked preview row above it read as a second, one-option picker. */}
           <Card>
-            {themeSwitch('app_profile_settings.switch.theme', t.profile.darkMode, t.profile.darkModeHint, t.profile.darkModeNote, scheme === 'dark', on => setScheme(on ? 'dark' : 'light'))}
             {/* The web is always flat, so the switch would do nothing there. */}
-            {Platform.OS !== 'web' && <>{divider}{themeSwitch('app_profile_settings.switch.design', t.profile.clayDesign, t.profile.clayDesignHint, t.profile.clayDesignNote, design === '3d', on => setDesign(on ? '3d' : '2d'))}</>}
-            {divider}
+            {Platform.OS !== 'web' && <>{themeSwitch('app_profile_settings.switch.design', t.profile.clayDesign, t.profile.clayDesignHint, t.profile.clayDesignNote, design === '3d', on => setDesign(on ? '3d' : '2d'))}{divider}</>}
             <View style={styles.row}>
               <ThemedText type="small" style={styles.navCopy}>{t.profile.soundEffects}</ThemedText>
               <Switch analyticsId="app_profile_settings.switch.1" value={soundEnabled} accessibilityLabel={t.profile.soundEffects}
@@ -247,6 +252,22 @@ export default function SettingsScreen() {
   );
 }
 
+// A small picture of each palette; 'system' shows light and dark side by side.
+function ThemeCard({ value, label, selected, disabled, onPress }: { value: ThemeChoice; label: string; selected: boolean; disabled: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  const mini = (palette: { background: string; accent: string; card: string; line: string }, key?: string) => <View key={key} style={[styles.miniHalf, { backgroundColor: palette.background }]}>
+    <View style={[styles.miniBar, { backgroundColor: palette.accent }]} />
+    {[1, 1, 0.7].map((width, i) => <View key={i} style={[styles.miniLine, { width: `${width * 100}%`, backgroundColor: palette.card, borderColor: palette.line }]} />)}
+  </View>;
+  return <Pressable analyticsId={`app_profile_settings.theme.${value}`} accessibilityRole="radio" accessibilityLabel={label}
+    accessibilityState={{ selected, checked: selected, disabled }} aria-checked={selected} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.themeCard, { backgroundColor: pressed ? theme.backgroundSelected : theme.card, borderColor: selected ? theme.accent : theme.line, borderWidth: selected ? 2 : 1, opacity: disabled && !selected ? 0.55 : 1 }]}>
+    <View style={styles.mini} accessible={false}>{value === 'system' ? [mini(Colors.light, 'l'), mini(Colors.dark, 'd')] : mini(Colors[value])}</View>
+    <ThemedText type="smallBold">{label}</ThemedText>
+    <View style={[styles.radio, { borderColor: selected ? theme.accent : theme.line, borderWidth: selected ? 5 : 1.5 }]} />
+  </Pressable>;
+}
+
 // 공식 SNS 사진 소개 (owner 2026-11-04 G4). 처음 값은 꺼짐이고 새 글 동의 칸의 처음 값이 된다. 끄면 서버가 전에 한 동의도
 // 모두 거둔다. 꺼 둔 채 글마다 체크한 사람은 스위치가 이미 꺼져 있으니, 그 글이 남아 있으면 취소 줄을 따로 보여 준다.
 function PhotoConsentCard() {
@@ -304,5 +325,12 @@ const styles = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, marginHorizontal: Spacing.three },
   version: { textAlign: 'center', marginTop: Spacing.three },
   inset: { marginLeft: Spacing.one },
+  themeCards: { flexDirection: 'row', gap: Spacing.two },
+  themeCard: { flex: 1, minHeight: 44, alignItems: 'center', gap: Spacing.two, padding: Spacing.two, borderRadius: 14 },
+  mini: { width: '100%', aspectRatio: 3 / 4, flexDirection: 'row', borderRadius: 8, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(127,127,127,0.35)' },
+  miniHalf: { flex: 1, padding: 6, gap: 4 },
+  miniBar: { height: 6, borderRadius: 3, marginBottom: 2 },
+  miniLine: { height: 9, borderRadius: 3, borderWidth: StyleSheet.hairlineWidth },
+  radio: { width: 18, height: 18, borderRadius: 9 },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
 });

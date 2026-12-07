@@ -42,17 +42,38 @@ function mountTheme(storage, system = 'light') {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-test('default and invalid stored values preserve dark; saved light is ready before app content', async () => {
+test('no or invalid stored value opens light; a saved dark stays dark; the choice is ready before app content', async () => {
   for (const saved of [null, 'broken', 'admin', 'dark', 'light']) {
     const mounted = mountTheme({ getItem: async () => saved, setItem: async () => {} });
     assert.equal(mounted.first.child, null);
     await settle();
     const state = mounted.render();
     assert.equal(state.child, 'app');
-    assert.equal(state.scheme, saved === 'light' ? 'light' : 'dark');
+    assert.equal(state.scheme, saved === 'dark' ? 'dark' : 'light', String(saved));
+    assert.equal(state.choice, saved === 'dark' ? 'dark' : 'light');
     assert.equal(state.palette, state.scheme === 'light' ? mounted.colors.light : mounted.colors.dark);
     mounted.unmount();
   }
+});
+
+test('system follows the phone setting and is saved as its own choice', async () => {
+  for (const system of ['light', 'dark', null]) {
+    const mounted = mountTheme({ getItem: async () => 'system', setItem: async () => {} }, system);
+    await settle();
+    const state = mounted.render();
+    assert.equal(state.choice, 'system');
+    assert.equal(state.scheme, system === 'dark' ? 'dark' : 'light', String(system));
+    assert.equal(state.palette, system === 'dark' ? mounted.colors.dark : mounted.colors.light);
+    mounted.unmount();
+  }
+  let saved = null;
+  const mounted = mountTheme({ getItem: async () => saved, setItem: async (key, value) => { saved = value; } }, 'dark');
+  await settle();
+  assert.equal(mounted.render().scheme, 'light');
+  assert.equal(await mounted.render().setScheme('system'), true);
+  assert.equal(saved, 'system');
+  assert.equal(mounted.render().scheme, 'dark');
+  mounted.unmount();
 });
 
 test('theme switches immediately, persists, restores after remount, and an explicit admin override wins', async () => {
@@ -60,24 +81,24 @@ test('theme switches immediately, persists, restores after remount, and an expli
   const storage = { getItem: async () => saved, setItem: async (key, value) => { assert.equal(key, 'gling.theme'); saved = value; } };
   const mounted = mountTheme(storage);
   await settle();
-  assert.equal(await mounted.render().setScheme('light'), true);
-  assert.equal(mounted.render().palette, mounted.colors.light);
-  assert.equal(saved, 'light');
+  assert.equal(await mounted.render().setScheme('dark'), true);
+  assert.equal(mounted.render().palette, mounted.colors.dark);
+  assert.equal(saved, 'dark');
   mounted.override('admin');
   assert.equal(mounted.render().palette, mounted.colors.admin);
   mounted.unmount();
   const reopened = mountTheme(storage);
   await settle();
-  assert.equal(reopened.render().scheme, 'light');
+  assert.equal(reopened.render().scheme, 'dark');
   reopened.unmount();
 });
 
 test('read/write failure keeps the app usable and reports that the choice was not saved', async () => {
   const mounted = mountTheme({ getItem: async () => { throw new Error('read denied'); }, setItem: async () => { throw new Error('write denied'); } });
   await settle();
-  assert.equal(mounted.render().scheme, 'dark');
-  assert.equal(await mounted.render().setScheme('light'), false);
   assert.equal(mounted.render().scheme, 'light');
+  assert.equal(await mounted.render().setScheme('dark'), false);
+  assert.equal(mounted.render().scheme, 'dark');
   assert.equal(mounted.render().isSaving, false);
   mounted.unmount();
 });
@@ -87,13 +108,13 @@ test('a second tap cannot race an unfinished preference write', async () => {
   const writes = [];
   const mounted = mountTheme({ getItem: async () => null, setItem: (key, value) => { writes.push(value); return new Promise(resolve => { finish = resolve; }); } });
   await settle();
-  const saving = mounted.render().setScheme('light');
-  assert.equal(mounted.render().scheme, 'light');
+  const saving = mounted.render().setScheme('dark');
+  assert.equal(mounted.render().scheme, 'dark');
   assert.equal(mounted.render().isSaving, true);
-  assert.equal(await mounted.render().setScheme('dark'), false);
+  assert.equal(await mounted.render().setScheme('light'), false);
   finish();
   assert.equal(await saving, true);
-  assert.deepEqual(writes, ['light']);
+  assert.deepEqual(writes, ['dark']);
   assert.equal(mounted.render().isSaving, false);
   mounted.unmount();
 });
@@ -111,7 +132,7 @@ test('the 2D·3D choice starts on 3D, switches at once, survives a restart and d
   const reopened = mountTheme(storage);
   await settle();
   assert.equal(reopened.render().design, '2d');
-  assert.equal(reopened.render().scheme, 'dark');
+  assert.equal(reopened.render().scheme, 'light');
   assert.equal(await reopened.render().setDesign('3d'), true);
   assert.equal(saved['gling.design'], '3d');
   reopened.unmount();

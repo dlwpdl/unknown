@@ -42,13 +42,14 @@ export default function TabLayout() {
 
 function AppLayout() {
   const reducedMotion = useReducedMotion();
-  const { scheme } = useThemePreference();
+  const { scheme, choice } = useThemePreference();
   const theme = useTheme();
   const navigationTheme = scheme === 'dark' ? DarkTheme : DefaultTheme;
   useEffect(() => {
-    Appearance.setColorScheme(scheme);
+    // 'auto' drops the app override so useColorScheme() follows the phone again.
+    Appearance.setColorScheme(choice === 'system' ? 'auto' : scheme);
     void SystemUI.setBackgroundColorAsync(theme.background).catch(() => {});
-  }, [scheme, theme.background]);
+  }, [choice, scheme, theme.background]);
   const screens = <Stack screenOptions={{ headerShown: false }}>
     <Stack.Screen name="meetup-create" options={{ animation: reducedMotion ? 'none' : 'slide_from_bottom' }} />
   </Stack>;

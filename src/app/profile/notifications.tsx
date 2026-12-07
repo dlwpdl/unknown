@@ -102,28 +102,24 @@ function NotificationSettings({ userId, cityName }: { userId: string; cityName: 
   </> : <GlingLoader color={theme.accent} />}</View>;
   return <KeyboardScreen><SafeAreaView key={fontScale} style={styles.container} edges={['bottom']}>
     <ScrollView analyticsId="app_profile_notifications.scrollview.1" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      <ThemedText type="small" themeColor="textSecondary">{tr("종류마다 앱 알림 목록과 휴대폰 푸시를 따로 켜고 끌 수 있어요.")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr("알림 목록에는 다 남아요. 여기서는 폰에 울릴 것만 골라요.")}</ThemedText>
       {saveError && <ThemedText accessibilityRole="alert" type="small" themeColor="danger">{tr("설정을 저장하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.")}</ThemedText>}
       <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
         <ToggleRow label={tr("휴대폰 푸시 알림")} value={preferences.push_enabled} onChange={value => void save({ push_enabled: value })} disabled={busy || (!pushConfigured && !preferences.push_enabled)} />
         <ThemedText type="small" themeColor="textSecondary" style={styles.note}>{!pushSupported ? tr("휴대폰 앱에서 푸시 알림을 켤 수 있어요.")
           : !pushConfigured ? tr("휴대폰 알림 연결을 준비하고 있어요.")
-          : preferences.push_enabled && !permission ? tr("기기 설정에서 글링 알림이 꺼져 있어요.") : tr("앱을 닫아도 선택한 소식을 받을 수 있어요.")}</ThemedText>
+          : preferences.push_enabled && !permission ? tr("기기 설정에서 글링 알림이 꺼져 있어요.")
+          : preferences.push_enabled ? tr("아래에서 고른 것만 폰에 울려요") : tr("꺼 두면 폰에 하나도 안 울려요")}</ThemedText>
         {pushSupported && <Pressable analyticsId="app_profile_notifications.pressable.2" accessibilityRole="button" style={styles.button} onPress={() => { play('selection'); void Linking.openSettings(); }}><ThemedText type="smallBold" themeColor="accent">{tr("기기 알림 설정")}</ThemedText></Pressable>}
       </View>
       {NOTIFICATION_SETTING_GROUPS.map(group => <View key={group.id} style={styles.group}>
-        {/* One column head per group names the two switches below it (QA A-noti-01); the title starts on the same line as every other heading. */}
-        <View style={styles.groupHead}>
-          <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary" style={styles.label}>{group.id === 'mine' ? tr("나한테 온 것") : group.id === 'city' ? tr("{0} 소식", tr(cityName)) : tr("계정")}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.column} accessible={false}>{tr("앱")}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.column} accessible={false}>{tr("푸시")}</ThemedText>
-        </View>
+        <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">{group.id === 'mine' ? tr("나한테 온 것") : group.id === 'city' ? tr("{0} 소식", tr(cityName)) : tr("계정")}</ThemedText>
         <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
           {group.rows.filter(row => settingRowShown(preferences, row)).map(row => {
             const state = settingState(preferences, row);
             const description = row.id === 'interests' && preferences.interest_hashtags.length ? preferences.interest_hashtags.map(tag => `#${tag}`).join(' ') : row.description && tr(row.description);
-            return <CategoryRow key={row.id} label={tr(row.label)} description={description || undefined} app={state.app} push={state.push} pushDisabled={state.pushDisabled} locked={!!row.locked} disabled={busy}
-              onApp={value => void save(settingPatch(preferences, row, 'app', value))} onPush={value => void save(settingPatch(preferences, row, 'push', value))} />;
+            return <CategoryRow key={row.id} label={tr(row.label)} description={description || undefined} push={state.push && preferences.push_enabled} dimmed={!row.locked && !preferences.push_enabled}
+              locked={!!row.locked} disabled={busy || state.pushDisabled} onPush={value => void save(settingPatch(preferences, row, value))} />;
           })}
         </View>
       </View>)}
@@ -152,22 +148,19 @@ function NotificationSettings({ userId, cityName }: { userId: string; cityName: 
   </SafeAreaView></KeyboardScreen>;
 }
 
-// One category row: 앱 controls the in-app list (and push), 푸시 only the phone alert. Locked rows stay on.
-// The two switches sit under the group's 앱 · 푸시 column head (QA A-noti-01); each still says its own name to a screen reader.
-function CategoryRow({ label, description, app, push, pushDisabled, locked, disabled, onApp, onPush }: { label: string; description?: string; app: boolean; push: boolean; pushDisabled: boolean; locked: boolean; disabled: boolean; onApp: (next: boolean) => void; onPush: (next: boolean) => void }) {
+// One switch per type (owner 2026-12-07, A): whether it rings the phone. The in-app list keeps everything; locked rows stay on.
+// With the phone push switch off the rows dim and stop taking taps.
+function CategoryRow({ label, description, push, dimmed, locked, disabled, onPush }: { label: string; description?: string; push: boolean; dimmed: boolean; locked: boolean; disabled: boolean; onPush: (next: boolean) => void }) {
   const { tr } = useLanguage();
   const { play } = useInteractionFeedback();
-  const toggle = (text: string, value: boolean, off: boolean, change: (next: boolean) => void) => <View style={styles.column}>
-    <Switch analyticsId="app_profile_notifications.switch.1" accessibilityLabel={text} hitSlop={{ top: 8, bottom: 8 }} style={styles.switch}
-      value={value} disabled={off} accessibilityState={{ checked: value, disabled: off }} onValueChange={next => { play('selection'); change(next); }} />
-  </View>;
-  return <View style={styles.row}>
+  return <View style={[styles.row, dimmed && styles.dimmed]}>
     <View style={styles.label}>
       <ThemedText type="smallBold">{label}</ThemedText>
       {description && <ThemedText type="small" themeColor="textSecondary">{description}</ThemedText>}
     </View>
-    {toggle(tr("{0} 앱 알림", label), app, disabled || locked, onApp)}
-    {toggle(tr("{0} 푸시 알림", label), push, disabled || pushDisabled, onPush)}
+    {locked ? <ThemedText type="small" themeColor="textSecondary">{tr("항상 켜짐")}</ThemedText>
+      : <Switch analyticsId="app_profile_notifications.switch.1" accessibilityLabel={tr("{0} 푸시 알림", label)} hitSlop={{ top: 8, bottom: 8 }} style={styles.switch}
+        value={push} disabled={disabled} accessibilityState={{ checked: push, disabled }} onValueChange={next => { play('selection'); onPush(next); }} />}
   </View>;
 }
 
@@ -188,9 +181,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 56, paddingVertical: Spacing.two },
   switch: { minHeight: Platform.OS === 'web' ? 44 : undefined, minWidth: 44 },
   label: { flex: 1, minWidth: 0 }, note: { paddingBottom: Spacing.two }, button: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  // The right padding matches the card's, so 앱 · 푸시 stand over their switches.
-  group: { gap: Spacing.two }, groupHead: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.three, paddingRight: Spacing.three },
-  column: { width: 56, alignItems: 'center', textAlign: 'center' },
+  group: { gap: Spacing.two }, dimmed: { opacity: 0.45 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   clayCard: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 10, padding: Spacing.three, fontSize: 16 },

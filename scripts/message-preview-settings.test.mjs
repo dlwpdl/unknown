@@ -90,80 +90,82 @@ test('pending preview saves disable controls and late results do not emit after 
   assert.ok(!screen.calls.some(call => call[0] === 'emit'));
 });
 
-// QA A-noti-01: each category row is two plain switches under one 앱·푸시 column header.
-const pills = row => nodes(row.type(row.props)).filter(node => node.type === 'Switch');
+// Owner 2026-12-07 (A): each type has one switch, whether it rings the phone; the in-app list keeps everything.
+const pushSwitch = row => nodes(row.type(row.props)).find(node => node.type === 'Switch');
 const categoryRow = (tree, label) => nodes(tree).find(node => node.type?.name === 'CategoryRow' && node.props.label === label);
+const savedPatch = screen => JSON.parse(JSON.stringify(screen.calls.find(call => call[0] === 'rpc' && call[1] === 'update_notification_preferences')[2]));
 
-test('city food and place app pills save independently with feedback and preserve chat and other city settings', async () => {
-  for (const [key, label] of [['city_food', '맛집'], ['city_places', '가볼 만한 곳·행사']]) {
+test('each type has one push switch that writes only push_muted with feedback and keeps other settings', async () => {
+  for (const [key, label] of [['city_food', '맛집'], ['city_places', '가볼 만한 곳·행사'], ['trending', '지금 뜨는 글']]) {
     const screen = settings(); screen.render(); await settle();
     const row = categoryRow(screen.render(), label);
     assert.ok(row, `${label} control is missing`);
-    assert.equal(row.props.app, true);
-    const [app, push] = pills(row);
-    assert.equal(app.props.accessibilityLabel, `${label} 앱 알림`); assert.equal(push.props.accessibilityLabel, `${label} 푸시 알림`);
-    app.props.onValueChange(false); await settle();
-    assert.equal(categoryRow(screen.render(), label).props.app, false);
-    assert.equal(categoryRow(screen.render(), label).props.pushDisabled, true, 'push follows the app switch off');
-    const saved = screen.calls.find(call => call[0] === 'rpc' && call[1] === 'update_notification_preferences');
-    assert.deepEqual(JSON.parse(JSON.stringify(saved[2])), { p_preferences: { [key]: false } });
+    assert.equal(row.props.push, true);
+    const switches = nodes(row.type(row.props)).filter(node => node.type === 'Switch');
+    assert.equal(switches.length, 1, 'one switch per type');
+    assert.equal(switches[0].props.accessibilityLabel, `${label} 푸시 알림`);
+    switches[0].props.onValueChange(false); await settle();
+    assert.equal(categoryRow(screen.render(), label).props.push, false);
+    assert.deepEqual(savedPatch(screen), { p_preferences: { push_muted: [key] } });
     const readback = screen.calls.find(call => call[0] === 'emit')[2].preferences;
-    assert.equal(readback[key === 'city_food' ? 'city_places' : 'city_food'], true);
+    assert.equal(readback[key], true, 'the in-app category stays on');
     assert.equal(readback.messages, true);
     assert.equal(readback.message_preview, false);
     assert.ok(screen.calls.some(call => call[0] === 'feedback' && call[1] === 'selection'));
   }
 });
 
-test('push pills write only push_muted and keep the in-app row', async () => {
-  const screen = settings(); screen.render(); await settle();
-  categoryRow(screen.render(), '지금 뜨는 글').props.onPush(false); await settle();
-  const saved = screen.calls.find(call => call[0] === 'rpc' && call[1] === 'update_notification_preferences');
-  assert.deepEqual(JSON.parse(JSON.stringify(saved[2])), { p_preferences: { push_muted: ['trending'] } });
-  const row = categoryRow(screen.render(), '지금 뜨는 글');
-  assert.equal(row.props.app, true); assert.equal(row.props.push, false);
+test('a row an older app turned off shows off and turning it on brings back only that category', async () => {
+  const screen = settings({ load: async () => ({ data: { ...defaults, merchant_reviews: false } }) }); screen.render(); await settle();
+  assert.equal(categoryRow(screen.render(), '비즈니스').props.push, false);
+  categoryRow(screen.render(), '비즈니스').props.onPush(true); await settle();
+  assert.deepEqual(savedPatch(screen), { p_preferences: { merchant_reviews: true, push_muted: [] } });
+  assert.equal(categoryRow(screen.render(), '비즈니스').props.push, true);
 });
 
-test('failed city alert saves preserve the previous choice and allow a retry', async () => {
+test('with phone push off every type switch is off, dimmed and disabled; account security stays always on', async () => {
+  const view = settings({ load: async () => ({ data: { ...defaults, push_enabled: false, account_security: false } }) }); view.render(); await settle();
+  const tree = view.render();
+  const likes = categoryRow(tree, '좋아요·손 흔들기');
+  assert.deepEqual([likes.props.push, likes.props.dimmed, likes.props.disabled], [false, true, true]);
+  assert.equal(pushSwitch(likes).props.disabled, true);
+  const security = categoryRow(tree, '계정 보안');
+  assert.deepEqual([security.props.locked, security.props.dimmed], [true, false]);
+  assert.equal(pushSwitch(security), undefined, 'account security shows text, not a switch');
+  assert.ok(nodes(security.type(security.props)).some(node => node.props?.children === '항상 켜짐'));
+  assert.equal(nodes(tree).some(node => node.props?.label === '과거 1:1 요청 알림'), false, 'the retired toggle is hidden');
+});
+
+test('failed type saves preserve the previous choice and allow a retry', async () => {
   const screen = settings({ update: async () => ({ error: new Error('offline') }) }); screen.render(); await settle();
   const row = categoryRow(screen.render(), '맛집');
   assert.ok(row, 'City food preference is missing');
-  row.props.onApp(false); await settle();
+  row.props.onPush(false); await settle();
   const tree = screen.render();
-  assert.equal(categoryRow(tree, '맛집').props.app, true);
+  assert.equal(categoryRow(tree, '맛집').props.push, true);
   assert.equal(categoryRow(tree, '맛집').props.disabled, false);
   assert.ok(nodes(tree).some(node => node.props?.accessibilityRole === 'alert'));
   assert.ok(!screen.calls.some(call => call[0] === 'emit'));
 });
 
-test('business rows save their categories without discarding hashtag drafts, and account security is locked on', async () => {
-  for (const [label, patch] of [['저장한 비즈니스 새 소식', { merchant_updates: false }], ['비즈니스', { merchant_reviews: false, merchant_operations: false }]]) {
-    const view = settings(); view.render(); await settle();
-    nodes(view.render()).find(node => node.type === 'TextInput').props.onChangeText('#남긴초안');
-    categoryRow(view.render(), label).props.onApp(false); await settle();
-    const tree = view.render();
-    assert.equal(categoryRow(tree, label).props.app, false);
-    assert.equal(nodes(tree).find(node => node.type === 'TextInput').props.value, '#남긴초안');
-    const save = view.calls.find(call => call[0] === 'rpc' && call[1] === 'update_notification_preferences');
-    assert.deepEqual(JSON.parse(JSON.stringify(save[2])), { p_preferences: patch });
-    assert.equal(view.calls.find(call => call[0] === 'emit')[2].preferences.city_food, true);
-  }
-  const view = settings({ load: async () => ({ data: { ...defaults, account_security: false } }) }); view.render(); await settle();
-  const security = categoryRow(view.render(), '계정 보안');
-  assert.deepEqual([security.props.app, security.props.push, security.props.locked], [true, true, true]);
-  assert.ok(pills(security).every(pill => pill.props.disabled));
-  assert.equal(nodes(view.render()).some(node => node.props?.label === '과거 1:1 요청 알림'), false, 'the retired toggle is hidden');
+test('type saves keep hashtag drafts', async () => {
+  const view = settings(); view.render(); await settle();
+  nodes(view.render()).find(node => node.type === 'TextInput').props.onChangeText('#남긴초안');
+  categoryRow(view.render(), '비즈니스').props.onPush(false); await settle();
+  const tree = view.render();
+  assert.equal(nodes(tree).find(node => node.type === 'TextInput').props.value, '#남긴초안');
+  assert.deepEqual(savedPatch(view), { p_preferences: { push_muted: ['merchant_reviews', 'merchant_operations'] } });
 });
 
 test('an account switch unmounts pending settings writes and keeps the new account preferences', async () => {
   let finish;
   const previous = settings({ update: () => new Promise(resolve => { finish = resolve; }) });
   previous.render(); await settle();
-  categoryRow(previous.render(), '저장한 비즈니스 새 소식').props.onApp(false);
+  categoryRow(previous.render(), '저장한 비즈니스 새 소식').props.onPush(false);
   previous.unmount();
-  const current = settings({ userId: 'new-user', load: async () => ({ data: { ...defaults, merchant_updates: false } }) });
+  const current = settings({ userId: 'new-user', load: async () => ({ data: { ...defaults, push_muted: ['merchant_updates'] } }) });
   current.render(); await settle(); finish({ data: defaults }); await settle();
-  assert.equal(categoryRow(current.render(), '저장한 비즈니스 새 소식').props.app, false);
+  assert.equal(categoryRow(current.render(), '저장한 비즈니스 새 소식').props.push, false);
   assert.ok(!previous.calls.some(call => call[0] === 'emit'));
 });
 
