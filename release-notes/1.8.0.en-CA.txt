@@ -1,0 +1,5 @@
+Map chips now show only what you pick. You can also pick just bubbles or just nearby meetups.
+Price, place status and Open now have moved into the filter button next to the search bar, and the button shows how many are on.
+There's a new place status, Low-key: places two or more members have saved that aren't on the Trending or Popular lists yet.
+Turning chips on and off is much smoother on the map.
+Each city's map can now hold more places.
