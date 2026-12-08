@@ -399,9 +399,15 @@ test('coming back to the map refreshes quietly; only a view with nothing to show
   assert.ok(!covered(tree));
   assert.ok(emptyCard(tree));
   view.readResults(); tree = view.render();
-  assert.ok(!covered(tree), 'a refocus of the same view keeps the map uncovered while it refreshes');
-  assert.equal(emptyCard(tree), undefined, 'the empty card still waits for the refresh like before');
-  await new Promise(setImmediate); tree = view.render();
+  assert.ok(emptyCard(tree), 'back within a minute keeps what was loaded without asking again (owner 2026-12-08 back-button lag)');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 61_000;
+  try {
+    view.readResults(); tree = view.render();
+    assert.ok(!covered(tree), 'a later refocus of the same view keeps the map uncovered while it refreshes');
+    assert.equal(emptyCard(tree), undefined, 'the empty card still waits for the refresh like before');
+    await new Promise(setImmediate); tree = view.render();
+  } finally { Date.now = realNow; }
   assert.ok(emptyCard(tree));
   control(tree, '카페').props.onPress(); tree = view.render();
   assert.ok(!covered(tree), 'a chip tap filters what is already loaded, so nothing waits under the loader (owner 2026-12-06 lag)');
