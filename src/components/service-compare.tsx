@@ -33,7 +33,7 @@ export function ServiceRefineRow({ services, sub, onSub }: { services: CityServi
   const name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
   const chip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel = label) =>
     <SelectionChip key={id} selected={selected} baseColor={theme.backgroundElement} analyticsId="discovery.subcategory" accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected }} onPress={() => { play('selection'); onPress(); }} style={[styles.chip, { borderColor: selected ? theme.accent : theme.line }]}>
+      accessibilityState={{ selected }} hitSlop={6} onPress={() => { play('selection'); onPress(); }} style={[styles.chip, { borderColor: selected ? theme.accent : theme.line }]}>
       <ThemedText type="smallBold" style={{ color: selected ? theme.accentInk : theme.text }}>{label}</ThemedText>
     </SelectionChip>;
   return <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={styles.row} contentContainerStyle={styles.rowItems}>
@@ -158,8 +158,9 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  row: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, rowItems: { paddingHorizontal: 16, gap: 8, paddingBottom: 8, alignItems: 'center' },
-  chip: { minHeight: 44, paddingHorizontal: 13, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
+  row: { flexGrow: 0, flexShrink: 0, maxHeight: 46 }, rowItems: { paddingHorizontal: 16, gap: 8, paddingBottom: 8, alignItems: 'center' },
+  // Map exception (docs/design-system.md): 32pt visible, hitSlop keeps the 44pt touch area.
+  chip: { minHeight: 32, paddingHorizontal: 12, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
   pill: { ...ControlStyles.pill, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12 },
   body: { paddingHorizontal: 16, gap: 10 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, divider: { width: StyleSheet.hairlineWidth, height: 24 },
