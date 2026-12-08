@@ -6,7 +6,9 @@ export type ServiceMid = Label & { subs: Label[] };
 export type ServicePriceType = 'fixed' | 'from' | 'range' | 'hourly';
 export type ServicePrice = {
   item: string; itemKo?: string; sub?: string; price: number; max?: number; type: ServicePriceType; unit: string;
-  tax?: 'included' | 'extra'; source?: 'post'; sourceUrl: string; observedAt: string;
+  tax?: 'included' | 'extra'; source?: 'post' | 'receipt'; sourceUrl: string; observedAt: string;
+  // A receipt price: the page price it replaced, shown beside it.
+  was?: { price: number; observedAt: string };
 };
 export type CityService = {
   id: string; name: string; mid: string; subs: string[]; address?: string; area?: string; website?: string; bookingUrl?: string;
@@ -162,4 +164,34 @@ const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.t
 export function priceLabel(price: ServicePrice) {
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
   return dollars(price.price) + (price.type === 'from' ? '~' : '');
+}
+
+/** A member's receipt price (20261208120000_service_price_reports.sql). Only `approved` ones reach the compare. */
+export type ServiceReceipt = {
+  id: string; serviceId: string; sub: string; item: string; unit: string; price: number; tax: 'included' | 'extra'; paidOn: string;
+  status: 'pending' | 'approved' | 'rejected'; mine: boolean; note?: string;
+};
+/** Approved receipts replace the same item's older page price of that business; a page price checked after the receipt date wins. */
+export function withReceiptPrices(services: CityService[], receipts: ServiceReceipt[]): CityService[] {
+  const approved = receipts.filter(r => r.status === 'approved').sort((a, b) => b.paidOn.localeCompare(a.paidOn));
+  if (!approved.length) return services;
+  return services.map(service => {
+    let prices = service.prices;
+    const done = new Set<string>();
+    for (const r of approved) {
+      const key = `${r.item}\u0000${r.unit}`;
+      if (r.serviceId !== service.id || !service.subs.includes(r.sub) || done.has(r.sub + key)) continue;
+      done.add(r.sub + key);
+      const same = (price: ServicePrice) => itemKey(price) === key && (!price.sub || price.sub === r.sub);
+      const page = prices.filter(same).sort((a, b) => a.price - b.price);
+      if (page.some(price => price.source !== 'receipt' && price.observedAt.slice(0, 10) > r.paidOn)) continue;
+      const was = page.find(price => price.source !== 'receipt');
+      prices = [...prices.filter(price => !same(price)), {
+        item: was?.item ?? r.item, ...(was?.itemKo ? { itemKo: was.itemKo } : {}), ...(was ? was.sub ? { sub: was.sub } : {} : { sub: r.sub }),
+        price: r.price, type: 'fixed', unit: r.unit, tax: r.tax, source: 'receipt', sourceUrl: '', observedAt: r.paidOn,
+        ...(was ? { was: { price: was.price, observedAt: was.observedAt } } : {}),
+      }];
+    }
+    return prices === service.prices ? service : { ...service, prices };
+  });
 }

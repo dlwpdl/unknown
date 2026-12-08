@@ -24,7 +24,7 @@ test('badges show the highest level of each kind, hosting first, all translated'
   assert.deepEqual(badgeLabels(undefined), []);
   assert.deepEqual(badgeLabels({ attended: 0, hosted: 0 }), []);
   assert.deepEqual(badgeLabels({ attended: 10, hosted: 1 }), ['첫 모임 호스트', '모임 10번 참석']);
-  for (const level of [1, 5, 10, 25]) for (const label of badgeLabels({ attended: level, hosted: level })) assert.ok(uiEnglish[label], label);
+  for (const level of [1, 5, 10, 25]) for (const label of badgeLabels({ attended: level, hosted: level, prices: level })) assert.ok(uiEnglish[label], label);
 });
 
 test('server error codes', () => {
