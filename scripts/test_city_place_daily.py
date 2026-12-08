@@ -106,6 +106,44 @@ class DailyPlaces(unittest.TestCase):
         seed['cities']['vancouver']['regionalPhotos'] = []
         self.assertEqual(m.build_catalog(seed, [row for row in osm if f"osm:{row['type']}:{row['id']}" not in {p['id'] for p in previous['cities']['vancouver']['regionalPlaces']}], '2026-10-24T00:00:00Z')['cities']['vancouver']['regionalPlaces'], [])
 
+    def test_daily_refresh_keeps_the_loaded_services_of_the_published_catalog(self):
+        m = implementation(); previous, osm = self.publication_fixture()
+        services = [dict(id='svc:fixture', name='Fixture wax', mid='beauty', subs=['waxing'], checkedAt='2026-12-07T00:00:00Z', prices=[])]
+        previous['cities']['vancouver']['services'] = services
+        seed = json.loads(json.dumps(previous)); seed['selectionRevision'] += 1; del seed['cities']['vancouver']['services']
+        with tempfile.TemporaryDirectory() as target:
+            path = Path(target)/'seed.json'; path.write_text(json.dumps(seed))
+            with patch.object(sys, 'argv', ['refresh-city-places.py','--seed',str(path),'--output',target]), patch.object(m, 'current_catalog', return_value=previous), patch.object(m, 'collect', return_value={'elements':osm}):
+                m.main()
+            payload = json.loads(next(Path(target).glob('catalog-*.json')).read_text())
+            self.assertEqual(payload['cities']['vancouver']['services'], services)
+            self.assertNotIn('services', payload['cities']['toronto'])
+        bad = json.loads(json.dumps(previous)); bad['cities']['vancouver']['services'] = {'not': 'a list'}
+        with self.assertRaises(ValueError): m.build_catalog(bad, osm, '2026-10-24T00:00:00Z')
+
+    def test_service_loader_keeps_what_the_app_reads_and_publishes_only_the_services_field(self):
+        spec = importlib.util.spec_from_file_location('publish_city_services', ROOT/'scripts/publish-city-services.py')
+        loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
+        price = dict(item='Underarm', itemKo='겨드랑이', price=25, unit='per_service', type='fixed', tax='별도(+tax)', quote='Underarm $25', sourceUrl='https://wax.example/prices', observedAt='2026-12-07T00:00:00Z')
+        rows = [dict(cityId='vancouver', mid='beauty', sub=['waxing', 'plumbing'], name='Wax', address=None, serviceArea='Burnaby 출장', website='https://wax.example', bookingUrl=None, chain=False, korean=True, priceStatus='some',
+                     prices=[price, dict(price, item='Legs', tax='미표시', priceSource='community_business_post', sub='waxing'), dict(price, item='Bad', sourceUrl='javascript:alert(1)')], evidence=dict(checkedAt='2026-12-07T00:00:00Z', robots='ok')),
+                dict(cityId='vancouver', mid='beauty', sub=['plumbing'], name='Wrong sub', prices=[], evidence=dict(checkedAt='2026-12-07T00:00:00Z')),
+                dict(cityId='vancouver', mid='pet', sub=['grooming'], name='Groom', address='1 Main St', priceStatus='quote_only', prices=[], evidence=dict(checkedAt='2026-12-07T00:00:00Z'))]
+        services, dropped = loader.convert(rows, loader.taxonomy())
+        self.assertEqual(dropped, ['Wax: Bad', 'Wrong sub'])
+        wax, groom = services
+        self.assertEqual((wax['subs'], wax['area'], wax['korean'], 'address' in wax, 'chain' in wax), (['waxing'], 'Burnaby 출장', True, False, False))
+        self.assertEqual([(p['item'], p.get('tax'), p.get('source'), p.get('sub')) for p in wax['prices']], [('Underarm', 'extra', None, None), ('Legs', None, 'post', 'waxing')])
+        self.assertNotIn('quote', wax['prices'][0]); self.assertNotIn('evidence', wax)
+        self.assertEqual((groom['quoteOnly'], groom['prices']), (True, []))
+        self.assertEqual([loader.tax(v) for v in ['포함', '세금 추가 없음', 'GST 5%, PST 없음', '별도', '미표시']], ['included', 'included', 'extra', 'extra', None])
+        sent = []
+        with patch.object(loader.refresh, 'http', side_effect=lambda url, body, headers: sent.append(json.loads(body)['query'])):
+            loader.publish('vancouver', services, '2026-12-07T11:11:46Z', 'fixture-token')
+        self.assertIn("jsonb_set(payload,'{cities,vancouver,services}'", sent[0])
+        self.assertIn("payload->>'collectedAt'='2026-12-07T11:11:46Z'", sent[0])
+        with self.assertRaises(ValueError): loader.publish('vancouver', services, "x' or true --", 'fixture-token')
+
     def publication_fixture(self):
         seed, _, _ = self.fixture()
         seed.update(selectionRevision=25, collectedAt='2026-10-21T00:00:00Z')

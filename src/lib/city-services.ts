@@ -1,0 +1,165 @@
+// 생활 서비스 (owner 2026-12-07 "1.8.0에 생활서비스기능안들어갓는데??"): service businesses and the prices on their own pages,
+// carried in `cities[id].services` of the place catalog. Apps before 1.8.1 keep unknown city fields without reading them.
+
+type Label = { id: string; ko: string; en: string };
+export type ServiceMid = Label & { subs: Label[] };
+export type ServicePriceType = 'fixed' | 'from' | 'range' | 'hourly';
+export type ServicePrice = {
+  item: string; itemKo?: string; sub?: string; price: number; max?: number; type: ServicePriceType; unit: string;
+  tax?: 'included' | 'extra'; source?: 'post'; sourceUrl: string; observedAt: string;
+};
+export type CityService = {
+  id: string; name: string; mid: string; subs: string[]; address?: string; area?: string; website?: string; bookingUrl?: string;
+  korean?: true; chain?: true; quoteOnly?: true; checkedAt: string; prices: ServicePrice[];
+};
+
+const m = (id: string, ko: string, en: string, subs: [string, string, string][]): ServiceMid => ({ id, ko, en, subs: subs.map(([id, ko, en]) => ({ id, ko, en })) });
+// Hospitals and vets, professional services and IT/design are left out on purpose (owner 2026-12-06 taxonomy).
+export const SERVICE_MIDS: ServiceMid[] = [
+  m('beauty', '뷰티', 'Beauty', [['hair_women', '헤어(여성)', "Women's hair"], ['barber', '바버', 'Barber'], ['color_perm', '염색·펌', 'Colour & perm'], ['scalp', '두피', 'Scalp care'],
+    ['nail', '네일', 'Nails'], ['pedicure', '페디', 'Pedicure'], ['lash', '속눈썹 연장·펌', 'Lashes'], ['brow_pmu', '눈썹·반영구', 'Brows & PMU'], ['waxing', '왁싱', 'Waxing'],
+    ['skincare', '피부관리', 'Skin care'], ['makeup', '메이크업', 'Makeup'], ['massage_spa', '마사지·스파', 'Massage & spa'], ['tanning', '태닝', 'Tanning']]),
+  m('auto', '자동차', 'Car', [['auto_repair', '정비(오토샵)', 'Auto repair'], ['oil_change', '오일 교체', 'Oil change'], ['tire', '타이어 교체·보관', 'Tires & storage'], ['brake', '브레이크', 'Brakes'],
+    ['inspection', '차량 점검', 'Inspection'], ['detailing', '세차·디테일링', 'Wash & detailing'], ['tint_ppf', '썬팅·PPF', 'Tint & PPF'], ['body_paint', '판금·도색', 'Body & paint'],
+    ['glass', '유리', 'Glass'], ['towing', '견인', 'Towing'], ['dashcam_remote', '블랙박스·리모트 스타터 설치', 'Dashcam & remote start']]),
+  m('home_repair', '집 수리·시공', 'Home repair', [['plumbing', '배관', 'Plumbing'], ['drain', '하수구 막힘', 'Drain clog'], ['electrical', '전기', 'Electrical'], ['furnace', '난방·퍼니스', 'Furnace'],
+    ['ac_heatpump', '에어컨·히트펌프', 'AC & heat pump'], ['water_heater', '온수기', 'Water heater'], ['roofing', '지붕', 'Roofing'], ['gutter', '홈통(거터)', 'Gutters'],
+    ['window_door', '창문·문', 'Windows & doors'], ['renovation', '인테리어·리모델링', 'Renovation'], ['kitchen_bath', '주방·욕실 리모델링', 'Kitchen & bath'], ['painting', '페인트', 'Painting'],
+    ['flooring', '바닥', 'Flooring'], ['tile', '타일', 'Tile'], ['drywall', '드라이월', 'Drywall'], ['carpentry', '목공·캐비닛', 'Carpentry'], ['basement', '지하실 공사', 'Basement'],
+    ['waterproofing', '방수·누수', 'Waterproofing'], ['insulation', '단열', 'Insulation'], ['handyman', '핸디맨(잔수리)', 'Handyman'], ['furniture_assembly', '가구 조립', 'Furniture assembly'], ['tv_mount', 'TV 벽걸이 설치', 'TV mounting']]),
+  m('appliance', '가전·기기 수리', 'Appliance repair', [['fridge', '냉장고', 'Fridge'], ['washer_dryer', '세탁기·건조기', 'Washer & dryer'], ['dishwasher', '식기세척기', 'Dishwasher'],
+    ['oven', '오븐·레인지', 'Oven & range'], ['ac_indoor', '에어컨 실내기', 'Indoor AC'], ['boiler', '보일러', 'Boiler']]),
+  m('yard', '마당·외부', 'Yard', [['lawn_mowing', '잔디깎이', 'Lawn mowing'], ['landscaping', '조경', 'Landscaping'], ['sod', '잔디 시공', 'Sod'], ['snow', '제설', 'Snow removal'],
+    ['tree', '나무 가지치기·벌목', 'Tree care'], ['fence_deck', '울타리·데크', 'Fence & deck'], ['pressure_wash', '압력 세척', 'Pressure washing'], ['sprinkler', '스프링클러', 'Sprinklers'], ['window_cleaning', '창문 청소', 'Window cleaning']]),
+  m('moving_cleaning', '이사·청소', 'Moving & cleaning', [['moving_local', '이사(로컬)', 'Local moving'], ['moving_long', '장거리 이사', 'Long-distance moving'], ['storage', '짐 보관', 'Storage'],
+    ['junk', '폐기물 수거', 'Junk removal'], ['move_clean', '입주·퇴거 청소', 'Move-in/out cleaning'], ['house_clean', '정기 청소', 'House cleaning'], ['carpet', '카펫 청소', 'Carpet cleaning'],
+    ['duct', '덕트 청소', 'Duct cleaning'], ['pest', '해충 방제', 'Pest control']]),
+  m('fix', '고치기', 'Repairs', [['phone_tablet', '휴대폰·태블릿', 'Phone & tablet'], ['computer', '컴퓨터·노트북', 'Computer'], ['watch', '시계', 'Watch'], ['alteration', '옷 수선', 'Alterations'],
+    ['shoe_bag', '신발·가방', 'Shoes & bags'], ['bike', '자전거', 'Bike'], ['locksmith', '열쇠·도어락', 'Locksmith'], ['instrument', '악기', 'Instruments']]),
+  m('pet', '반려동물', 'Pets', [['grooming', '미용', 'Grooming'], ['boarding_daycare', '호텔·데이케어', 'Boarding & daycare'], ['walking', '산책', 'Dog walking'], ['training', '훈련', 'Training']]),
+  m('life_etc', '생활 기타', 'Everyday', [['laundry', '세탁·드라이클리닝', 'Laundry & dry cleaning'], ['photo_studio', '사진관', 'Photo studio'], ['id_photo', '증명사진', 'ID photos'],
+    ['printing', '인쇄', 'Printing'], ['flower', '꽃집 배달', 'Flower delivery'], ['shipping', '택배·포장', 'Shipping & packing']]),
+  m('lessons', '교육·레슨', 'Lessons', [['tutoring', '과외·학원', 'Tutoring'], ['language', '영어·불어', 'English & French'], ['music', '음악 레슨', 'Music'], ['art', '미술', 'Art'],
+    ['driving', '운전 연수', 'Driving'], ['swim', '수영', 'Swimming'], ['golf', '골프', 'Golf'], ['martial_arts', '태권도·무술', 'Martial arts']]),
+  m('fitness', '운동', 'Fitness', [['gym_pt', '헬스·PT', 'Gym & PT'], ['yoga_pilates', '요가·필라테스', 'Yoga & Pilates'], ['climbing', '클라이밍', 'Climbing'], ['dance', '댄스', 'Dance']]),
+  m('event_wedding', '행사·웨딩', 'Events & weddings', [['wedding_photo', '웨딩 촬영', 'Wedding photos'], ['snap', '스냅 촬영', 'Snapshots'], ['catering', '케이터링', 'Catering'],
+    ['venue', '행사 대관', 'Venues'], ['party_deco', '파티 장식·풍선', 'Party decor'], ['dj_mc', 'DJ·MC', 'DJ & MC']]),
+  m('care', '돌봄', 'Care', [['babysitter', '베이비시터', 'Babysitter'], ['postpartum', '산후조리·산후도우미', 'Postpartum care'], ['elder_care', '노인 돌봄', 'Elder care'], ['housekeeper', '가사도우미', 'Housekeeper']]),
+];
+const SUB_MID = new Map(SERVICE_MIDS.flatMap(mid => mid.subs.map(sub => [sub.id, mid.id] as const)));
+export const serviceSub = (id: string) => SERVICE_MIDS.flatMap(mid => mid.subs).find(sub => sub.id === id);
+
+const TYPES = ['fixed', 'from', 'range', 'hourly'];
+const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
+const link = (v: unknown): v is string => {
+  if (!text(v, 2500)) return false;
+  try { const u = new URL(v); return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password; } catch { return false; }
+};
+const day = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && Number.isFinite(Date.parse(v));
+const money = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1_000_000;
+
+function readPrice(v: unknown): ServicePrice | null {
+  if (!v || typeof v !== 'object') return null;
+  const p = v as Record<string, unknown>;
+  if (!text(p.item, 200) || !money(p.price) || !TYPES.includes(p.type as string) || !text(p.unit, 120) || !link(p.sourceUrl) || !day(p.observedAt)) return null;
+  if (p.max !== undefined && (!money(p.max) || p.max < p.price)) return null;
+  return {
+    item: p.item, ...(text(p.itemKo, 200) ? { itemKo: p.itemKo } : {}), ...(text(p.sub, 40) ? { sub: p.sub } : {}), price: p.price, ...(p.max !== undefined ? { max: p.max as number } : {}),
+    type: p.type as ServicePriceType, unit: p.unit, ...(p.tax === 'included' || p.tax === 'extra' ? { tax: p.tax } : {}), ...(p.source === 'post' ? { source: 'post' as const } : {}),
+    sourceUrl: p.sourceUrl, observedAt: p.observedAt,
+  };
+}
+
+/** Forgiving by design: a bad row or price is dropped, never the catalog the places came with. */
+export function readCityServices(value: unknown): CityService[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>(), result: CityService[] = [];
+  for (const v of value.slice(0, 5000)) {
+    if (!v || typeof v !== 'object') continue;
+    const s = v as Record<string, unknown>;
+    if (!text(s.id, 120) || seen.has(s.id) || !text(s.name, 200) || !SERVICE_MIDS.some(mid => mid.id === s.mid) || !day(s.checkedAt) || !Array.isArray(s.subs)) continue;
+    const subs = s.subs.filter((sub): sub is string => typeof sub === 'string' && SUB_MID.get(sub) === s.mid);
+    if (!subs.length) continue;
+    const prices = Array.isArray(s.prices) ? s.prices.slice(0, 200).map(readPrice).filter((p): p is ServicePrice => !!p) : [];
+    seen.add(s.id);
+    result.push({
+      id: s.id, name: s.name, mid: s.mid as string, subs, checkedAt: s.checkedAt, prices,
+      ...(text(s.address, 300) ? { address: s.address } : {}), ...(text(s.area, 300) ? { area: s.area } : {}),
+      ...(link(s.website) ? { website: s.website } : {}), ...(link(s.bookingUrl) ? { bookingUrl: s.bookingUrl } : {}),
+      ...(s.korean === true ? { korean: true as const } : {}), ...(s.chain === true ? { chain: true as const } : {}), ...(s.quoteOnly === true ? { quoteOnly: true as const } : {}),
+    });
+  }
+  return result;
+}
+
+// Prices older than this turn grey and sink below the fresh ones (owner 2026-12-07 policy).
+export const STALE_DAYS = 60;
+export const isStale = (price: ServicePrice, now: number) => now - Date.parse(price.observedAt) > STALE_DAYS * 86_400_000;
+/** A price compares only with the same item in the same unit (never 1회 with 시간당). */
+export const itemKey = (price: ServicePrice) => `${price.itemKo ?? price.item}\u0000${price.unit}`;
+// shortcut: a business in several subs whose prices carry no `sub` shows all of them under each; tag `sub` at collection when that gets noisy.
+const pricesIn = (service: CityService, sub: string) => service.prices.filter(price => !price.sub || price.sub === sub);
+
+export const servicesIn = (services: CityService[], sub: string) => services.filter(service => service.subs.includes(sub));
+export function serviceCounts(services: CityService[]) {
+  const counts = new Map<string, number>();
+  for (const service of services) {
+    counts.set(service.mid, (counts.get(service.mid) ?? 0) + 1);
+    for (const sub of service.subs) counts.set(sub, (counts.get(sub) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export type ServiceItem = { key: string; label: string; unit: string; shops: number };
+/** The items of one sub, those more businesses price first. */
+export function serviceItems(services: CityService[], sub: string): ServiceItem[] {
+  const items = new Map<string, ServiceItem & { ids: Set<string> }>();
+  for (const service of servicesIn(services, sub)) for (const price of pricesIn(service, sub)) {
+    const key = itemKey(price), item = items.get(key) ?? { key, label: price.itemKo ?? price.item, unit: price.unit, shops: 0, ids: new Set<string>() };
+    item.ids.add(service.id); item.shops = item.ids.size; items.set(key, item);
+  }
+  return [...items.values()].sort((a, b) => b.shops - a.shops || a.label.localeCompare(b.label)).map(({ ids: _ids, ...item }) => item);
+}
+
+export type ServiceSort = 'price' | 'recommended';
+export type ServiceRow = { service: CityService; price: ServicePrice; stale: boolean };
+export type ServiceComparison = { priced: ServiceRow[]; quotes: CityService[]; none: CityService[]; low?: number; median?: number; high?: number };
+/** One item's prices across the businesses of a sub, plus those that ask for a quote or do not list this item. */
+export function compareServices(services: CityService[], sub: string, key: string | null, sort: ServiceSort, now: number): ServiceComparison {
+  const priced: ServiceRow[] = [], quotes: CityService[] = [], none: CityService[] = [];
+  for (const service of servicesIn(services, sub)) {
+    const matches = key ? pricesIn(service, sub).filter(price => itemKey(price) === key).sort((a, b) => a.price - b.price) : [];
+    if (matches[0]) priced.push({ service, price: matches[0], stale: isStale(matches[0], now) });
+    else if (service.quoteOnly || !service.prices.length) quotes.push(service);
+    else none.push(service);
+  }
+  const fresh = priced.filter(row => !row.stale).map(row => row.price.price).sort((a, b) => a - b);
+  const low = fresh[0], high = fresh.at(-1);
+  const byPrice = (a: ServiceRow, b: ServiceRow) => a.price.price - b.price.price || Number(a.price.type !== 'fixed') - Number(b.price.type !== 'fixed');
+  // 추천순: cheaper, a fixed price and a recent check count; no business can pay for a place (owner 2026-12-07 "광고 없음").
+  const score = (row: ServiceRow) => 0.6 * (high && low !== undefined && high > low ? (high - row.price.price) / (high - low) : 1)
+    + 0.25 * Number(row.price.type === 'fixed') + 0.15 * Math.max(0, 1 - (now - Date.parse(row.price.observedAt)) / (STALE_DAYS * 86_400_000));
+  priced.sort((a, b) => Number(a.stale) - Number(b.stale) || (sort === 'price' ? byPrice(a, b) : score(b) - score(a) || byPrice(a, b)));
+  const median = fresh.length ? (fresh.length % 2 ? fresh[(fresh.length - 1) / 2] : (fresh[fresh.length / 2 - 1] + fresh[fresh.length / 2]) / 2) : undefined;
+  return { priced, quotes, none, low, median, high };
+}
+
+const UNITS: Record<string, [string, string]> = {
+  per_service: ['1회', 'per service'], per_visit: ['1회 방문', 'per visit'], per_session: ['1회', 'per session'], per_package: ['패키지', 'per package'],
+  per_lesson: ['1회 레슨', 'per lesson'], per_class: ['1회 수업', 'per class'], per_hour: ['시간당', 'per hour'], per_half_hour: ['30분', 'per 30 min'],
+  per_month: ['한 달', 'per month'], per_year: ['1년', 'per year'], per_term: ['한 학기', 'per term'], per_day: ['하루', 'per day'], per_night: ['1박', 'per night'],
+  per_lb: ['파운드당', 'per lb'], per_item: ['개당', 'per item'], per_room: ['방 하나', 'per room'], per_person: ['1인', 'per person'], per_pack: ['묶음', 'per pack'],
+  per_load: ['1회 분량', 'per load'], per_drop_in: ['1회 입장', 'per drop-in'],
+};
+/** `per_hour (2 movers + truck)` → `시간당 · 2 movers + truck`. */
+export function unitLabel(unit: string, language: 'ko' | 'en') {
+  const match = /^([a-z_]+)(?:\s*\((.+)\))?$/.exec(unit.trim());
+  const base = match && UNITS[match[1]] ? UNITS[match[1]][language === 'en' ? 1 : 0] : unit;
+  return match?.[2] ? `${base} · ${match[2]}` : base;
+}
+const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
+/** $40, $40~ (a starting price), $40–60; the unit line says 시간당. */
+export function priceLabel(price: ServicePrice) {
+  if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
+  return dollars(price.price) + (price.type === 'from' ? '~' : '');
+}

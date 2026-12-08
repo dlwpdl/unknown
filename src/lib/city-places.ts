@@ -3,6 +3,7 @@ import photoSnapshot from './city-places.photos.json';
 import visitedPlaces from './gling-visited.json';
 import koreanNames from './city-places.ko.json';
 import { replaceExternalPlaceRatings } from './place-external-ratings';
+import { readCityServices, type CityService } from './city-services';
 import { CITIES } from '@/lib/mock';
 
 export type PlaceCategory = 'all' | 'food' | 'cafe' | 'places';
@@ -50,7 +51,9 @@ type PlaceCatalog = {
     extraPlaces?: CityPlace[]; extraRecommendations?: PlaceRecommendation[]; extraPhotos?: PlacePhoto[];
     // Places past the 500 (200 + 300 extra) that 1.5.1 and earlier accept per city; those apps ignore these fields.
     // Up to 4,500, so a city holds 5,000 (owner 2026-12-06 "다음 앱에 그 여유를 각도시별 5000개로 늘려"); 1.6.0 and earlier take 500.
-    morePlaces?: CityPlace[]; moreRecommendations?: PlaceRecommendation[]; morePhotos?: PlacePhoto[] }>;
+    morePlaces?: CityPlace[]; moreRecommendations?: PlaceRecommendation[]; morePhotos?: PlacePhoto[];
+    // 생활 서비스 from 1.8.1, read by readCityServices; earlier apps ignore the field.
+    services?: unknown }>;
 };
 // Seoul has no places yet and stays out of the catalog: released apps reject a server payload with any other city set.
 const withoutCatalog: PlaceCatalog['cities'] = { seoul: { coverage: 'city-center', places: [] } };
@@ -327,6 +330,9 @@ export function getCityBrowsePlaces(cityId: string, category: PlaceCategory = 'a
   getCityPlaces(cityId, category);
   return category === 'all' ? getCityRecommendations(cityId) : getCityDiscoveryPlaces(cityId).filter(place => place.category === category);
 }
+
+/** The city's service businesses with prices (생활 서비스); empty until the server catalog carries them. */
+export const getCityServices = (cityId: string): CityService[] => readCityServices(catalog.cities[cityId]?.services);
 
 export function getCityPlacesCoverage(cityId: string): string {
   getCityPlaces(cityId);
