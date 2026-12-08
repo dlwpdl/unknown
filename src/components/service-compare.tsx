@@ -4,6 +4,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { SectionLabel, Tag } from '@/components/list-card';
+import { DragSheet } from '@/components/drag-sheet';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { SelectionChip } from '@/components/selection-chip';
 import { ThemedText } from '@/components/themed-text';
@@ -49,7 +50,7 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
   const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
   const items = useMemo(() => serviceItems(services, sub), [services, sub]);
   const [chosen, setChosen] = useState<string | null>(null), [sort, setSort] = useState<ServiceSort>('price');
-  const [view, setView] = useState<'list' | 'table'>('list'), [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<'list' | 'table'>('list'), [openId, setOpenId] = useState<string | null>(null), [menu, setMenu] = useState(false);
   const key = chosen && items.some(item => item.key === chosen) ? chosen : items[0]?.key ?? null;
   const [now] = useState(() => Date.now());
   const result = useMemo(() => compareServices(services, sub, key, sort, now), [services, sub, key, sort, now]);
@@ -104,6 +105,13 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
   // 가장 싸요 marks a real low: the first fresh price under 가격순, when there is something to be cheaper than.
   const cheapestId = sort === 'price' && fresh.length > 1 && fresh[0].price.price < fresh[1].price.price ? fresh[0].service.id : null;
   const columns = items.slice(0, 4);
+  const option = (id: string, label: string, hint: string, selected: boolean, onPress: () => void) =>
+    <Pressable key={id} analyticsId="discovery.mode" accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${label}, ${hint}`}
+      onPress={() => { play('selection'); onPress(); setMenu(false); }}
+      style={({ pressed }) => [styles.option, { borderBottomColor: theme.line }, pressed && { backgroundColor: theme.backgroundSelected }]}>
+      <View style={styles.flex}><ThemedText type="smallBold" style={selected && { color: theme.accent }}>{label}</ThemedText><ThemedText type="caption" themeColor="textSecondary">{hint}</ThemedText></View>
+      {selected && <ThemedText type="smallBold" style={{ color: theme.accent }}>✓</ThemedText>}
+    </Pressable>;
   const table = () => {
     const rows = servicesIn(services, sub).map(service => ({ service, cells: columns.map(item => service.prices.filter(price => itemKey(price) === item.key && (!price.sub || price.sub === sub)).sort((a, b) => a.price - b.price)[0]) }))
       .filter(row => row.cells.some(Boolean));
@@ -130,13 +138,22 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
     </ScrollView>;
   };
   return <ScrollView analyticsId="discovery.list" contentContainerStyle={[styles.body, { paddingBottom: 24 + bottomInset }]}>
+    {/* One 정렬·보기 button instead of four pills (owner 2026-12-08): it names both current choices and opens a small sheet. */}
     <View style={styles.controls}>
-      {pill('list', tr('목록'), view === 'list', 'discovery.mode', () => { play('selection'); setView('list'); })}
-      {pill('table', tr('표'), view === 'table', 'discovery.mode', () => { play('selection'); setView('table'); })}
-      <View style={[styles.divider, { backgroundColor: theme.line }]} />
-      {pill('price', tr('가격순'), sort === 'price', 'discovery.current', () => { play('selection'); setSort('price'); })}
-      {pill('recommended', tr('추천순'), sort === 'recommended', 'discovery.current', () => { play('selection'); setSort('recommended'); })}
+      <SelectionChip selected={false} baseColor={theme.backgroundElement} analyticsId="discovery.mode" accessibilityRole="button" hitSlop={6}
+        accessibilityLabel={tr('정렬·보기, 지금 {0} · {1}', sort === 'price' ? tr('가격순') : tr('추천순'), view === 'list' ? tr('목록') : tr('표'))}
+        onPress={() => { play('selection'); setMenu(true); }} style={[styles.pill, styles.menuButton, { borderColor: theme.line }]}>
+        <ThemedText type="smallBold" style={[styles.pillText, { color: theme.text }]}>{`${sort === 'price' ? tr('가격순') : tr('추천순')} · ${view === 'list' ? tr('목록') : tr('표')} ▾`}</ThemedText>
+      </SelectionChip>
     </View>
+    <DragSheet visible={menu} onClose={() => setMenu(false)} title={tr('정렬·보기')}>
+      <SectionLabel>{tr('정렬')}</SectionLabel>
+      {option('price', tr('가격순'), tr('고른 항목 값이 싼 순서'), sort === 'price', () => setSort('price'))}
+      {option('recommended', tr('추천순'), tr('가격·확정가·최근 확인을 섞은 순서'), sort === 'recommended', () => setSort('recommended'))}
+      <SectionLabel>{tr('보기')}</SectionLabel>
+      {option('list', tr('목록'), tr('비즈니스마다 카드로'), view === 'list', () => setView('list'))}
+      {option('table', tr('표'), tr('항목별 값을 한눈에'), view === 'table', () => setView('table'))}
+    </DragSheet>
     {/* The order's rule always shows under its chips, so 추천순 never reads as a paid placement. */}
     <ThemedText type="caption" themeColor="textSecondary">{sort === 'price' ? tr('고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음') : tr('가격·확정가·최근 확인을 60:25:15로 섞어요 · 광고 없음')}</ThemedText>
     {items.length > 0 && <ScrollView horizontal analyticsId="discovery.price" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemRow}>
@@ -159,7 +176,8 @@ const styles = StyleSheet.create({
   // Map exception (docs/design-system.md): 32pt pills with 12pt text like the map's chip labels; hitSlop keeps the 44pt touch area.
   pill: { ...ControlStyles.pill, minHeight: 32, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12 }, pillText: { fontSize: 12, lineHeight: 16 },
   body: { paddingHorizontal: 16, gap: 10 },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, divider: { width: StyleSheet.hairlineWidth, height: 24 },
+  controls: { flexDirection: 'row', alignItems: 'center' }, menuButton: { alignSelf: 'flex-start' },
+  option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   itemRow: { gap: 8, paddingVertical: 2 },
   card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' }, cardBody: { padding: 12, gap: 6 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, price: { alignItems: 'flex-end', maxWidth: '45%' },
