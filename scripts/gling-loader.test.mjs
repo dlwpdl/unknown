@@ -46,7 +46,7 @@ test('the shared capsule uses the white logo on fixed dark colors and keeps redu
     const tree = exports.GlingLoader({ variant: 'capsule', accessibilityLabel: '지도 결과 불러오는 중' });
     assert.equal(Object.assign({}, ...tree.props.style.filter(Boolean)).backgroundColor, '#171722');
     assert.equal(tree.props.accessibilityRole, 'progressbar');
-    assert.ok(tree.props.children.find(node => node.type === 'Image').props.source.endsWith('gling-night-wordmark.png'));
+    assert.ok(tree.props.children.find(node => node.type === 'Image').props.source.endsWith('gling-3d-wordmark-dark.png'));
     const spinner = tree.props.children.find(node => node.type === 'ActivityIndicator');
     assert.equal(spinner.props.animating, !reduced);
     assert.equal(spinner.props.hidesWhenStopped, false);
