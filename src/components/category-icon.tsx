@@ -18,6 +18,8 @@ const ART = {
   // Map row settings (owner picks 2026-11-04): 보여 줄 곳, 전체, 지금 영업 중, Visited (the gling logo tag).
   scope: require('@/assets/images/map-categories/scope.png'), all: require('@/assets/images/map-categories/all.png'), open: require('@/assets/images/map-categories/open.png'),
   visited: require('@/assets/images/map-categories/visited.png'), bubble: require('@/assets/images/map-categories/bubble.png'),
+  // 생활 서비스 (1.8.1) reuses the feed's 생활 chip art.
+  services: require('@/assets/images/ui-3d/chip_life.png'),
   // Sub-categories (subchip-icons-2026-11-04, owner: all 13 approved).
   lunch: require('@/assets/images/map-categories/lunch.png'), dinner: require('@/assets/images/map-categories/dinner.png'),
   late_night: require('@/assets/images/map-categories/late_night.png'), solo: require('@/assets/images/map-categories/solo.png'),

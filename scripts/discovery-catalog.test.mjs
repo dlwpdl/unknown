@@ -150,7 +150,7 @@ test('a partner detail map target and its curated marker use the same normalized
   const start = mapSource.indexOf('  const placesRevision = '), end = mapSource.indexOf('  useEffect(() => {', start);
   assert.ok(start > 0 && end > start);
   const exports = {}, context = { exports, useMemo: fn => fn(), useCityPlacesRevision() {}, city: { id: route.params.cityId }, placeId: route.params.placeId,
-    getCityDiscoveryPlaces: () => [], getCityPlaces: () => [], discoveryPlace: discovery.discoveryPlace, DELIVERY_PARTNERS, deliveryPartnerPlace };
+    getCityDiscoveryPlaces: () => [], getCityPlaces: () => [], getCityServices: () => [], discoveryPlace: discovery.discoveryPlace, DELIVERY_PARTNERS, deliveryPartnerPlace };
   vm.runInNewContext(compile(`exports.run = () => { ${mapSource.slice(start, end)} return { targetId, targetItem, catalogItems }; };`), context);
   const result = exports.run();
   assert.equal(result.targetId, expected.id);
