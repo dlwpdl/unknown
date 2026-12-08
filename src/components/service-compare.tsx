@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
@@ -25,25 +25,23 @@ const monthDay = (value: string) => value.slice(5, 10);
 const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
-export function ServiceRefineRow({ services, sub, onSub }: { services: CityService[]; sub: string; onSub: (sub: string) => void }) {
-  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
+/** The 생활 서비스 sub-row's chips: its kinds, or one kind's subs behind a ‹ back chip. The map draws each one with its 3D chip, like the place sub-categories. */
+export function ServiceRefineChips({ services, sub, onSub, chip }: { services: CityService[]; sub: string; onSub: (sub: string) => void;
+  chip: (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) => ReactNode }) {
+  const { tr, language } = useLanguage(), { play } = useInteractionFeedback();
   const [picking, setPicking] = useState(false);
   const counts = useMemo(() => serviceCounts(services), [services]);
   const mid = serviceMidOf(sub);
   const name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
-  const chip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel = label) =>
-    <SelectionChip key={id} selected={selected} baseColor={theme.backgroundElement} analyticsId="discovery.subcategory" accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected }} hitSlop={6} onPress={() => { play('selection'); onPress(); }} style={[styles.chip, { borderColor: selected ? theme.accent : theme.line }]}>
-      <ThemedText type="smallBold" style={{ color: selected ? theme.accentInk : theme.text }}>{label}</ThemedText>
-    </SelectionChip>;
-  return <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={styles.row} contentContainerStyle={styles.rowItems}>
+  const tap = (onPress: () => void) => () => { play('selection'); onPress(); };
+  return <>
     {picking || !mid
       ? SERVICE_MIDS.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === mid?.id,
-        () => { setPicking(false); if (value.id !== mid?.id) onSub(firstServiceSub(services, value.id)!); }, tr('{0}, {1}곳', name(value), counts.get(value.id))))
-      : [chip('back', `‹ ${name(mid)}`, false, () => setPicking(true), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
+        tap(() => { setPicking(false); if (value.id !== mid?.id) onSub(firstServiceSub(services, value.id)!); }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
+      : [chip(mid.id, `‹ ${name(mid)}`, false, tap(() => setPicking(true)), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
         ...mid.subs.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === sub,
-          () => onSub(value.id), tr('{0}, {1}곳', name(value), counts.get(value.id))))]}
-  </ScrollView>;
+          tap(() => onSub(value.id)), tr('{0}, {1}곳', name(value), counts.get(value.id))))]}
+  </>;
 }
 
 /** The sheet body: one item's prices across the businesses of a service, as cards or a table. */
@@ -61,8 +59,8 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
   const choose = (next: string) => { play('selection'); setChosen(next); setOpenId(null); };
   const pill = (id: string, label: string, selected: boolean, analyticsId: string, onPress: () => void, accessibilityLabel = label) =>
     <SelectionChip key={id} selected={selected} baseColor={theme.backgroundElement} analyticsId={analyticsId} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected }} onPress={onPress} style={[styles.pill, { borderColor: selected ? theme.accent : theme.line }]}>
-      <ThemedText type="smallBold" style={{ color: selected ? theme.accentInk : theme.text }}>{label}</ThemedText>
+      accessibilityState={{ selected }} hitSlop={6} onPress={onPress} style={[styles.pill, { borderColor: selected ? theme.accent : theme.line }]}>
+      <ThemedText type="smallBold" style={[styles.pillText, { color: selected ? theme.accentInk : theme.text }]}>{label}</ThemedText>
     </SelectionChip>;
   const tags = (price: ServicePrice, stale: boolean) => <View style={styles.tags}>
     {price.type === 'from' && <Tag label={tr('시작가')} tone="quiet" />}
@@ -84,7 +82,7 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
             <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>{service.address ?? service.area ?? tr('주소 비공개')}</ThemedText>
           </View>
           {price && <View style={styles.price}>
-            <ThemedText type="section" style={{ color: stale ? theme.textSecondary : cheapest ? theme.accent : theme.text }}>{priceLabel(price)}</ThemedText>
+            <ThemedText type="menu" style={{ color: stale ? theme.textSecondary : cheapest ? theme.accent : theme.text }}>{priceLabel(price)}</ThemedText>
             <ThemedText type="caption" themeColor="textSecondary">{unitLabel(price.unit, language)}</ThemedText>
           </View>}
         </View>
@@ -158,10 +156,8 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
-  row: { flexGrow: 0, flexShrink: 0, maxHeight: 46 }, rowItems: { paddingHorizontal: 16, gap: 8, paddingBottom: 8, alignItems: 'center' },
-  // Map exception (docs/design-system.md): 32pt visible, hitSlop keeps the 44pt touch area.
-  chip: { minHeight: 32, paddingHorizontal: 12, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center' },
-  pill: { ...ControlStyles.pill, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12 },
+  // Map exception (docs/design-system.md): 32pt pills with 12pt text like the map's chip labels; hitSlop keeps the 44pt touch area.
+  pill: { ...ControlStyles.pill, minHeight: 32, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12 }, pillText: { fontSize: 12, lineHeight: 16 },
   body: { paddingHorizontal: 16, gap: 10 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, divider: { width: StyleSheet.hairlineWidth, height: 24 },
   itemRow: { gap: 8, paddingVertical: 2 },
