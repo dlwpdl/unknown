@@ -45,7 +45,7 @@ export const SERVICE_MIDS: ServiceMid[] = [
   m('event_wedding', '행사·웨딩', 'Events & weddings', [['wedding_photo', '웨딩 촬영', 'Wedding photos'], ['snap', '스냅 촬영', 'Snapshots'], ['catering', '케이터링', 'Catering'],
     ['venue', '행사 대관', 'Venues'], ['party_deco', '파티 장식·풍선', 'Party decor'], ['dj_mc', 'DJ·MC', 'DJ & MC'], ['hanbok', '한복 대여·맞춤', 'Hanbok'], ['dol_party', '돌잔치', 'First-birthday party']]),
   m('care', '돌봄', 'Care', [['babysitter', '베이비시터', 'Babysitter'], ['postpartum', '산후조리·산후도우미', 'Postpartum care'], ['elder_care', '노인 돌봄', 'Elder care'], ['housekeeper', '가사도우미', 'Housekeeper']]),
-  m('travel', '이동·여행', 'Getting around', [['airport_pickup', '공항 픽업·도시 간 이동', 'Airport & city transfers'], ['tour', '당일·가이드 투어', 'Day & guided tours']]),
+  m('travel', '이동·여행', 'Getting around', [['airport_pickup', '공항 픽업·도시 간 이동', 'Airport & city transfers'], ['tour', '당일·가이드 투어', 'Day & guided tours'], ['settlement', '정착 도움(은행·폰·집 보기 동행)', 'Newcomer settling-in help']]),
 ];
 const SUB_MID = new Map(SERVICE_MIDS.flatMap(mid => mid.subs.map(sub => [sub.id, mid.id] as const)));
 export const serviceSub = (id: string) => SERVICE_MIDS.flatMap(mid => mid.subs).find(sub => sub.id === id);
