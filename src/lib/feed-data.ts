@@ -315,7 +315,8 @@ export async function attachAuthorPhotos(client: SupabaseClient, posts: Post[]):
     const known = avatarPathsByClient.get(client) ?? new Map<string, { path: string | null; expiresAt: number }>(), now = Date.now();
     avatarPathsByClient.set(client, known);
     const cacheKey = (id: string) => `${session.user.id}:${id}`;
-    const unknown = ids.filter(id => (known.get(cacheKey(id))?.expiresAt ?? 0) <= now);
+    // The viewer's own row is always read so a photo they just changed shows on their next post.
+    const unknown = ids.filter(id => id === session.user.id || (known.get(cacheKey(id))?.expiresAt ?? 0) <= now);
     if (unknown.length) {
       // Optional decoration: the public web blocks this read, and postgrest's default retries held the whole feed for 7 seconds.
       const profiles = await client.from('profiles').select('id,avatar_path').in('id', unknown).retry(false);
