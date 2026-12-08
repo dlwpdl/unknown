@@ -129,7 +129,9 @@ export default function ProfileScreen() {
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
       });
       const asset = result.assets?.[0];
-      if (!result.canceled && asset?.uri && asset.base64) { await setProfilePhoto(asset.uri, asset.base64); play('success'); }
+      if (result.canceled) return;
+      if (!asset?.uri || !asset.base64) throw new Error('PHOTO_NOT_AVAILABLE');
+      await setProfilePhoto(asset.uri, asset.base64); play('success');
     } catch {
       play('warning');
       Alert.alert(t.profile.photoErrorTitle, t.profile.photoErrorBody);
