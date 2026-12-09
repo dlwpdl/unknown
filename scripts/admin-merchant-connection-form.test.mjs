@@ -137,7 +137,7 @@ test('five-character confirmation explains its minimum and retains the checked d
   noteField(view.tree).props.onChange({ target: { value: '소유자확인함' } }); await view.settle();
   verification(view.tree).props.onChange({ target: { checked: true } }); await view.settle();
   assert.equal(noteField(view.tree).props.value, '소유자확인함'); assert.equal(verification(view.tree).props.checked, true);
-  assert.match(confirmationStatus(view.tree), /확인 기록\s*6\s*자.*입력 조건을 충족/); assert.equal(connectButton(view.tree).props.disabled, false);
+  assert.match(confirmationStatus(view.tree), /확인 기록\s*6\s*자.*입력 조건을 모두 채웠어요/); assert.equal(connectButton(view.tree).props.disabled, false);
 });
 
 test('confirmation counter and helper count Unicode database characters instead of UTF-16 units', async () => {
@@ -147,7 +147,7 @@ test('confirmation counter and helper count Unicode database characters instead 
   assert.match(confirmationStatus(view.tree), /확인 기록\s*5\s*자.*6자 이상/); assert.equal(connectButton(view.tree).props.disabled, true);
   noteField(view.tree).props.onChange({ target: { value: '가😀나다라마' } }); await view.settle();
   verification(view.tree).props.onChange({ target: { checked: true } }); await view.settle();
-  assert.match(confirmationStatus(view.tree), /확인 기록\s*6\s*자.*입력 조건을 충족/); assert.equal(connectButton(view.tree).props.disabled, false);
+  assert.match(confirmationStatus(view.tree), /확인 기록\s*6\s*자.*입력 조건을 모두 채웠어요/); assert.equal(connectButton(view.tree).props.disabled, false);
   let mutations = 0;
   await assert.rejects(adminMerchants.connectAdminMerchantAccount({ rpc: async () => { mutations++; return { data: 'business', error: null }; } },
     { id: 'business', updated_at: '2026-10-17T22:00:00Z' }, { id: 'member', nickname: '검토한 회원', email: null },

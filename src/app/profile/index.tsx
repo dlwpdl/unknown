@@ -230,7 +230,7 @@ export default function ProfileScreen() {
             <ThemedText type="small" themeColor="textSecondary" style={{ fontVariant: ['tabular-nums'] }}>{row.kind === 'listing' && row.price != null ? `${t.detail.price(Number(row.price))} · ` : ''}{tr('공감 {0} · 댓글 {1} · 저장 {2}', count(row.like_count), count(row.comment_count), count(row.save_count))} · {relativeTime(row.created_at, undefined, appLocale)}</ThemedText>
           </Pressable></PostZoomLink>
         ))}
-        {segment !== 'replies' && myPosts[segment].length === 0 && <ThemedText type="small" themeColor="textSecondary" style={styles.emptyNote}>{segment === 'listing' ? tr("아직 올린 구해요·팔아요 글이 없어요.") : tr("아직 쓴 글이 없어요. 오늘의 한 편을 남겨보세요.")}</ThemedText>}
+        {segment !== 'replies' && myPosts[segment].length === 0 && <ThemedText type="small" themeColor="textSecondary" style={styles.emptyNote}>{segment === 'listing' ? tr("아직 올린 구해요·팔아요 글이 없어요.") : tr("아직 쓴 글이 없어요. 오늘 있었던 일 하나 남겨 보세요.")}</ThemedText>}
         {segment === 'replies' && replies.filter((reply) => !hidden('comment', reply.id, reply.author_id)).map((reply) => (
           <PostZoomLink key={reply.id} id={reply.post_id}><Pressable analyticsId="app_profile_index.pressable.5" onPress={() => play('selection')} accessibilityRole="button" style={StyleSheet.flatten([styles.myPost, { borderBottomColor: theme.line }])}>
             <ThemedText type="small" themeColor="textSecondary"><ThemedText type="small" themeColor="navy">{reply.author?.nickname ?? tr("이웃")}</ThemedText>{tr("님이 「")}{reply.post?.title ?? tr("내 글")}{tr("」에 ·") + " "}{relativeTime(reply.created_at, undefined, appLocale)}</ThemedText>

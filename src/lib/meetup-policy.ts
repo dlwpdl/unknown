@@ -15,9 +15,9 @@ export function meetupPolicyNotice(policy: MeetupPolicy, mode: MeetupPolicyMode,
   const dates = (joining ? [policy.joinBlockedUntil] : mode === 'once' ? [policy.hostBlockedUntil, policy.createBlockedUntil] : [policy.hostBlockedUntil])
     .filter((value): value is string => !!value && Date.parse(value) > now).sort((a, b) => Date.parse(b) - Date.parse(a));
   if (dates[0]) return translateUi(language, '{0}는 {1}부터 다시 가능해요. 기존 모임과 신고·차단·나가기는 계속 이용할 수 있어요.', translateUi(language, joining ? '새 모임 참여' : '새 행사 개최'), releaseTime(dates[0], locale));
-  if (mode === 'leave' && policy.leaves24h >= 2) return translateUi(language, '최근 24시간에 서로 다른 모임에서 2회 이상 나갔어요. 이번에도 승인된 모임에서 종료 전에 처음 나가면 새 모임 참여가 12시간 제한돼요. 자연 종료·승인 전 취소는 제외돼요.');
-  if (mode === 'close' && policy.closures7d >= 1) return translateUi(language, '최근 7일에 조기 해산 기록이 있어요. 승인된 참가자가 있는 다른 행사를 조기 해산하면 새 행사 개최가 24시간 제한돼요. 자연 종료·빈 행사 취소는 제외돼요.');
-  if (mode === 'once' && (policy.creates24h >= 2 || policy.creates7d >= 9)) return translateUi(language, '칠링 개최는 최근 24시간 기준 {0}회, 최근 7일 기준 {1}회 남았어요. 취소해도 개최 횟수는 돌아오지 않아요.', Math.max(0, 3 - policy.creates24h), Math.max(0, 10 - policy.creates7d));
+  if (mode === 'leave' && policy.leaves24h >= 2) return translateUi(language, '최근 24시간 동안 서로 다른 모임에서 두 번 이상 나갔어요. 이번에도 승인받은 모임이 끝나기 전에 먼저 나가면 12시간 동안 새 모임에 참여할 수 없어요. 모임이 그냥 끝나거나 승인 전에 취소한 건 세지 않아요.');
+  if (mode === 'close' && policy.closures7d >= 1) return translateUi(language, '최근 7일 안에 행사를 일찍 해산한 기록이 있어요. 승인된 참가자가 있는 다른 행사를 또 일찍 해산하면 24시간 동안 새 행사를 열 수 없어요. 행사가 그냥 끝나거나 아무도 없는 행사를 취소한 건 세지 않아요.');
+  if (mode === 'once' && (policy.creates24h >= 2 || policy.creates7d >= 9)) return translateUi(language, '칠링은 24시간 안에 {0}번, 7일 안에 {1}번 더 열 수 있어요. 취소해도 연 횟수는 돌아오지 않아요.', Math.max(0, 3 - policy.creates24h), Math.max(0, 10 - policy.creates7d));
   return null;
 }
 

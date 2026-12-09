@@ -478,12 +478,12 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       if (remove) setReplyTo(current => current?.id === message.id ? null : current);
       clearMessageMenu(); setEditingMessage(null); play(remove ? 'warning' : 'success');
     } catch {
-      if (valid()) { play('warning'); setError("메시지를 변경하지 못했어요. 다른 기기에서 변경됐을 수 있으니 원문을 다시 확인해 주세요."); }
+      if (valid()) { play('warning'); setError("메시지를 고치지 못했어요. 다른 기기에서 이미 고쳤을 수 있으니 내용을 다시 확인해 주세요."); }
     } finally { processing.current = false; if (valid()) setSending(false); }
   };
   const group = conversation.kind === 'group';
   // An ended meetup (host closed it or its date passed) keeps its history readable for members.
-  const endedNotice = group ? tr('모임이 종료되어 지난 대화만 볼 수 있어요.') : t.chat.endedBody;
+  const endedNotice = group ? tr('모임이 끝나서 지난 대화만 볼 수 있어요.') : t.chat.endedBody;
   const title = group ? conversation.title : conversation.otherUser.nickname;
   const verificationNotice = !group && !business && ![2, 3].includes(conversation.otherUser.verificationLevel)
     ? <View accessible style={[styles.safetyNotice, { backgroundColor: theme.backgroundElement }]}>
@@ -686,7 +686,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       if (suggestion) setUncertainSuggestion(body);
       if (business) await refreshMessages();
       setError(isContentRejected(failure) ? sourceCopy.safety.contentBlockedBody : suggestion
-        ? "전송 결과를 확인하지 못했어요. 같은 문장을 다시 누르면 중복 없이 확인해요." : sourceCopy.chat.sendError);
+        ? "메시지가 갔는지 확인하지 못했어요. 같은 메시지를 다시 누르면 두 번 가지 않게 확인해요." : sourceCopy.chat.sendError);
       await onChanged();
     } }
     finally { processing.current = false; if (valid()) setSending(false); }
@@ -744,7 +744,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       photoSend.current = null; setReplyLocked(false); setSelectedPhotos([]);
       setReplyTo(current => current?.id === pending.parent?.id ? null : current);
       scrollToLatest(); play('message');
-    } catch { if (valid()) { if (business) await refreshMessages(); play('warning'); setError("사진 묶음의 전송 결과를 확인하지 못했어요. 다시 누르면 같은 묶음으로 확인해요."); } }
+    } catch { if (valid()) { if (business) await refreshMessages(); play('warning'); setError("사진 묶음이 갔는지 확인하지 못했어요. 다시 누르면 같은 묶음으로 다시 확인해요."); } }
     finally { processing.current = false; if (valid()) { setSending(false); setPhotoProgress(null); } }
   };
   const sendLocation = async (point: ChatLocation) => {
@@ -914,11 +914,11 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
               : <View style={styles.row}>{message.sender_kind === 'business' ? <Pressable analyticsId="chat.sender-profile" accessibilityRole="button" accessibilityLabel={tr('{0} 프로필 보기', author.nickname)} onPress={() => { play('selection'); onClose(); router.push({ pathname: '/company/[id]', params: { id: author.id } }); }} style={[styles.avatar, { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.backgroundElement }]}>{message.avatarUri ? <Image source={{ uri: message.avatarUri }} style={{ width: 36, height: 36, borderRadius: 18 }} /> : <ThemedText type="smallBold" themeColor="navy">{author.nickname[0]}</ThemedText>}</Pressable> : <Pressable analyticsId="meetup.message-profile" accessibilityRole={group ? "button" : undefined} accessibilityLabel={tr("{0} 모임 프로필", author.nickname)} disabled={!group} onPress={() => { if (!conversation.groupPostId) return; play('selection'); onClose(); router.push({ pathname: '/meetup-profile', params: { postId: conversation.groupPostId, userId: author.id } }); }} style={[styles.avatar, { backgroundColor: theme.backgroundElement, width: 44, height: 44, borderRadius: 22 }]}>{group ? <ChatMemberAvatar viewerId={currentUserId} roomId={conversation.id} path={memberPhotoPath} active={visibleMemberMessages?.scope === scopeKey && visibleMemberMessages.ids.has(message.id)} style={{ width: 36, height: 36, borderRadius: 18 }} fallback={<ThemedText type="smallBold" themeColor="accent">{author.nickname[0]}</ThemedText>} /> : <ThemedText type="smallBold" themeColor="accent">{author.nickname[0]}</ThemedText>}</Pressable>}<View style={styles.rowBody}><ThemedText type="smallBold">{author.nickname}</ThemedText><BubblePressable analyticsId="components_chat-room.pressable.heart" {...menuProps} message={message} onMenu={openMessageMenu} onPress={(event: { nativeEvent?: { timestamp?: number } }) => onBubblePress(event?.nativeEvent?.timestamp ?? 0)} accessibilityRole={message.kind === 'location' ? 'link' : 'button'} accessibilityLabel={tr(message.deleted_at ? tr("삭제된 메시지입니다.") : attachment ? message.kind === 'image' ? tr("사진 크게 보기") : locationAccessibility : tr("메시지에 하트 (두 번 탭)"))} style={[styles.bubble, { backgroundColor: theme.card, borderColor: theme.line }]}>{content}</BubblePressable>{heart}{time}</View></View>}
             {sharedUrl && <SharedLinkCard key={`${message.id}:${currentUserId}`} url={sharedUrl} />}
           </View>;
-        }} />{awayFromLatest && <Pressable analyticsId="components_chat-room.jump-latest" accessibilityRole="button" accessibilityLabel={tr("최근 메시지로 내려가기")} onPress={() => { play('selection'); followingLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollToEnd({ animated: true }); }} style={[styles.jumpLatest, clay && styles.jumpClay, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" themeColor={clay ? undefined : 'accent'}>{tr("↓ 최근 메시지")}</ThemedText></Pressable>}</View> : <View style={styles.request}><ThemedText type="small" themeColor="textSecondary">{tr("처리되거나 취소된 요청이에요. 대화 목록에서 새로 확인해 주세요.")}</ThemedText></View>}
+        }} />{awayFromLatest && <Pressable analyticsId="components_chat-room.jump-latest" accessibilityRole="button" accessibilityLabel={tr("최근 메시지로 내려가기")} onPress={() => { play('selection'); followingLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollToEnd({ animated: true }); }} style={[styles.jumpLatest, clay && styles.jumpClay, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" themeColor={clay ? undefined : 'accent'}>{tr("↓ 최근 메시지")}</ThemedText></Pressable>}</View> : <View style={styles.request}><ThemedText type="small" themeColor="textSecondary">{tr("이미 처리됐거나 취소된 요청이에요. 대화 목록에서 다시 확인해 주세요.")}</ThemedText></View>}
       {business && !businessReady && !loading && <RoomAction label={tr('대화 접근 다시 확인')} onPress={() => { setError(null); void refreshMessages(); }} />}
       {!!error && <ThemedText accessibilityRole="alert" type="small" themeColor="accent" style={styles.feedback}>{tr(error)}</ThemedText>}{notice && <ThemedText type="small" accessibilityLiveRegion="polite" style={styles.feedback}>{tr(notice)}</ThemedText>}
       {confirmBlock && <ConfirmSheet visible={confirmBlock.open} onClose={() => setConfirmBlock(current => current && { ...current, open: false })}
-        title={tr('{0}님을 차단할까요?', confirmBlock.nickname)} body={tr('차단하면 상대의 글과 메시지가 내 화면에 더 이상 보이지 않아요. 기존 대화 기록은 보관돼요.')}
+        title={tr('{0}님을 차단할까요?', confirmBlock.nickname)} body={tr('차단하면 상대의 글과 메시지가 내 화면에 더 이상 보이지 않아요. 그동안 나눈 대화는 남아 있어요.')}
         confirmId="components_chat-room.pressable.1" confirmLabel={t.chat.block} cancelLabel={t.profile.cancel}
         onConfirm={() => { if (!confirmBlock.open) return; setConfirmBlock({ ...confirmBlock, open: false }); void block(confirmBlock.id); }} />}
       {/* Stays mounted after the room ends, so the sheet slides away instead of vanishing. */}
@@ -937,7 +937,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       </View>}
       {access.write && replyTarget && <View style={[styles.photoPreview, { backgroundColor: theme.card, borderTopColor: theme.line }]}>
         <View style={styles.previewActions}><ThemedText type="smallBold">{tr("답장")}</ThemedText><ThemedText type="small" numberOfLines={2}>{messagePreview(replyTarget, tr)}</ThemedText></View>
-        {replyLocked && <ThemedText type="small" themeColor="textSecondary">{tr("묶음 전송을 확인한 후 변경할 수 있어요.")}</ThemedText>}
+        {replyLocked && <ThemedText type="small" themeColor="textSecondary">{tr("사진 묶음이 다 간 뒤에 고칠 수 있어요.")}</ThemedText>}
         <RoomAction label={tr("답장 취소")} onPress={() => { if (!photoSend.current?.submitted) { animateLayout(reducedMotion); setReplyTo(null); } }} disabled={sending || pickingPhoto || replyLocked} />
       </View>}
       {access.write && selectedPhotos.length > 0 && <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1, backgroundColor: theme.card }} contentContainerStyle={[styles.photoPreview, { borderTopColor: theme.line }]}>

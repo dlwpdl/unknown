@@ -97,8 +97,8 @@ function PersonalInfoEditor({ userId, nickname, onRetry }: { userId: string; nic
       {error && <Pressable analyticsId="components_personal-info-card.pressable.1" onPress={() => { play('selection'); onRetry(); }} accessibilityRole="button" style={styles.button}><ThemedText type="smallBold">{tr("다시 불러오기")}</ThemedText></Pressable>}
     </> : <>
       <View style={styles.summaryRow}>
-        <View style={styles.summaryLabel}><ThemedText type="small">{tr("생년월일")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr("비공개 · 본인 입력 · 미인증")}</ThemedText></View>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.summaryValue}>{data.date_of_birth ?? tr("미등록")}</ThemedText>
+        <View style={styles.summaryLabel}><ThemedText type="small">{tr("생년월일")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr("비공개 · 직접 입력 · 확인 안 됨")}</ThemedText></View>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.summaryValue}>{data.date_of_birth ?? tr("아직 안 넣었어요")}</ThemedText>
       </View>
       {notice && <ThemedText accessibilityLiveRegion="polite" type="small">{tr(notice)}</ThemedText>}
       <View style={[styles.divider, { backgroundColor: theme.line }]} />
@@ -116,7 +116,7 @@ function PersonalInfoEditor({ userId, nickname, onRetry }: { userId: string; nic
         </Pressable>
         {data.full_name && !confirmDelete && <Pressable analyticsId="components_personal-info-card.pressable.3" disabled={busy} onPress={() => { play('selection'); animateLayout(reducedMotion); setConfirmDelete(true); }} accessibilityRole="button" style={styles.button}><ThemedText type="smallBold" style={{ color: theme.accent }}>{tr("저장된 이름·생년월일 삭제")}</ThemedText></Pressable>}
         {confirmDelete && <View style={styles.confirm}>
-          <ThemedText type="small">{tr("저장된 이름과 생년월일을 삭제할까요? 공개 프로필은 유지돼요.")}</ThemedText>
+          <ThemedText type="small">{tr("저장된 이름과 생년월일을 삭제할까요? 공개 프로필은 그대로 남아요.")}</ThemedText>
           <View style={styles.actions}>
             <Pressable analyticsId="components_personal-info-card.pressable.4" disabled={busy} onPress={() => { play('selection'); animateLayout(reducedMotion); setConfirmDelete(false); }} accessibilityRole="button" style={styles.button}><ThemedText type="smallBold">{tr("취소")}</ThemedText></Pressable>
             <Pressable analyticsId="components_personal-info-card.pressable.5" disabled={busy} onPress={() => void save(true)} accessibilityRole="button" style={styles.button}><ThemedText type="smallBold" style={{ color: theme.accent }}>{tr("삭제 확인")}</ThemedText></Pressable>

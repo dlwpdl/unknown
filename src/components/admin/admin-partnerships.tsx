@@ -148,7 +148,7 @@ export function AdminPartnershipsView({ kind, refreshSignal, onUser, onStateChan
       <span className="partnership-muted">{page ? `${page.rows.length}건 표시` : '불러오는 중'}</span></div>
     {error ? <div role="alert" className="partnership-state"><p>{error}</p><button type="button" onClick={() => { play('selection'); setRevision((value) => value + 1); }}>다시 불러오기</button></div>
       : !page ? <p role="status" className="partnership-state">자료를 불러오는 중입니다.</p>
-      : !page.rows.length ? <div className="partnership-state"><h2>{query ? '검색 결과가 없습니다.' : `등록된 ${titles[kind]}가 없습니다.`}</h2><p className="partnership-muted">{query ? '이름이나 비즈니스명을 바꿔서 검색해 주세요.' : '첫 자료를 등록하면 이곳에서 진행 상황을 확인할 수 있습니다.'}</p></div>
+      : !page.rows.length ? <div className="partnership-state"><h2>{query ? '검색 결과가 없습니다.' : `등록된 ${titles[kind]}가 없어요.`}</h2><p className="partnership-muted">{query ? '이름이나 비즈니스명을 바꿔서 검색해 주세요.' : '첫 자료를 등록하면 이곳에서 진행 상황을 확인할 수 있습니다.'}</p></div>
       : <div className="partnership-table-wrap partnership-directory" tabIndex={0} aria-label={`${titles[kind]} 목록 표 · 가로로 스크롤할 수 있습니다`}><table className={`partnership-table partnership-directory-table ${kind === 'creators' ? 'creator-directory' : ''}`}>
         {kind === 'creators' && <caption className="creator-cost-caption">{currency} 최근 합의 조건 · 협업일은 예정 포함 · 식사 지원은 한도 기준</caption>}
         <thead><tr>{(kind === 'creators' ? ['크리에이터·SNS','최근 협업', '광고비', '식사 지원 한도', '상태', '합의 이력'] : [kind === 'campaigns' ? '캠페인' : '혜택', '비즈니스', '상태', kind === 'campaigns' ? '선정 팀' : '발급·사용']).map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>

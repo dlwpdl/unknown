@@ -288,7 +288,7 @@ export default function ChatScreen() {
       play('warning');
       const code = getCommunityActionError(failure);
       const message = code ? t.actionErrors[code] : null;
-      const title = code === 'MEETUP_JOIN_RESTRICTED' ? tr("신청자의 새 모임 참여가 제한 중이에요") : message?.title ?? t.chat.requestError, body = meetupRestrictionError(failure, appLocale) ?? getChillingError(failure);
+      const title = code === 'MEETUP_JOIN_RESTRICTED' ? tr("신청자는 지금 새 모임에 참여할 수 없어요") : message?.title ?? t.chat.requestError, body = meetupRestrictionError(failure, appLocale) ?? getChillingError(failure);
       // react-native-web's Alert.alert is a no-op.
       if (Platform.OS === 'web') globalThis.alert(`${title}\n${body}`); else Alert.alert(title, body);
       await refresh();
@@ -341,7 +341,7 @@ export default function ChatScreen() {
               <View style={styles.requestBody}>
                 <ThemedText type="small" themeColor="textSecondary">{request.message || t.chat.requestMessageEmpty}</ThemedText>
                 {languageCounts}
-                {approving && <><ThemedText type="small" themeColor="textSecondary">{tr("승인하면 신청자의 모임 자리 1개를 사용하고 모임 대화에 참여해요. 기존 멤버의 자리는 추가로 사용하지 않아요.")}</ThemedText>
+                {approving && <><ThemedText type="small" themeColor="textSecondary">{tr("승인하면 신청자가 모임 자리 1개를 쓰고 모임 대화에 들어와요. 기존 멤버 자리는 더 쓰지 않아요.")}</ThemedText>
                   <MeetupHistoryChoice value={shareHistory} onChange={setShareHistory} disabled={requestBusy !== null} /></>}
                 <View style={styles.requestActions}>
                   <RaisedActionButton compact tone="secondary" analyticsId="app_tabs_chat.pressable.5" onPress={() => confirmReject(request)} disabled={requestBusy !== null} label={t.chat.reject} />

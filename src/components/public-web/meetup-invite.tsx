@@ -99,7 +99,7 @@ export function MeetupInvite({ postId, code, onMissing }: { postId: string; code
     // The same 언제 cell as the request form: times are in the meetup's own zone.
     [ko ? '언제' : 'When', chillingSchedule(room, locale), room.timezone ? tr('{0} 기준', chillingTimezoneLabel(room, locale)) : null],
     [ko ? '어디' : 'Where', area ? ko ? `${neighborhoodName(area, 'ko')} 근처` : `Near ${neighborhoodName(area, 'en')}` : cityName,
-      tr('집결지는 승인 후')],
+      tr('모이는 곳은 승인 후')],
     [ko ? '인원' : 'Spots', room.capacity ? `${room.memberCount ?? 0} / ${room.capacity}${ko ? '명' : ''}` : ko ? `${room.memberCount ?? 0}명` : `${room.memberCount ?? 0} going`,
       room.capacity && left != null ? ko ? `${room.capacity}자리 중 ${left}자리 남았어요` : `${left} of ${room.capacity} spots left` : null],
     card.fee ? [ko ? '회비' : 'Fee', meetupFeeAmount(card.fee), null] : [ko ? '나이' : 'Ages', recommendedAgeLabel(room, locale), room.recommendedAgeMin != null ? tr('나이가 달라도 신청할 수 있어요') : null],

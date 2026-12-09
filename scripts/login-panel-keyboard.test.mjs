@@ -73,3 +73,12 @@ test('Sign in with Apple is white on the dark screen and black on the light one,
     assert.equal(wrapper.props.style[1].backgroundColor, plate);
   }
 });
+
+test('the login screen can be closed from the top as well as from the bottom', () => {
+  const closes = [];
+  const tree = panel()({ onKakao() {}, onClose: () => closes.push('close') });
+  const top = nodes(tree).find(node => node.type === 'Pressable' && node.props.accessibilityLabel === '닫기');
+  top.props.onPress();
+  assert.deepEqual(closes, ['close']);
+  assert.equal(nodes(panel()({ onKakao() {} })).some(node => node.props?.accessibilityLabel === '닫기'), false, 'no close button where the screen cannot close');
+});

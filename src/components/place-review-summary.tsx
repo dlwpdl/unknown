@@ -20,7 +20,7 @@ export function PlaceReviewSummary({ rating, compact = false }: { rating: Return
   const { tr, locale } = useLanguage();
   const count = rating.source === 'gling' ? rating.count : rating.externalCount;
   if (rating.score == null) return <ThemedText type="small" themeColor="accent" style={compact ? styles.compact : undefined}>
-    {tr(rating.count === 0 ? '첫 리뷰 남기기' : '글링 리뷰 보기')}
+    {tr(rating.count === 0 ? '첫 후기 남기기' : '글링 후기 보기')}
   </ThemedText>;
   return <View style={styles.summary}>
     <ThemedText type="smallBold" style={compact ? styles.compactScore : undefined}>

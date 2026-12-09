@@ -391,10 +391,10 @@ export function AuthProvider({ children, publicPage = false }: { children: React
       // 현장(휴대폰)에서 원인을 구분할 수 있도록 실패 종류를 나눠 보여준다.
       const code = error instanceof Error ? error.message : '';
       setAuthError(
-        code === 'ADMIN_ACCESS_DENIED' ? '이 계정에는 관리자 권한이 없습니다.'
-          : code.startsWith('SESSION_SAVE_FAILED') ? '브라우저가 로그인 정보를 저장하지 못했습니다. 시크릿 모드나 쿠키 차단 설정을 끄고 다시 시도해주세요.'
-          : /invalid|credential/i.test(code) ? '이메일 또는 비밀번호가 맞지 않습니다.'
-          : tr('로그인에 실패했습니다 ({0}).', code.slice(0, 80) || 'unknown'),
+        code === 'ADMIN_ACCESS_DENIED' ? '이 계정은 관리자 권한이 없어요.'
+          : code.startsWith('SESSION_SAVE_FAILED') ? '브라우저에 로그인 정보가 저장되지 않았어요. 시크릿 모드나 쿠키 차단을 끄고 다시 시도해 주세요.'
+          : /invalid|credential/i.test(code) ? '이메일이나 비밀번호가 맞지 않아요.'
+          : tr('로그인하지 못했어요 ({0}).', code.slice(0, 80) || 'unknown'),
       );
     }
     finally { signInInFlight.current = false; setSigningIn(false); }

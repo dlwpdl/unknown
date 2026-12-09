@@ -84,11 +84,20 @@ test('지도 화면·장소 화면의 Google Maps·Waze 버튼은 길안내를 �
   const waze = new URL(mapAppUrl(at, 'waze'));
   assert.equal(waze.searchParams.get('ll'), '49.28,-123.12');
   assert.equal(waze.searchParams.has('navigate'), false);
+  // 주변 주차: iPhone은 Apple 지도 근처 검색, 그 밖은 Google 지도 근처 검색. 길안내는 시작하지 않는다.
+  const parkIos = new URL(mapAppUrl(at, 'parking', true));
+  assert.equal(parkIos.origin, 'https://maps.apple.com');
+  assert.equal(parkIos.searchParams.get('q'), 'Parking');
+  assert.equal(parkIos.searchParams.get('sll'), '49.28,-123.12');
+  const parkGoogle = new URL(mapAppUrl(at, 'parking'));
+  assert.equal(parkGoogle.pathname, '/maps/search/');
+  assert.equal(parkGoogle.searchParams.get('query'), 'parking near 49.28,-123.12');
+  assert.throws(() => mapAppUrl({ latitude: 91, longitude: 0 }, 'parking', true));
   for (const bad of [{ latitude: NaN, longitude: 0 }, { latitude: 0, longitude: 181 }, { latitude: '49', longitude: 0 }]) assert.throws(() => mapAppUrl(bad, 'google'));
   assert.equal(new URL(mapAppUrl(at, 'google')).searchParams.has('key'), false, 'no API key or origin leaves the app');
   assert.doesNotMatch(readFileSync(new URL('../src/app/places/[id].tsx', import.meta.url), 'utf8'), /maps\/dir|dir_action|directionsUrl|daddr/);
   const map = readFileSync(new URL('../src/app/map.tsx', import.meta.url), 'utf8');
-  assert.match(map, /Linking\.openURL\(mapAppUrl\(item, app\)\)/);
+  assert.match(map, /Linking\.openURL\(mapAppUrl\(item, app, Platform\.OS === 'ios'\)\)/);
   assert.doesNotMatch(map, /directionsUrl/);
 });
 test('도시 시간대의 오늘·이번 주말 날짜를 계산한다', () => {

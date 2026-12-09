@@ -113,6 +113,25 @@ test('native device defaults read actual iOS and Android locale fields', async (
   assert.deepEqual(Array.from(exports.deviceLanguages()), ['en_CA']);
 });
 
+test('iOS system UI (Sign in with Apple) gets the in-app language from the next launch, without wiping a language set in iOS Settings', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = await import('node:vm');
+  const { default: ts } = await import('typescript');
+  const source = ts.transpileModule(readFileSync(new URL('../src/hooks/use-language.tsx', import.meta.url), 'utf8') + '\nexports.matchSystemUi = matchSystemUi;', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const platform = { OS: 'ios' }, writes = [];
+  const exports = {};
+  vm.runInNewContext(source, { exports, Intl, require: (name) => name === 'react' ? { createContext: () => ({}) }
+    : name === 'react-native' ? { Platform: platform, Settings: { set: value => writes.push(value) } } : {} });
+  exports.matchSystemUi('en', true);
+  exports.matchSystemUi('ko', false);
+  exports.matchSystemUi('system', false);
+  exports.matchSystemUi('system', true);
+  assert.deepEqual(JSON.parse(JSON.stringify(writes)), [{ AppleLanguages: ['en'] }, { AppleLanguages: ['ko'] }, { AppleLanguages: null }]);
+  platform.OS = 'android';
+  exports.matchSystemUi('en', true);
+  assert.equal(writes.length, 3);
+});
+
 test('render formatters accept an explicit locale while preserving stored cadence and global defaults', async () => {
   const { setActiveLanguage } = await import('../src/i18n/index.ts');
   const { relativeTime } = await import('../src/lib/feed-data.ts');

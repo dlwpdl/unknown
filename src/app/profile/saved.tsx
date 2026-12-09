@@ -167,7 +167,7 @@ export default function SavedScreen() {
       if (!operation.active || request.current !== operation) return;
       update(page => ({ ...page, items: page.items.filter(row => row.key !== item.key || !folderId || ids.includes(folderId)).map(row => row.key === item.key ? { ...row, folderIds: ids } : row) }));
       setEditor(null);
-    }, ko ? '폴더 정리를 저장하지 못했어요. 기존 정리는 유지돼요. 다시 시도해 주세요.' : 'Couldn’t save folder changes. Your items stay where they were. Try again.');
+    }, ko ? '폴더 정리를 저장하지 못했어요. 전에 정리한 대로 남아 있어요. 다시 시도해 주세요.' : 'Couldn’t save folder changes. Your items stay where they were. Try again.');
   };
   const saveNote = (note: string | null) => {
     if (activeEditor?.kind !== 'note') return;
@@ -258,7 +258,7 @@ export default function SavedScreen() {
             body={query || folderId ? ko ? '검색어나 폴더를 바꿔 보세요.' : 'Try another search or folder.' : ko ? '마음에 드는 장소, 글, 채용 정보나 사람을 저장해 보세요. 폴더 정리는 나중에 해도 돼요.' : 'Save places, posts, jobs or people. Organize them in folders whenever you like.'} />}</View>}
       ListFooterComponent={<View style={styles.footer}>
         {loading && !!rows.length && <GlingLoader color={theme.accent} accessibilityLabel={ko ? '불러오는 중' : 'Loading'} />}
-        {current?.failed && !!rows.length && <><ThemedText type="supporting" accessibilityRole="alert">{ko ? '목록을 불러오지 못했어요. 앞서 불러온 항목은 유지돼요.' : 'Couldn’t load the list. Items you already loaded are still here.'}</ThemedText><SavedLibraryButton analyticsId="saved.retry" label={ko ? '다시 시도' : 'Try again'} disabled={busy || loading} onPress={retry} /></>}
+        {current?.failed && !!rows.length && <><ThemedText type="supporting" accessibilityRole="alert">{ko ? '목록을 불러오지 못했어요. 앞서 불러온 항목은 그대로 있어요.' : 'Couldn’t load the list. Items you already loaded are still here.'}</ThemedText><SavedLibraryButton analyticsId="saved.retry" label={ko ? '다시 시도' : 'Try again'} disabled={busy || loading} onPress={retry} /></>}
         {page?.hasMore && !current?.failed && <SavedLibraryButton analyticsId="saved.more" label={ko ? '더 보기' : 'Load more'} disabled={busy || loading} onPress={() => void more()} />}
       </View>}
       ItemSeparatorComponent={() => <View style={styles.separator} />}

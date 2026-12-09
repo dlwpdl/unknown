@@ -30,7 +30,7 @@ test('구인구직·중고거래 첫 줄과 영어 첫 줄', () => {
   assert.equal(jobs.details.lead, '구인 · 홀 서버 (주말) · 시급 $17.85 · 파트타임, 주말만 · 다운타운 · 토·일 11–19시\n하는 일: 주문 받기, 서빙\n지원 방법: 글링 대화');
   assert.equal(listingPriceLabel(jobs.details, jobs.price, 'ko'), '$17.85/시간');
   const used = listingFromDraft('used', draft('used', { price: '40', condition: 'like_new', area: 'joyce' }), { title: '책상', cityId: 'vancouver' }, 'ko');
-  assert.equal(used.details.lead, '팝니다 · $40 · 거의 새 것 · 조이스');
+  assert.equal(used.details.lead, '팝니다 · $40 · 거의 새것 · 조이스');
   const free = listingFromDraft('used', draft('used', { free: true, offers: true, condition: 'used', area: 'joyce' }), { title: '카시트', cityId: 'vancouver' }, 'ko');
   assert.equal(free.price, 0);
   assert.equal(free.details.offers, undefined, 'free giveaways do not take offers');
@@ -53,11 +53,11 @@ test('필수 칸이 비면 올리지 않는다', () => {
 test('새 앱은 첫 줄을 한 번만 보여 주고, 고친 첫 줄이나 옛 글은 그대로 둔다', () => {
   const { details } = listingFromDraft('used', draft('used', { price: '40', condition: 'new', area: 'joyce' }), { title: '책상', cityId: 'vancouver' }, 'ko');
   const body = withListingLead(details.lead, '이사 가서 내놔요.');
-  assert.equal(body, '팝니다 · $40 · 새 것 · 조이스\n\n이사 가서 내놔요.');
+  assert.equal(body, '팝니다 · $40 · 새것 · 조이스\n\n이사 가서 내놔요.');
   const parsed = parseListingDetails(details, body);
   assert.equal(stripListingLead(body, parsed), '이사 가서 내놔요.');
   assert.equal(stripListingLead(withListingLead(details.lead, ''), parsed), '');
-  const edited = `팝니다 · $35 · 새 것\n\n이사 가서 내놔요.`;
+  const edited = `팝니다 · $35 · 새것\n\n이사 가서 내놔요.`;
   assert.equal(stripListingLead(edited, parseListingDetails(details, edited)), edited);
   assert.equal(stripListingLead('옛 글 본문', undefined), '옛 글 본문');
 });

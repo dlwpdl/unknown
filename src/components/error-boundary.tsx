@@ -12,8 +12,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { reportError } from '@/lib/error-reporting';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 
-const TITLE = "화면을 그리지 못했어요";
-const BODY = "문제는 저희에게 전달됐어요. 다시 시도해 보시고, 계속 이러면 앱을 껐다 켜주세요.";
+const TITLE = "화면을 불러오지 못했어요";
+const BODY = "오류 내용은 저희가 받았어요. 다시 해 보고, 계속 이러면 앱을 껐다 켜 주세요.";
 
 // 렌더 중 오류가 나면 React 는 화면을 통째로 비운다. 사용자에게는 앱이 죽은 것으로 보인다.
 // 대신 다시 시도할 자리를 주고, 무슨 일이 있었는지 서버로 보낸다.

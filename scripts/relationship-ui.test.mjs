@@ -86,7 +86,7 @@ test('missing slot data is unknown, not zero capacity; pending cancellation copy
   assert.equal(t.chat.slotSummary(1, 1, 1, 3), '사용 중 1 · 대기 1 · 남은 자리 1 / 3');
   assert.equal(t.chat.slotSummary(1, undefined, undefined, 3), '자리 정보를 확인하고 있어요');
   assert.match(t.profileSheet.pendingCancelBody, /자리를 사용하지 않아/);
-  assert.match(t.actionErrors.REQUEST_COOLDOWN.body, /대화 자리가 잠기는 것은 아니에요/);
+  assert.match(t.actionErrors.REQUEST_COOLDOWN.body, /대화 자리가 잠기지는 않아요/);
 });
 
 test('readable direct conversations show a safety notice only for an unverified counterpart', () => {
