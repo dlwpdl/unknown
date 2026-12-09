@@ -42,6 +42,8 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
   const theme = useTheme(), clay = useClay(), dark = useDark() ? theme : undefined, { play } = useInteractionFeedback();
   const native = useRef<WebView<unknown>>(null), web = useRef<HTMLIFrameElement>(null), id = useId();
   const sentMarkers = useRef<{ sessionId: string; key: string } | null>(null);
+  // The page drops scripts sent before it loads, and its load sends everything anyway, so skip building those (6 dropped 86KB scripts on a first open).
+  const loaded = useRef(false);
   const [seed] = useState({ markers, cityName, selectedId, center, userLocation, topInset, bottomInset, zoom, controls: !preview, fit: preview });
   const [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
   // The page this map last heard 'ready' from; a new page (retry, language, 2D·3D) loads under the cover again.
@@ -89,7 +91,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
       if (!target) return;
       target.postMessage({ type: 'discovery.update', sessionId, state }, parentOrigin === 'null' ? '*' : parentOrigin);
     } else {
-      if (!native.current) return;
+      if (!native.current || !loaded.current) return;
       native.current.injectJavaScript(includeMarkers ? discoveryMapScript(state, sessionId) : update.script);
     }
     sentMarkers.current = { sessionId, key: markerData.key };
@@ -98,7 +100,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
     if (!update || !markerData) return;
     const message = discoveryMapMessage(raw, sessionId, markerData.markers, (JSON.parse(citiesKey) as DiscoveryCity[]).filter(city => city.open).map(city => city.id));
     if (!message) return;
-    if (message.type === 'ready') { setReadyHtml(html); setFailed(false); sync(true); }
+    if (message.type === 'ready') { loaded.current = true; setReadyHtml(html); setFailed(false); sync(true); }
     else if (message.type === 'progress') { if (active && !ready) watch(); }
     else if (message.type === 'error') setFailed(true);
     else if (message.type === 'select') onSelect(message.id);
@@ -134,7 +136,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
         style={styles.map} scrollEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
         allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
         onShouldStartLoadWithRequest={request => request.url === 'about:blank'} setSupportMultipleWindows={false}
-        onLoadEnd={() => sync(true)} onError={() => setFailed(true)} onHttpError={() => setFailed(true)} onMessage={event => receive(event.nativeEvent.data)} />)}
+        onLoadStart={() => { loaded.current = false; }} onLoadEnd={() => { loaded.current = true; sync(true); }} onError={() => setFailed(true)} onHttpError={() => setFailed(true)} onMessage={event => receive(event.nativeEvent.data)} />)}
     {/* Loading and failure never show together (QA C14-1): until the page is ready the cover hides the blank page in the app's own colour. */}
     {!broken && (!ready || loading) && <View pointerEvents="none" style={[styles.cover, { paddingTop: topInset, paddingBottom: bottomInset }, !ready && { backgroundColor: theme.background }]}>
       <GlingLoader accessibilityLabel={ready ? '지도 결과 불러오는 중' : '지도 불러오는 중'} />
