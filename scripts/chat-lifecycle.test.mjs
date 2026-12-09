@@ -16,6 +16,8 @@ import { count, t } from '../src/i18n/ko.ts';
 import { isFreshLocation } from '../src/lib/location.ts';
 import { googlePinUrl, postMapBody, postPublicAddress } from '../src/lib/post-maps.ts';
 import { chillingSchedule, chillingTimezoneLabel } from '../src/lib/chilling.ts';
+import * as chillingDate from '../src/lib/chilling-date.ts';
+import * as meetupLanguage from '../src/lib/meetup-language.ts';
 import * as product from '../src/lib/product-analytics.ts';
 import { translateUi, translationsFor } from '../src/i18n/index.ts';
 import { subscribeBusinessChat } from '../src/lib/business-chat.ts';
@@ -30,10 +32,10 @@ function languageImports(resolve, data) {
 
 // Exercise the component's hooks, effects and event handlers, as in comment-threads.test.mjs.
 export function mount(file, exportName, data, props = {}, params = {}) {
-  const hooks = [], setters = [], appListeners = new Set(), channels = new Set(), timers = new Map(), animations = [];
+  const hooks = [], setters = [], appListeners = new Set(), channels = new Set(), timers = new Map(), animations = [], keyboardListeners = new Map();
   let index = 0, effects = [], dirty = true, tree, timerId = 0;
   const auth = { isAuthed: true, me: { id: 'me', nickname: '나' }, ...data.auth };
-  const refreshMembership = async () => {};
+  const refreshMembership = async () => { data.membershipRefreshes = (data.membershipRefreshes ?? 0) + 1; };
   const jsx = (type, props, key) => ({ type, props, key });
   const effect = (fn, deps) => {
     const slot = index++, previous = hooks[slot];
@@ -93,29 +95,34 @@ export function mount(file, exportName, data, props = {}, params = {}) {
     clearTimeout(id) { timers.delete(id); },
     setInterval() { return 0; }, clearInterval() {},
     require: languageImports((name) => {
+      if (name === '@/components/screen-glow') return { useScreenGlow: () => ({ onLayout() {}, image: () => undefined }) };
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === 'react') return react;
       if (name === 'react-native') return new Proxy({
-        Keyboard: { dismiss() {} },
-        StyleSheet: { create: value => value }, Platform: { OS: data.platform ?? 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844 }),
+        Keyboard: { dismiss() {}, addListener(name, callback) { keyboardListeners.set(name, callback); return { remove() { keyboardListeners.delete(name); } }; } },
+        StyleSheet: { create: value => value, flatten: value => Object.assign({}, ...[value].flat()) }, Platform: { OS: data.platform ?? 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844 }),
         LayoutAnimation: { configureNext: config => animations.push(config), Presets: { easeInEaseOut: {} }, Types: { easeOut: 'easeOut' }, Properties: { opacity: 'opacity' } },
         AppState: { currentState: 'active', addEventListener(_name, callback) { appListeners.add(callback); return { remove: () => appListeners.delete(callback) }; } },
         DeviceEventEmitter: { addListener: () => ({ remove() {} }) },
+        // Fades finish at once so a closing menu or sheet is gone in the same settle.
+        Animated: { Value: class { setValue() {} interpolate() { return this; } }, View: 'AnimatedView', timing: () => ({ start: done => done?.({ finished: true }) }) },
         ...data.native,
       }, { get: (target, key) => target[key] ?? key });
       if (name === 'expo-router') return { useFocusEffect: fn => effect(() => data.focused === false ? undefined : fn(), [fn, data.focused]), useLocalSearchParams: () => params, useRouter: () => ({ setParams(value) { Object.assign(params, value); }, push(value) { data.routes?.push(value); } }) };
       if (name === '@/app/map') return { __esModule: true, default: 'MapScreen' };
+      if (name === '@/components/disclosure') return { animateLayout() {}, Disclosure: 'Disclosure' };
       if (name === 'react-native-reanimated') return { useReducedMotion: () => data.reducedMotion ?? false };
       if (name === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) };
       if (name === '@/hooks/use-chat-identity') return { useChatIdentity: () => data.businessIdentity ?? null };
       if (name === '@/lib/chat-identity') return { chatBusinessIdentity: () => data.businessIdentity ?? null, selectChatBusiness: (_user, value) => { data.businessIdentity = value; dirty = true; } };
       if (name === '@/lib/merchant-connections') return { loadMyMerchantConnections: async (_client, userId, chatOnly = false) => data.loadMyMerchantConnections
         ? data.loadMyMerchantConnections(userId, chatOnly) : ({ user_id: auth.me.id, merchants: data.connections ?? [] }) };
-      if (name === '@/lib/business-chat') return { subscribeBusinessChat: (_client, _user, changed) => { data.privateChanged = changed; return () => { data.privateChanged = null; }; }, ...data.businessChat };
+      if (name === '@/lib/business-chat') return { subscribeBusinessChat: (_client, _user, changed) => { data.privateChanged = changed; return () => { data.privateChanged = null; }; }, canReportBusinessConversation: () => true, ...data.businessChat };
       if (name === '@/lib/auth') return { useAuth: () => auth };
       if (name === '@/lib/membership-provider') return { useMembership: () => ({ refresh: refreshMembership }) };
       if (name === '@/components/relationship-slot-card') return { relationshipSlotData: () => null };
       if (name === '@/hooks/use-theme') return { useTheme: () => data.theme ?? ({}) };
+      if (name === '@/components/clay') return { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null };
       if (name === '@/hooks/use-content-visibility') return { useContentVisibility: () => {
         effect(() => subscribeVisibility(() => { dirty = true; }), []);
         return react.useCallback((type, id, authorId) => isContentHidden(auth.me.id, type, id, authorId), [auth.me.id, visibilityRevision()]);
@@ -129,9 +136,12 @@ export function mount(file, exportName, data, props = {}, params = {}) {
       if (name === '@/lib/sharing') return { sharedLinkInMessage };
       if (name === '@/lib/chilling-data' && data.chillingData) return data.chillingData;
       if (name === '@/components/shared-link-card') return { SharedLinkCard: 'SharedLinkCard' };
+      if (name === '@/components/meetup-loyalty') return { MeetupPinnedNotice: 'MeetupPinnedNotice', MeetupBadgeChips: 'MeetupBadgeChips', useMeetupBadges: () => ({}) };
       if (name === '@/lib/chat-details') return { ...chatDetails, ...(data.loadChatMembers ? { loadChatMembers: data.loadChatMembers } : {}) };
       if (name === '@/lib/chilling-profile-media') return { loadMeetupProfilePhoto: data.loadMeetupProfilePhoto };
       if (name === '@/lib/chilling') return { chillingSchedule, chillingTimezoneLabel };
+      if (name === '@/lib/chilling-date') return chillingDate;
+      if (name === '@/lib/meetup-language') return meetupLanguage;
       if (name === '@/lib/chat-location') return chatLocation;
       if (name === '@/lib/location') return { isFreshLocation };
       if (name === '@/lib/meetup-policy') return { meetupPolicyNotice: data.meetupPolicyNotice ?? (() => null) };
@@ -170,6 +180,7 @@ export function mount(file, exportName, data, props = {}, params = {}) {
     rerender() { dirty = true; render(); },
     async settle() { for (let i = 0; i < 5; i++) { render(); await new Promise(resolve => setImmediate(resolve)); } render(); },
     nodes: () => nodes(tree),
+    keyboardListeners,
     messages: () => nodes(tree).find(node => node.type === 'FlatList')?.props.data ?? [],
     animations,
     foreground() { for (const callback of appListeners) callback('active'); },
@@ -278,7 +289,7 @@ test('report then block stops when its sheet, account, profile or target changes
     const pending = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
     const data = {
       businessIdentity: { id: 'business', name: '업체' }, reducedMotion: true,
-      native: { Animated: { Value: class {}, View: 'AnimatedView' }, Easing: {}, Alert: { alert: (...args) => alerts.push(args) } },
+      native: { Animated: { Value: class { interpolate() { return this; } }, View: 'AnimatedView' }, Easing: {}, Alert: { alert: (...args) => alerts.push(args) } },
       businessChat: {
         reportBusinessChatMessage: async () => { calls.push('report'); await pending; },
         blockBusinessConversation: async () => { calls.push('block'); },
@@ -302,6 +313,19 @@ test('report then block stops when its sheet, account, profile or target changes
     assert.equal(alerts.length, change === 'none' ? 1 : 0, change);
     harness.cleanup();
   }
+});
+
+test('a post or comment report says what is reported and who wrote it; a person report keeps the name (QA I-post-04)', () => {
+  const data = { native: { Animated: { Value: class { interpolate() { return this; } }, View: 'AnimatedView' }, Easing: {}, Alert: { alert() {} } } };
+  const header = props => {
+    const harness = mount('../src/components/report-sheet.tsx', 'ReportSheet', data, { visible: true, targetId: 'target', reportedUserId: 'author', reportedNickname: '포근한수달', onClose() {}, ...props });
+    const texts = harness.nodes().filter(node => node.props?.type === 'subtitle' || node.props?.type === 'small').map(node => node.props.children).slice(0, 2);
+    harness.cleanup();
+    return texts;
+  };
+  assert.deepEqual(header({ targetType: 'post' }), ['이 글 신고하기', '작성자 포근한수달']);
+  assert.deepEqual(header({ targetType: 'comment' }), ['이 댓글 신고하기', '작성자 포근한수달']);
+  assert.deepEqual(header({ targetType: 'user' }), ['포근한수달 신고하기', '운영팀이 내용과 관련 활동을 함께 확인해요.']);
 });
 
 test('suggested sends retry with the same identity and preserve the typed draft', async context => {
@@ -762,8 +786,11 @@ test('rendered messages keep report and confirmed block in the message menu and 
   assert.ok(harness.nodes().some(node => node.props?.accessibilityLabel === t.report.short));
   harness.nodes().find(node => node.props?.accessibilityLabel === t.chat.block).props.onPress(); await harness.settle();
   assert.equal(blocks, 0, 'block waits for confirmation');
-  assert.ok(harness.nodes().some(node => node.props?.children === `${t.chat.member}님을 차단할까요?`));
-  harness.nodes().find(node => node.props?.label === t.chat.block && node.props.primary).props.onPress(); await harness.settle();
+  // The shared confirm sheet asks, not a strip between messages (QA A-chat-03).
+  const blockSheet = harness.nodes().find(node => node.type === 'ConfirmSheet' && node.props.confirmLabel === t.chat.block);
+  assert.equal(blockSheet.props.visible, true);
+  assert.equal(blockSheet.props.title, `${t.chat.member}님을 차단할까요?`);
+  blockSheet.props.onConfirm(); await harness.settle();
   assert.equal(blocks, 1);
 });
 
@@ -1143,6 +1170,23 @@ test('legacy personal deep links clear business mode, while revoked business lin
   assert.ok(revoked.nodes().some(node => node.props?.accessibilityRole === 'alert'));
 });
 
+test('QA A-chat-01: a failed business inbox shows one error card with retry, and an empty one speaks to customers', async context => {
+  let fail = true, reads = 0;
+  const data = { businessIdentity: { id: businessId, name: '공개 비즈니스' },
+    loadConversations: async () => { reads++; if (fail) throw new Error('MERCHANT_ACCESS_REQUIRED'); return { conversations: [], selectedConversation: null, pendingCount: 0, cursor: null }; } };
+  const harness = mount('../src/app/(tabs)/chat.tsx', 'default', data);
+  context.after(() => harness.cleanup()); await harness.settle();
+  const cards = () => harness.nodes().filter(node => node.type === 'StateCard');
+  assert.equal(cards().length, 1); assert.equal(cards()[0].props.kind, 'error');
+  assert.equal(cards()[0].props.title, '대화를 불러오지 못했어요');
+  assert.ok(!harness.nodes().some(node => node.props?.accessibilityRole === 'alert'), 'no second error line above the card');
+  assert.ok(!harness.nodes().some(node => node.type === 'ProfileAvatarButton' && node.props.enableBusinessSwitch !== false), 'the header does not repeat the inbox switcher');
+  fail = false; cards()[0].props.onAction(); await harness.settle();
+  assert.ok(reads >= 2);
+  assert.equal(cards().length, 1); assert.equal(cards()[0].props.kind ?? 'empty', 'empty');
+  assert.equal(cards()[0].props.title, '아직 손님 문의가 없어요');
+});
+
 test('business notifications use actual connected admin scope without an admin-wide lookup', async context => {
   const lookups = [], reads = [];
   const data = {
@@ -1271,6 +1315,26 @@ test('empty conversations retain active and ended guidance without a search quer
   }
 });
 
+test('the meetup card steps aside while the keyboard is open and comes back without reloading', async context => {
+  const post = { id: 'post-1', title: '한강 노을 러닝', room: { id: 'room-1', title: '한강 노을 러닝', memberCount: 5, capacity: 8, verifiedOnly: false, eventKind: 'once', startsAt: '2026-11-20T02:00:00.000Z' } };
+  let loads = 0;
+  const harness = mount('../src/components/chat-room.tsx', 'ChatRoom', {
+    loadConversationMessages: async () => { loads++; return [message(1)]; },
+    '@/lib/feed-data': { loadPublicPost: async () => post },
+  }, { ...roomProps, conversation: { ...conversation, kind: 'group', groupPostId: 'post-1', isGroupHost: false } });
+  context.after(() => harness.cleanup()); await harness.settle();
+  const hiding = () => harness.nodes().filter(node => node.props?.style?.display === 'none');
+  assert.ok(harness.nodes().some(node => node.type === 'MeetupRoomSummary'));
+  assert.equal(hiding().length, 0);
+  const before = loads;
+  harness.keyboardListeners.get('keyboardDidShow')(); await harness.settle();
+  assert.equal(hiding().length, 1, 'the wrapper around the card hides while typing');
+  assert.ok(harness.nodes().some(node => node.type === 'MeetupRoomSummary'), 'the card stays mounted');
+  harness.keyboardListeners.get('keyboardDidHide')(); await harness.settle();
+  assert.equal(hiding().length, 0);
+  assert.equal(loads, before, 'closing the keyboard does not reload the room');
+});
+
 test('a group room shows the meetup summary and only the host gets the manage sheet', async context => {
   const post = { id: 'post-1', title: '한강 노을 러닝', room: { id: 'room-1', title: '한강 노을 러닝', memberCount: 5, capacity: 8, verifiedOnly: false, eventKind: 'once', startsAt: '2026-10-24T09:30:00Z', timezone: 'Asia/Seoul' } };
   for (const isGroupHost of [true, false]) {
@@ -1288,7 +1352,7 @@ test('a group room shows the meetup summary and only the host gets the manage sh
     const sheet = harness.nodes().find(node => node.type === 'MeetupManageSheet');
     assert.ok(sheet?.props.visible, 'pressing manage opens the sheet');
     const actions = sheet.props.actions.map(action => action.key);
-    assert.equal(actions.join(','), 'location,requests,share', 'ending stays in the header room settings only');
+    assert.equal(actions.join(','), 'location,requests,poll,share', 'ending stays in the header room settings only');
   }
 });
 
@@ -1658,6 +1722,9 @@ test('a summary unmounted before its deferred read starts makes no request', asy
 });
 
 const settingsSheet = harness => harness.nodes().find(node => node.props?.testID === 'chat-room-settings');
+const endSheet = (harness, label = t.chat.end) => harness.nodes().find(node => node.type === 'ConfirmSheet' && node.props.confirmLabel === label);
+// iOS presents the confirm only once the settings sheet has gone (the harness runs as iOS).
+const settingsGone = async harness => { harness.nodes().find(node => node.props?.testID === 'chat-room-settings-modal').props.onDismiss(); await harness.settle(); };
 const settingsActions = harness => {
   const walk = value => !value || typeof value !== 'object' ? [] : [...(value.type ? [value] : []), ...Object.values(value).flatMap(walk)];
   return walk(settingsSheet(harness)).filter(node => node.props?.label);
@@ -1685,10 +1752,14 @@ test('the neutral header close only dismisses; end, report and block are nested 
   }
   assert.equal(ends, 0); assert.equal(blocks, 0);
   actions.find(node => node.props.label === t.chat.end).props.onPress(); await harness.settle();
+  assert.equal(endSheet(harness).props.visible, false, 'the confirm waits for the settings sheet to leave');
+  await settingsGone(harness);
   assert.equal(ends, 0, 'choosing end still requires the existing confirmation');
-  const confirmation = harness.nodes().find(node => node.props?.label === t.chat.end && node.props.primary);
-  assert.ok(confirmation); assert.equal(confirmation.props.danger, true);
-  harness.nodes().find(node => node.props?.label === t.profile.cancel).props.onPress(); await harness.settle();
+  const confirmation = endSheet(harness);
+  assert.equal(confirmation.props.visible, true); assert.equal(confirmation.props.tone ?? 'danger', 'danger');
+  assert.equal(confirmation.props.cancelLabel, t.profile.cancel);
+  confirmation.props.onClose(); await harness.settle();
+  assert.equal(endSheet(harness).props.visible, false);
   assert.equal(ends, 0); assert.equal(closes, 1);
 });
 
@@ -1711,48 +1782,33 @@ test('room settings preserve ended and pending capabilities, report targets, and
     if (!end) continue;
     harness.nodes().find(node => node.props?.analyticsId === 'chat.settings.open').props.onPress(); await harness.settle();
     settingsActions(harness).find(node => node.props.label === t.chat.end).props.onPress(); await harness.settle();
-    const confirm = harness.nodes().find(node => node.props?.label === t.chat.end && node.props.primary);
-    confirm.props.onPress(); confirm.props.onPress(); await harness.settle();
+    await settingsGone(harness);
+    const confirm = endSheet(harness);
+    confirm.props.onConfirm(); confirm.props.onConfirm(); await harness.settle();
     assert.equal(ends, 1, 'only the confirmed action ends; repeat taps are single-flight');
   }
 });
 
-test('destructive confirmation uses the actual theme danger color with readable contrast and disabled feedback', async context => {
-  const constants = {};
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/constants/theme.ts', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText, { exports: constants, require: () => ({ Platform: { OS: 'ios', select: values => values.default } }) });
-  const luminance = color => {
-    const rgb = color.slice(1).match(/../g).map(value => parseInt(value, 16) / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-  };
-  for (const theme of [constants.Colors.light, constants.Colors.dark]) {
-    let finish, ends = 0;
-    const harness = mount('../src/components/chat-room.tsx', 'ChatRoom', { theme, loadConversationMessages: async () => [], endConversation: () => { ends++; return new Promise(resolve => { finish = resolve; }); } },
-      { ...roomProps, conversation: { ...conversation, kind: 'direct' } });
-    context.after(() => harness.cleanup()); await harness.settle();
-    const close = harness.nodes().find(node => node.props?.accessibilityLabel === t.detail.close);
-    assert.equal(close.props.children.props.tintColor, theme.textSecondary, 'close stays neutral');
-    harness.nodes().find(node => node.props?.analyticsId === 'chat.settings.open').props.onPress(); await harness.settle();
-    const destructive = settingsActions(harness).find(node => node.props.label === t.chat.end);
-    assert.equal(destructive.props.danger, true);
-    destructive.props.onPress(); await harness.settle();
-    const confirmation = () => harness.nodes().find(node => node.props?.label === t.chat.end && node.props.primary);
-    const rendered = confirmation().type(confirmation().props);
-    const style = Object.assign({}, ...rendered.props.style({ pressed: false }).flat(Infinity).filter(value => value && typeof value === 'object'));
-    assert.equal(style.borderColor, theme.danger); assert.ok(style.minHeight >= 44);
-    assert.equal(rendered.props.accessibilityLabel, t.chat.end);
-    const icon = rendered.props.children.find(node => node?.type === 'SymbolView');
-    const label = rendered.props.children.find(node => node?.type === 'ThemedText');
-    assert.equal(icon.props.tintColor, theme.danger); assert.equal(label.props.style.color, theme.danger);
-    const a = luminance(label.props.style.color), b = luminance(style.backgroundColor);
-    assert.ok((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5, 'destructive text contrast remains readable');
-    confirmation().props.onPress(); await harness.settle();
-    const disabled = confirmation().type(confirmation().props);
-    assert.equal(disabled.props.disabled, true); assert.equal(disabled.props.accessibilityState.disabled, true);
-    disabled.props.onPress(); assert.equal(ends, 1);
-    finish(); await harness.settle();
-  }
+test('destructive confirmation goes through the shared danger sheet and stays single-flight while busy', async context => {
+  let finish, ends = 0;
+  const harness = mount('../src/components/chat-room.tsx', 'ChatRoom', { loadConversationMessages: async () => [], endConversation: () => { ends++; return new Promise(resolve => { finish = resolve; }); } },
+    { ...roomProps, conversation: { ...conversation, kind: 'direct' } });
+  context.after(() => harness.cleanup()); await harness.settle();
+  const close = harness.nodes().find(node => node.props?.accessibilityLabel === t.detail.close);
+  assert.ok(close, 'the neutral close stays');
+  harness.nodes().find(node => node.props?.analyticsId === 'chat.settings.open').props.onPress(); await harness.settle();
+  const destructive = settingsActions(harness).find(node => node.props.label === t.chat.end);
+  assert.equal(destructive.props.danger, true);
+  destructive.props.onPress(); await harness.settle();
+  await settingsGone(harness);
+  // Colour and contrast of the sheet's danger action are checked in confirm-sheet.test.mjs.
+  assert.equal(endSheet(harness).props.tone ?? 'danger', 'danger');
+  assert.equal(endSheet(harness).props.confirmId, 'components_chat-room.pressable.1');
+  endSheet(harness).props.onConfirm(); await harness.settle();
+  assert.equal(endSheet(harness).props.busy, true, 'the sheet shows the end as busy and cannot be dismissed');
+  endSheet(harness).props.onConfirm(); assert.equal(ends, 1);
+  finish(); await harness.settle();
+  assert.equal(endSheet(harness).props.visible, false, 'a finished end closes the sheet');
 });
 
 test('group and business room settings retain their existing role and safety action boundaries', async context => {
@@ -1766,7 +1822,9 @@ test('group and business room settings retain their existing role and safety act
     assert.ok(labels.includes(isGroupHost ? t.meetup.end : t.meetup.leave));
     assert.equal(labels.includes(t.report.short) || labels.includes(t.chat.block), false, 'message-specific group safety controls keep their own context');
     settingsActions(harness).find(node => node.props.label === (isGroupHost ? t.meetup.end : t.meetup.leave)).props.onPress(); await harness.settle();
-    assert.ok(harness.nodes().some(node => node.props?.children === (isGroupHost ? t.meetup.endTitle : t.meetup.leaveTitle)));
+    await settingsGone(harness);
+    const sheet = endSheet(harness, isGroupHost ? t.meetup.end : t.meetup.leave);
+    assert.equal(sheet.props.visible, true); assert.equal(sheet.props.title, isGroupHost ? t.meetup.endTitle : t.meetup.leaveTitle);
     assert.equal(harness.nodes().some(node => node.props?.children === '나가면 이 모임 대화방에 더 이상 들어올 수 없어요.'), !isGroupHost);
   }
   const harness = mount('../src/components/chat-room.tsx', 'ChatRoom', { businessIdentity: { id: businessId, name: 'Public business' },
@@ -1776,6 +1834,22 @@ test('group and business room settings retain their existing role and safety act
   const labels = settingsActions(harness).map(node => node.props.label);
   assert.ok(labels.includes(t.chat.end)); assert.ok(labels.includes(t.chat.block));
   assert.equal(labels.includes(t.report.short), false, 'business chat never uses a raw personal-user report target');
+  // A business on the other side is reported as that business, in the business chat scope (mock-biz A-chat-03).
+  const peer = { kind: 'business', id: 'peer-business', name: '옆 가게', avatarUri: null };
+  for (const available of [true, false]) {
+    const room = { ...businessRoom, otherIdentity: peer };
+    const withPeer = mount('../src/components/chat-room.tsx', 'ChatRoom', { businessIdentity: { id: businessId, name: 'Public business' },
+      businessChat: { loadBusinessChatMessages: async () => ({ ...businessPage([]), conversation: room }), canReportBusinessConversation: () => available } }, { ...roomProps, conversation: room });
+    context.after(() => withPeer.cleanup()); await withPeer.settle();
+    withPeer.nodes().find(node => node.props?.analyticsId === 'chat.settings.open').props.onPress(); await withPeer.settle();
+    const report = settingsActions(withPeer).find(node => node.props.label === t.report.short);
+    assert.equal(Boolean(report), available, 'a server without the business report hides the row instead of failing');
+    if (!report) continue;
+    report.props.onPress(); await withPeer.settle(); await settingsGone(withPeer);
+    const sheet = withPeer.nodes().find(node => node.type === 'ReportSheet');
+    assert.equal(sheet.props.targetType, 'business'); assert.equal(sheet.props.targetId, peer.id); assert.equal(sheet.props.reportedBusinessId, peer.id);
+    assert.equal(sheet.props.reportedUserId, undefined); assert.equal(sheet.props.businessConversation.id, room.id);
+  }
 });
 
 test('retained room settings cannot block or hand off a report after an account change', async context => {
@@ -1929,6 +2003,22 @@ test('the actual private inbox channel refreshes on reconnect without a broadcas
   });
   context.after(h.cleanup); await h.settle(); assert.equal(reads.length, 1);
   h.reconnect(); await h.timers(); assert.deepEqual(reads, [[userId, businessId], [userId, businessId]]);
+});
+
+test('a hidden chat tab skips realtime reloads, and realtime changes reload the list without membership', async context => {
+  let reads = 0;
+  const data = { loadPendingMeetupRequests: async () => [],
+    loadConversations: async () => { reads++; return { conversations: [], selectedConversation: null, pendingCount: 0, cursor: null }; } };
+  const h = mount('../src/app/(tabs)/chat.tsx', 'default', data);
+  context.after(h.cleanup); await h.settle();
+  assert.equal(reads, 1); assert.equal(data.membershipRefreshes, 1, 'focus still refreshes membership');
+  data.privateChanged({}); await h.timers();
+  assert.equal(reads, 2); assert.equal(data.membershipRefreshes, 1, 'a realtime change does not refetch membership or store products');
+  data.focused = false; h.rerender(); await h.settle();
+  data.privateChanged({}); h.foreground(); await h.timers();
+  assert.equal(reads, 2, 'no reload while another tab is showing');
+  data.focused = true; h.rerender(); await h.settle();
+  assert.equal(reads, 3); assert.equal(data.membershipRefreshes, 2, 'returning to the tab reloads the list and membership once');
 });
 
 test('a failed text send retries with the same client id; a delivered one starts fresh', async (context) => {

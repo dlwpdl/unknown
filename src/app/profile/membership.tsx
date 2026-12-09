@@ -1,25 +1,29 @@
 import { useLanguage } from '@/hooks/use-language';
 import { GlingLoader } from '@/components/gling-loader';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
-import { useFocusEffect } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Animated, LayoutAnimation, Linking, Platform, StyleSheet, UIManager, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { SymbolView } from '@/components/symbol-view';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Animated, LayoutAnimation, Linking, Platform, StyleSheet, UIManager, View, type ScrollViewInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { LoginPanel } from '@/components/login-panel';
+import { LoginPanel } from '@/components/auth-panels';
 import { relationshipSlotData } from '@/components/relationship-slot-card';
 import { MeetupPolicyNotice } from '@/components/meetup-policy-notice';
 import { InfoNote, WhoSees } from '@/components/notice-blocks';
+import { RaisedActionButton } from '@/components/raised-action-button';
+import { StateCard } from '@/components/state-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ClayBoxFill, ClayPillFill, useClay, useClayBox } from '@/components/clay';
 import { Depth, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
-import { CONTACT_EMAIL } from '@/lib/legal-documents';
-import { BUSINESS_LIMITS, GENERAL_BUMP_HOURS, MEMBERSHIP_LIMITS, yearlyListPrice, type BusinessMembershipSnapshot, type MembershipKind, type MembershipOffer } from '@/lib/membership';
+import { onLinkOpen } from '@/lib/link-open';
+import { CONTACT_EMAIL } from '@/lib/contact';
+import { BUSINESS_LIMITS, GENERAL_BUMP_HOURS, MEMBERSHIP_LIMITS, yearlyListPrice, yearlySavings, type BusinessMembershipSnapshot, type MembershipKind, type MembershipOffer } from '@/lib/membership';
 import { useMembership } from '@/lib/membership-provider';
 import { loadMyMerchants, type BusinessMerchant } from '@/lib/merchant-workspace';
 import { supabase } from '@/lib/supabase';
@@ -34,6 +38,7 @@ const tierNames = { free: '베이직', plus: '플러스', pro: '프로', premium
 
 export default function MembershipScreen() {
   const { tr, locale: appLocale } = useLanguage();
+  const clay = useClay(), clayBox = useClayBox();
   const periodNames = { get month() { return tr("월"); }, get year() { return tr("년"); } };
   const theme = useTheme();
   const auth = useAuth();
@@ -43,10 +48,18 @@ export default function MembershipScreen() {
   useFocusEffect(useCallback(() => {
     if (auth.isAuthed) void refresh();
   }, [auth.isAuthed, refresh]));
+  const navigation = useNavigation();
+  // This is the app's one modal route, and native-stack shows every profile screen opened after it as a modal too.
+  // A link or tapped push opens its screen beneath them, so the profile stack goes back to its first screen (QA Q08).
+  useEffect(() => onLinkOpen(() => {
+    if ((navigation.getState()?.index ?? 0) > 0) navigation.dispatch({ type: 'POP_TO_TOP' });
+  }), [navigation]);
   const [selection, setSelection] = useState<{ tier: MembershipOffer['tier']; period: MembershipOffer['period'] }>({ tier: 'premium', period: 'year' });
-  const [kind, setKind] = useState<MembershipKind>('general');
+  // The business tools open the business plans of the business being managed (QA A-biz-07); the picker below still checks it is one of the member's own.
+  const params = useLocalSearchParams<{ kind?: string; merchant?: string }>();
+  const [kind, setKind] = useState<MembershipKind>(params.kind === 'business' ? 'business' : 'general');
   const [merchants, setMerchants] = useState<{ userId: string; values: BusinessMerchant[] } | null>(null);
-  const [merchantId, setMerchantId] = useState<string | null>(null);
+  const [merchantId, setMerchantId] = useState<string | null>(typeof params.merchant === 'string' ? params.merchant : null);
   const [businessState, setBusiness] = useState<{ userId: string; value: BusinessMembershipSnapshot } | null>(null);
   const [businessError, setBusinessError] = useState<string | null>(null);
   const companies = merchants?.userId === auth.me.id ? merchants.values : [];
@@ -76,6 +89,9 @@ export default function MembershipScreen() {
     return () => { active = false; };
   }, [auth.isAuthed, auth.me.id, kind, merchantId, membership]);
   const [open, setOpen] = useState<{ compare: boolean; rules: boolean; picker: boolean }>({ compare: false, rules: false, picker: false });
+  // After 구매 복원 its result shows beside the button, not at the top of the screen (QA A-mem-02).
+  const [restoreAsked, setRestoreAsked] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
   const [periodWidth, setPeriodWidth] = useState(0);
   const [openedAt] = useState(() => Date.now());
   const [periodPosition] = useState(() => new Animated.Value(0));
@@ -100,6 +116,11 @@ export default function MembershipScreen() {
   const selectedOffer = familyOffers.find((offer) => offer.tier === selection.tier && offer.period === selection.period)
     ?? familyOffers.find((offer) => offer.tier === selection.tier);
   const period = selectedOffer?.period ?? selection.period;
+  const tierPrice = (value: 'month' | 'year') => familyOffers.find((offer) => offer.tier === selection.tier && offer.period === value)?.price;
+  const yearSaving = yearlySavings(tierPrice('month') ?? '', tierPrice('year') ?? '');
+  // The store sent no plans for this family: one error box with a retry instead of 준비 중 on every price (QA A-mem-01).
+  const offersFailed = !loading && !offersLoading && !purchaseUnavailableReason && familyOffers.length === 0;
+  const nearRestore = restoreAsked && !pendingApproval;
   const periods = (['year', 'month'] as const).filter((value) => familyOffers.some((offer) => offer.tier === selection.tier && offer.period === value));
   const currentProduct = !!activeMembership && activeMembership.tier !== 'free' && !!selectedOffer && selectedOffer.productId === activeMembership.productId;
   const otherBusiness = kind === 'business' && !!membership?.businessSubscription?.merchantId && membership.businessSubscription.merchantId !== merchantId;
@@ -142,15 +163,18 @@ export default function MembershipScreen() {
       { label: tr("이번 달 글"), value: business.postLimit == null ? tr("제한 없음") : `${business.postsUsed} / ${business.postLimit}`, ratio: business.postLimit ? Math.min(1, business.postsUsed / business.postLimit) : undefined },
       { label: tr("다음 끌올"), value: !bumpsLeft ? tr("다음 달") : nextBump == null ? tr("지금 가능") : nextBump < 86_400_000 ? tr("{0}시간 뒤", Math.ceil(nextBump / 3_600_000)) : tr("{0}일 뒤", Math.ceil(nextBump / 86_400_000)) },
     ] : [];
+  const checkoutLabel = currentProduct ? tr("현재 이용 중인 구독") : selectedOffer ? tr("{0} {1} 구독하기", tr(tierNames[selectedOffer.tier]), selectedOffer.period === 'year' ? tr("연간") : tr("월간"))
+    : offersFailed ? tr("가격을 불러오지 못했어요") : tr("구독 준비 중");
   const monthlyOf = (tier: MembershipOffer['tier']) => familyOffers.find((item) => item.tier === tier && item.period === 'month');
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView edges={['bottom']} style={styles.safeArea}>
-        <ScrollView analyticsId="app_profile_membership.scrollview.1" contentContainerStyle={styles.content}>
-          <View accessibilityRole="tablist" style={[styles.segment, { backgroundColor: theme.backgroundElement }]}>
+        <ScrollView ref={scroll} analyticsId="app_profile_membership.scrollview.1" contentContainerStyle={styles.content}>
+          <View accessibilityRole="tablist" style={[styles.segment, { backgroundColor: clay ? 'transparent' : theme.backgroundElement }]}>
+            {clay && <ClayPillFill kind="tray" />}
             {([['general', tr("개인")], ['business', tr("비즈니스")]] as const).map(([value, label]) => <Pressable analyticsId={`membership.family.${value}`} key={value} accessibilityRole="tab" accessibilityState={{ selected: kind === value, disabled: busy }} disabled={busy}
-              onPress={() => { play('selection'); animateLayout(); setKind(value); }} style={({ pressed }) => [styles.period, { backgroundColor: kind === value ? theme.card : 'transparent', opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor={kind === value ? 'accent' : undefined}>{label}</ThemedText></Pressable>)}
+              onPress={() => { play('selection'); animateLayout(); setKind(value); }} style={({ pressed }) => [styles.period, { backgroundColor: kind === value && !clay ? theme.card : 'transparent', opacity: pressed ? 0.65 : 1 }]}>{clay && kind === value && <ClayPillFill kind="on" />}<ThemedText type="smallBold" themeColor={kind === value && !clay ? 'accent' : undefined} style={clay && kind === value ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>)}
           </View>
           {kind === 'business' && <View style={styles.stack}>
             {companies.length > 1 && <Disclosure label={companies.find((item) => item.id === merchantId)?.name ?? tr("가게 선택")} note={tr("바꾸기")} open={open.picker} onPress={() => toggle('picker')} analyticsId="membership.business.picker" />}
@@ -160,10 +184,11 @@ export default function MembershipScreen() {
             {business && !business.canPurchase && <ThemedText type="small">{tr("확인된 비즈니스 소유자만 구독을 연결할 수 있어요.")}</ThemedText>}
             {otherBusiness && <ThemedText type="small">{tr("결제 연결은 다른 비즈니스에 묶여 있어요. 해당 비즈니스를 선택해 주세요.")}</ThemedText>}
             {business?.canPurchase && membership?.businessSubscription?.tier !== 'free' && membership?.businessSubscription && !membership.businessSubscription.merchantId && <Pressable analyticsId="membership.business.bind" accessibilityRole="button" disabled={busy || loading} style={styles.textButton}
-              onPress={() => { play('selection'); void supabase.rpc('bind_business_membership', { p_merchant_id: merchantId }).then(({ error }) => { if (error) setBusinessError('현재 계정의 비즈니스 소유 확인을 다시 확인해 주세요.'); else void refresh(); }); }}><ThemedText type="smallBold" themeColor="accent">{tr("기존 구독을 이 비즈니스에 연결")}</ThemedText></Pressable>}
+              onPress={() => { play('selection'); void supabase.rpc('bind_business_membership', { p_merchant_id: merchantId }).then(({ error }) => { if (error) { play('warning'); setBusinessError('현재 계정의 비즈니스 소유 확인을 다시 확인해 주세요.'); } else void refresh(); }); }}><ThemedText type="smallBold" themeColor="accent">{tr("기존 구독을 이 비즈니스에 연결")}</ThemedText></Pressable>}
           </View>}
 
-          <View style={[styles.me, { backgroundColor: theme.card }]}>
+          <View style={[styles.me, clayBox ? styles.clayCard : { backgroundColor: theme.card }]}>
+            {clayBox && <ClayBoxFill kind="tile" />}
             <ThemedText type="small" themeColor="textSecondary">{kind === 'business' ? companies.find((item) => item.id === merchantId)?.name ?? tr("이 가게의 멤버십") : tr("지금 쓰는 멤버십")}</ThemedText>
             <View style={styles.tierRow}>
               <ThemedText accessibilityRole="header" style={styles.heading}>{activeMembership ? tr(tierNames[activeMembership.tier]) : loading ? tr("확인 중") : tr("확인 필요")}</ThemedText>
@@ -172,10 +197,11 @@ export default function MembershipScreen() {
             {activeMembership?.expiresAt && activeMembership.tier !== 'free' && activeMembership.tier !== 'admin' && <ThemedText type="small" themeColor="textSecondary">
               {tr(activeMembership.willRenew === true ? '{0} 갱신 예정' : activeMembership.willRenew === false ? '{0} 까지 이용 가능' : '{0} 이용 기간 종료 예정', new Date(activeMembership.expiresAt).toLocaleDateString(appLocale))}
             </ThemedText>}
+            {activeMembership?.store === 'reward' && activeMembership.tier !== 'free' && <ThemedText type="small" themeColor="accent">{tr("초대 보상 이용권이에요. 자동으로 결제되지 않아요.")}</ThemedText>}
             {kind === 'general' && auth.isAdmin && <ThemedText type="small" themeColor="accent">{tr("관리자 계정 · 모임을 제한 없이 이용해요.")}</ThemedText>}
             {kind === 'general' && membership?.planVersion === 1 && <ThemedText type="small" themeColor="textSecondary">{tr("기존 구독 가격과 더 빠른 끌어올리기 혜택을 유지해요.")}</ThemedText>}
             {usage.length > 0 && <View style={styles.usage}>
-              {usage.map((item) => <View key={item.label} accessible accessibilityLabel={`${item.label} ${item.value}${item.detail ? `, ${item.detail}` : ''}`} style={[styles.usageTile, { backgroundColor: theme.backgroundElement }]}>
+              {usage.map((item) => <View key={item.label} accessible accessibilityLabel={`${item.label} ${item.value}${item.detail ? `, ${item.detail}` : ''}`} style={[styles.usageTile, { backgroundColor: clayBox ? theme.background : theme.backgroundElement }]}>
                 <ThemedText type="small" themeColor="textSecondary">{item.label}</ThemedText>
                 <ThemedText type="smallBold" style={styles.usageValue}>{item.value}</ThemedText>
                 {item.ratio != null && <View style={[styles.bar, { backgroundColor: theme.line }]}><View style={{ width: `${item.ratio * 100}%`, height: '100%', backgroundColor: theme.accent }} /></View>}
@@ -183,10 +209,11 @@ export default function MembershipScreen() {
               </View>)}
             </View>}
           </View>
-          <InfoNote>{kind === 'general' ? tr("모든 등급 공통 · 오늘 글 무제한 · 1:1 대화 바로 시작") : business ? tr("{0}에 글 수가 다시 채워져요", new Date(business.resetsAt).toLocaleDateString(appLocale, { month: 'long', day: 'numeric' })) : tr("매달 1일에 글 수가 다시 채워져요")}</InfoNote>
+          {/* The server counts business posts per UTC calendar month; read resetsAt in UTC so it shows the 1st, not the day before west of UTC. */}
+          <InfoNote>{kind === 'general' ? tr("모든 등급 공통 · 오늘 글 무제한 · 1:1 대화 바로 시작") : business ? tr("{0}에 글 수가 다시 채워져요", new Date(business.resetsAt).toLocaleDateString(appLocale, { month: 'long', day: 'numeric', timeZone: 'UTC' })) : tr("매달 1일에 글 수가 다시 채워져요")}</InfoNote>
 
-          {(error || notice || pendingApproval) && <View style={styles.feedback}>
-            {error && <ThemedText type="small" themeColor="accent" accessibilityRole="alert">{tr(error)}</ThemedText>}
+          {((error && !offersFailed) || notice || pendingApproval) && !nearRestore && <View style={styles.feedback}>
+            {error && !offersFailed && <ThemedText type="small" themeColor="danger" accessibilityRole="alert">{tr(error)}</ThemedText>}
             {notice && <ThemedText type="small" accessibilityLiveRegion="polite">{tr(notice)}</ThemedText>}
             <Pressable analyticsId="app_profile_membership.pressable.1" onPress={() => { play('selection'); void refresh(); }} accessibilityRole="button" disabled={busy || loading} accessibilityState={{ disabled: busy || loading }} style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor="accent">{tr("다시 확인하기")}</ThemedText></Pressable>
             {pendingApproval && <>
@@ -196,14 +223,21 @@ export default function MembershipScreen() {
             </>}
           </View>}
 
+          {/* After 구매 복원 the error is the restore's; it shows by that button, and this box keeps saying why prices are missing (QA A-mem-02). */}
+          {offersFailed && <StateCard layout="start" mark="alert" title={tr("가격을 불러오지 못했어요")} body={tr((!nearRestore && error) || "스토어에서 구독 상품을 받지 못했어요. 잠시 후 다시 확인해 주세요.")}>
+            <View style={styles.retry}><RaisedActionButton compact tone="secondary" analyticsId="app_profile_membership.pressable.1" label={tr("다시 확인하기")} busy={busy || loading}
+              onPress={() => { play('selection'); setRestoreAsked(false); void refresh(); }} /></View>
+          </StateCard>}
+
           {/* 연간이 먼저(기본 선택), 월간으로 바꿀 수 있다. 상점에 두 기간이 다 있을 때만 보인다. */}
-          {periods.length > 1 && <View onLayout={event => setPeriodWidth(event.nativeEvent.layout.width)} style={[styles.periods, { backgroundColor: theme.backgroundElement }]}>
-            {periodWidth > 0 && <Animated.View pointerEvents="none" style={[styles.periodIndicator, { width: (periodWidth - 12) / 2, backgroundColor: theme.card, transform: [{ translateX: periodPosition.interpolate({ inputRange: [0, 1], outputRange: [0, (periodWidth - 12) / 2 + 4] }) }] }]} />}
+          {periods.length > 1 && <View onLayout={event => setPeriodWidth(event.nativeEvent.layout.width)} style={[styles.periods, { backgroundColor: clay ? 'transparent' : theme.backgroundElement }]}>
+            {clay && <ClayPillFill kind="tray" />}
+            {periodWidth > 0 && <Animated.View pointerEvents="none" style={[styles.periodIndicator, { width: (periodWidth - 12) / 2, backgroundColor: clay ? 'transparent' : theme.card, transform: [{ translateX: periodPosition.interpolate({ inputRange: [0, 1], outputRange: [0, (periodWidth - 12) / 2 + 4] }) }] }]}>{clay && <ClayPillFill kind="on" />}</Animated.View>}
             {periods.map((value) => <Pressable analyticsId="app_profile_membership.pressable.5" key={value} accessibilityRole="radio" aria-checked={value === period} accessibilityState={{ selected: value === period, checked: value === period, disabled: busy }} disabled={busy}
               onPress={() => selectPlan({ ...selection, period: value })}
-              style={({ pressed }) => [styles.period, styles.periodLabel, { backgroundColor: periodWidth === 0 && value === period ? theme.card : 'transparent', opacity: pressed ? 0.7 : 1 }]}>
-              <ThemedText type="smallBold" themeColor={value === period ? 'accent' : undefined}>{value === 'month' ? tr("월간") : tr("연간")}</ThemedText>
-              {value === 'year' && <View style={[styles.save, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={[styles.saveText, { color: theme.accentInk }]}>{tr("2달 무료")}</ThemedText></View>}
+              style={({ pressed }) => [styles.period, styles.periodLabel, { backgroundColor: periodWidth === 0 && value === period && !clay ? theme.card : 'transparent', opacity: pressed ? 0.7 : 1 }]}>
+              <ThemedText type="smallBold" themeColor={value === period && !clay ? 'accent' : undefined} style={clay && value === period ? { color: theme.accentInk } : undefined}>{value === 'month' ? tr("월간") : tr("연간")}</ThemedText>
+              {value === 'year' && yearSaving && <View style={[styles.save, { backgroundColor: clay && value === period ? theme.accentInk : theme.accent }]}><ThemedText type="smallBold" style={[styles.saveText, { color: clay && value === period ? theme.accent : theme.accentInk }]}>{'freeMonths' in yearSaving ? tr("2달 무료") : tr("{0}% 할인", yearSaving.percent)}</ThemedText></View>}
             </Pressable>)}
           </View>}
 
@@ -217,33 +251,35 @@ export default function MembershipScreen() {
             const selected = selection.tier === plan.tier;
             return <Pressable analyticsId="app_profile_membership.pressable.4" key={plan.tier} accessibilityRole="radio" aria-checked={selected} accessibilityState={{ selected, checked: selected, disabled: busy }} disabled={busy}
               onPress={() => selectPlan({ tier: plan.tier, period: offer?.period ?? period })}
-              style={({ pressed }) => [styles.plan, { backgroundColor: theme.card, borderColor: selected ? theme.accent : theme.line, opacity: pressed ? 0.88 : 1 }]}>
+              style={({ pressed }) => [styles.plan, { backgroundColor: clayBox ? 'transparent' : theme.card, borderColor: selected ? theme.accent : clayBox ? 'transparent' : theme.line, opacity: pressed ? 0.88 : 1 }]}>
+              {clayBox && <ClayBoxFill kind="tile" />}
               <View style={styles.planHeading}>
                 <ThemedText style={styles.planName}>{tr(plan.name)}</ThemedText>
-                <View style={[styles.radio, { borderColor: selected ? theme.accent : theme.line, backgroundColor: selected ? theme.accent : 'transparent' }]}>
+                <View style={[styles.radio, { borderColor: selected ? theme.accent : theme.textSecondary, backgroundColor: selected ? theme.accent : 'transparent' }]}>
                   {selected && <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={12} tintColor={theme.accentInk} />}
                 </View>
               </View>
-              <View style={styles.priceRow}>
-                <ThemedText style={styles.price}>{offer ? `${offer.price} / ${periodNames[offer.period]}` : offersLoading ? tr("가격 확인 중") : tr("준비 중")}</ThemedText>
+              {(offer || offersLoading) && <View style={styles.priceRow}>
+                <ThemedText style={styles.price}>{offer ? `${offer.price} / ${periodNames[offer.period]}` : tr("가격 확인 중")}</ThemedText>
                 {listPrice && <ThemedText type="small" themeColor="textSecondary" style={styles.reference}>{listPrice}</ThemedText>}
-              </View>
+              </View>}
               <View style={[styles.facts, { borderColor: theme.line }]}>
                 {planFacts(plan.tier).map(([label, value], index) => <View key={label} style={[styles.fact, index > 0 && { borderLeftWidth: 1, borderLeftColor: theme.line }]}>
                   <ThemedText type="small" themeColor="textSecondary" style={styles.center}>{label}</ThemedText>
-                  <ThemedText type="smallBold" themeColor={kind === 'business' && index < 2 ? 'accent' : undefined} style={styles.center}>{value}</ThemedText>
+                  <ThemedText type="smallBold" style={styles.center}>{value}</ThemedText>
                 </View>)}
               </View>
-              {kind === 'general' && <ThemedText type="small" themeColor="textSecondary">{tr("모임 도구")} · {tr(plan.tier === 'plus' ? '템플릿 · 질문 재사용' : plan.tier === 'pro' ? '플러스 + 반복 회차 · 대기 명단' : '프로 + 신청·참석 통계')}</ThemedText>}
             </Pressable>;
           })}
           <View style={[styles.free, { borderColor: theme.line }]}>
             <ThemedText type="small" themeColor="textSecondary"><ThemedText type="smallBold">{tr("베이직 · 무료")}</ThemedText> — {planFacts('free').filter((_, index) => index !== 1).map(([label, value]) => `${label} ${value}`).join(' · ')}</ThemedText>
           </View>
+          {kind === 'general' && <InfoNote>{tr("모임 도구는 누구나 무료예요. 멤버십을 쓰면 정원이 더 큰 모임을 열고, 모임 자리와 공동 호스트, 판매·구인 글을 늘리고, 끌올도 더 자주 할 수 있어요.")}</InfoNote>}
           {kind === 'business' && <>
             <InfoNote>{tr("끌올은 올린 글 중 하나를 골라 정해진 간격마다 한 번 할 수 있어요. 같은 내용을 새 글로 다시 올릴 수는 없어요.")}</InfoNote>
             <Pressable analyticsId="membership.business.managed" accessibilityRole="button" accessibilityHint={tr("메일로 문의해요")} onPress={askManaged}
-              style={({ pressed }) => [styles.managed, { backgroundColor: theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}>
+              style={({ pressed }) => [styles.managed, { backgroundColor: clayBox ? 'transparent' : theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}>
+              {clayBox && <ClayBoxFill kind="tile" />}
               <View style={styles.planHeading}>
                 <ThemedText type="smallBold">{tr("글링 관리")}</ThemedText>
                 <ThemedText type="smallBold" themeColor="accent">{tr("문의하기 ›")}</ThemedText>
@@ -254,36 +290,37 @@ export default function MembershipScreen() {
 
           <View>
             <Disclosure label={tr("전체 비교 보기")} note={kind === 'general' ? tr("판매 글·끌올 포함") : undefined} open={open.compare} onPress={() => toggle('compare')} analyticsId="membership.compare" />
-            {open.compare && <View style={[styles.table, { backgroundColor: theme.card }]}>
+            {open.compare && <View style={clayBox ? styles.tableClay : [styles.table, { backgroundColor: theme.card }]}>
+              {clayBox && <ClayBoxFill kind="tile" />}
+              <View style={clayBox ? styles.table : undefined}>
               {[['', ...(['free', ...plans.map((plan) => plan.tier)] as const).map((tier) => tr(tierNames[tier]))],
                 ...(kind === 'general' ? [
                   [tr("모임 정원"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => String(MEMBERSHIP_LIMITS[tier].seats))],
-                  [tr("공동 호스트"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => MEMBERSHIP_LIMITS[tier].cohosts ? String(MEMBERSHIP_LIMITS[tier].cohosts) : '–')],
+                  [tr("공동 호스트"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => String(MEMBERSHIP_LIMITS[tier].cohosts))],
                   [tr("모임 자리"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => String(MEMBERSHIP_LIMITS[tier].meetups))],
-                  [tr("템플릿"), '–', '✓', '✓', '✓'],
-                  [tr("반복·대기 명단"), '–', '–', '✓', '✓'],
-                  [tr("신청·참석 통계"), '–', '–', '–', '✓'],
                   [tr("판매·구인 글"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => String(MEMBERSHIP_LIMITS[tier].listings))],
                   [tr("글 끌올 간격"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => tr("{0}시간", GENERAL_BUMP_HOURS[tier]))],
                 ] : [
                   [tr("한 달 글"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => String(BUSINESS_LIMITS[tier].posts))],
                   [tr("끌올"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => bumpEvery(BUSINESS_LIMITS[tier].bumpCooldownHours))],
                   [tr("공동 관리자"), ...(['free', 'plus', 'pro', 'premium'] as const).map((tier) => BUSINESS_LIMITS[tier].managers ? String(BUSINESS_LIMITS[tier].managers) : '–')],
-                ])].map((cells, row) => <View key={cells[0] || 'head'} style={[styles.tableRow, { borderTopColor: theme.line }, row === 0 && { borderTopWidth: 0, backgroundColor: theme.backgroundElement }]}>
+                ])].map((cells, row) => <View key={cells[0] || 'head'} style={[styles.tableRow, clayBox && styles.tableRowInset, { borderTopColor: theme.line }, row === 0 && { borderTopWidth: 0, backgroundColor: clayBox ? 'transparent' : theme.backgroundElement }]}>
                   {cells.map((cell, column) => <ThemedText key={column} type={row === 0 ? 'smallBold' : 'small'} themeColor={column === 0 ? 'textSecondary' : undefined} style={[styles.cell, column === 0 && styles.cellLabel]}>{cell}</ThemedText>)}
                 </View>)}
               {kind === 'general' && <ThemedText type="small" themeColor="textSecondary" style={styles.tableNote}>{tr("오늘 글과 1:1 대화는 모든 등급 제한 없음")}</ThemedText>}
+              </View>
             </View>}
             {kind === 'general' && <>
               <Disclosure label={tr("모임 이용 규칙")} note={tr("나가기·칠링 제한")} open={open.rules} onPress={() => toggle('rules')} analyticsId="membership.rules" />
               {open.rules && <View style={styles.stack}>
                 <View style={styles.tiles}>
                   {([
-                    ['모임 자리', '운영+참여 합산', '방장이 승인한 뒤부터 자리를 차지해요. 끝나거나 나가면 바로 돌아와요.', false],
+                    ['모임 자리', '운영+참여 합산', '호스트가 승인한 뒤부터 자리를 차지해요. 끝나거나 나가면 바로 돌아와요.', false],
                     ['1:1 대화', '바로 시작', '요청하고 수락받을 필요가 없어요. 끝내도 자리가 잠기지 않아요.', false],
                     ['스스로 나가기', '24시간 안에 3번째부터 12시간 참여 제한', '승인된 서로 다른 모임 기준이에요. 모임이 자연스럽게 끝났거나, 승인 전에 취소했거나, 호스트가 내보낸 경우는 세지 않아요.', true],
                     ['칠링 열기', '24시간 3번 · 7일 10번까지', '취소해도 연 횟수에 들어가요. 참가자가 있는 행사를 일찍 해산하면 7일 안에 두 번째부터 24시간 동안 새로 열 수 없어요. 무료·유료 모두 같아요.', true],
-                  ] as const).map(([label, value, detail, wide]) => <View key={label} style={[styles.tile, wide && styles.tileWide, { backgroundColor: theme.card }]}>
+                  ] as const).map(([label, value, detail, wide]) => <View key={label} style={[styles.tile, wide && styles.tileWide, clayBox ? styles.clayCard : { backgroundColor: theme.card }]}>
+                    {clayBox && <ClayBoxFill kind="tile" />}
                     <ThemedText type="small" themeColor="textSecondary">{tr(label)}</ThemedText>
                     <ThemedText type="smallBold" themeColor="accent">{tr(value)}</ThemedText>
                     <ThemedText type="small">{tr(detail)}</ThemedText>
@@ -297,22 +334,25 @@ export default function MembershipScreen() {
           </View>
 
           <View style={styles.links}>
-            <Pressable analyticsId="app_profile_membership.pressable.8" onPress={() => { play('selection'); void restore(); }} accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy }} style={styles.textButton}><ThemedText type="small" themeColor="textSecondary">{tr("구매 복원")}</ThemedText></Pressable>
+            <Pressable analyticsId="app_profile_membership.pressable.8" onPress={() => { play('selection'); setRestoreAsked(true); void restore(); }} accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy, busy: busy && restoreAsked }} style={styles.textButton}><ThemedText type="small" themeColor="textSecondary">{busy && restoreAsked ? tr("복원 확인 중…") : tr("구매 복원")}</ThemedText></Pressable>
             <Pressable analyticsId="app_profile_membership.pressable.9" onPress={() => { play('selection'); void manage(kind); }} accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy }} style={styles.textButton}><ThemedText type="small" themeColor="textSecondary">{tr("구독 관리")}</ThemedText></Pressable>
             <Pressable analyticsId="app_profile_membership.pressable.10" onPress={() => openLegal('terms')} accessibilityRole="link" style={styles.textButton}><ThemedText type="small" themeColor="textSecondary">{tr("이용약관")}</ThemedText></Pressable>
             <Pressable analyticsId="app_profile_membership.pressable.11" onPress={() => openLegal('privacy')} accessibilityRole="link" style={styles.textButton}><ThemedText type="small" themeColor="textSecondary">{tr("개인정보처리방침")}</ThemedText></Pressable>
           </View>
+          {/* The line appears below what was on screen when 구매 복원 was tapped at the bottom, so the list scrolls down to it above the fixed checkout. */}
+          {nearRestore && !busy && (error || notice) && <ThemedText type="small" themeColor={error ? 'danger' : 'textSecondary'} style={styles.center}
+            onLayout={() => scroll.current?.scrollToEnd({ animated: !reducedMotion })}
+            accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite">{tr(error ?? notice ?? '')}</ThemedText>}
         </ScrollView>
 
         {/* 구독 버튼은 화면 아래에 고정하고, 고른 등급·기간·가격을 바로 위에 보여준다. */}
         <View style={[styles.checkout, { backgroundColor: theme.background, borderTopColor: theme.line }]}>
           {purchaseUnavailableReason && <ThemedText type="small" themeColor="textSecondary" style={styles.center} accessibilityLiveRegion="polite">{purchaseUnavailableReason}</ThemedText>}
-          <Pressable analyticsId="app_profile_membership.pressable.6" accessibilityRole="button" disabled={purchaseDisabled} accessibilityState={{ disabled: purchaseDisabled, busy }}
-            onPress={() => { play('selection'); if (businessBlockedReason) Alert.alert(tr(businessBlockedReason)); else if (selectedOffer) void purchase(selectedOffer, kind === 'business' && merchantId ? merchantId : undefined); }}
-            style={({ pressed }) => [styles.purchase, Depth.control, { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: 3, opacity: purchaseDisabled ? 0.5 : pressed ? 0.85 : 1 }]}>
-            {busy ? <GlingLoader color={theme.accentInk} accessibilityLabel={tr("구독 처리 중")} /> : <ThemedText type="smallBold" style={{ color: theme.accentInk }}>
-              {currentProduct ? tr("현재 이용 중인 구독") : selectedOffer ? tr("{0} {1} 구독하기", tr(tierNames[selectedOffer.tier]), selectedOffer.period === 'year' ? tr("연간") : tr("월간")) : tr("구독 준비 중")}
-            </ThemedText>}
+          <Pressable analyticsId="app_profile_membership.pressable.6" accessibilityRole="button" accessibilityLabel={busy ? tr("구독 처리 중") : checkoutLabel} disabled={purchaseDisabled} accessibilityState={{ disabled: purchaseDisabled, busy }}
+            onPress={() => { play('selection'); setRestoreAsked(false); if (businessBlockedReason) Alert.alert(tr(businessBlockedReason)); else if (selectedOffer) void purchase(selectedOffer, kind === 'business' && merchantId ? merchantId : undefined); }}
+            style={({ pressed }) => [styles.purchase, clay ? styles.clayWide : Depth.control, { backgroundColor: clay ? 'transparent' : theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: clay ? 0 : 3, opacity: purchaseDisabled ? 0.5 : pressed ? 0.85 : 1 }]}>
+            {clay && <ClayPillFill kind="cta" />}
+            {busy ? <GlingLoader color={theme.accentInk} accessibilityLabel={tr("구독 처리 중")} /> : <ThemedText type="smallBold" style={{ color: theme.accentInk }}>{checkoutLabel}</ThemedText>}
           </Pressable>
           {selectedOffer && <ThemedText type="small" themeColor="textSecondary" style={styles.center}>{tr(selectedOffer.period === 'month' ? '매월 {0} · 자동 갱신 · 결제한 스토어에서 언제든 해지' : '매년 {0} · 자동 갱신 · 결제한 스토어에서 언제든 해지', selectedOffer.price)}</ThemedText>}
         </View>
@@ -339,6 +379,8 @@ const styles = StyleSheet.create({
   loading: { flex: 1 },
   content: { padding: Spacing.three, paddingBottom: Spacing.five, gap: Spacing.three },
   stack: { gap: Spacing.two },
+  clayCard: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' },
+  tableClay: { borderRadius: 14, marginBottom: Spacing.two }, tableRowInset: { marginHorizontal: Spacing.three, paddingHorizontal: 0 },
   segment: { flexDirection: 'row', borderRadius: 12, padding: Spacing.one, gap: Spacing.one },
   me: { borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
   tierRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
@@ -376,9 +418,11 @@ const styles = StyleSheet.create({
   save: { borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
   saveText: { fontSize: 11, lineHeight: 15 },
   checkout: { gap: Spacing.one, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
+  clayWide: { overflow: 'visible', paddingHorizontal: 24 },
   purchase: { minHeight: 52, borderRadius: 14, padding: Spacing.three, alignItems: 'center', justifyContent: 'center' },
   textButton: { minHeight: 44, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, alignItems: 'center', justifyContent: 'center' },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.two },
   center: { textAlign: 'center' },
   feedback: { gap: Spacing.one },
+  retry: { alignSelf: 'flex-start', marginTop: Spacing.two },
 });

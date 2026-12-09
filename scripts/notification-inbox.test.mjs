@@ -30,6 +30,13 @@ test('likes and like summaries fold into one row per target; other kinds stay se
   assert.equal(summaryFirst[0].lead.id, 'l', 'an individual like leads the group over the summary');
 });
 
+test('QA A-noti-03: every sign-in alert folds into one row; other security alerts stay single', () => {
+  const signIn = (id, body = '새 기기 또는 브라우저에서 로그인했어요. 본인이 아니라면 계정 설정을 확인해 주세요.') => row(id, 'account_security', { category: 'account_security', route: '/profile/settings', body });
+  const items = groupInbox([signIn('s1'), row('n2', 'comment'), signIn('s3', '새 로그인이 확인됐어요. 본인이 아니라면 계정 설정을 확인해 주세요.'), signIn('s4', '계정 비밀번호가 변경됐어요. 본인이 아니라면 계정 설정을 확인해 주세요.'), signIn('s5')]);
+  assert.deepEqual(items.map(item => [item.kind, item.rows.map(({ id }) => id)]), [['signin', ['s1', 's3', 's5']], ['single', ['n2']], ['single', ['s4']]]);
+  assert.equal(items[0].lead.id, 's1', 'the newest sign-in leads');
+});
+
 test('trending hashtags group by tag from the route or the legacy body', () => {
   const a = row('h1', 'trending_hashtag', { category: 'trending', route: '/?hashtag=' + encodeURIComponent('워홀') });
   const b = row('h2', 'trending_hashtag', { category: 'trending', route: '/notifications', body: '요즘 관심이 모이는 주제예요 #워홀' });
@@ -82,27 +89,30 @@ test('admin routes open the server-provided dashboard, else the in-app admin scr
   assert.deepEqual(navigated, ['/admin?section=errors']);
 });
 
-test('settings rows cover every category once except the retired 1:1 request toggle', () => {
+test('settings rows cover every category once', () => {
   const keys = NOTIFICATION_SETTING_GROUPS.flatMap(group => group.rows.flatMap(item => item.keys));
-  assert.deepEqual([...keys].sort(), NOTIFICATION_CATEGORIES.map(item => item.key).filter(key => key !== 'direct_requests').sort());
+  assert.deepEqual([...keys].sort(), NOTIFICATION_CATEGORIES.map(item => item.key).sort());
   assert.equal(new Set(keys).size, keys.length);
   assert.deepEqual(NOTIFICATION_SETTING_GROUPS.map(group => group.id), ['mine', 'city', 'account']);
 });
 
-test('app pills write category booleans, push pills write only push_muted, and account security stays locked', () => {
+test('one push switch per type writes only push_muted, turns back on an old app-off row, and account security stays locked', () => {
   const likes = NOTIFICATION_SETTING_GROUPS[0].rows.find(item => item.id === 'likes');
   const security = NOTIFICATION_SETTING_GROUPS[2].rows[0];
   const preferences = { post_likes: true, comment_likes: true, account_security: false, push_enabled: true, push_muted: ['trending'] };
   assert.deepEqual(settingState(preferences, likes), { app: true, push: true, pushDisabled: false });
-  assert.deepEqual(settingPatch(preferences, likes, 'app', false), { post_likes: false, comment_likes: false });
-  assert.deepEqual(settingPatch(preferences, likes, 'push', false), { push_muted: ['trending', 'post_likes', 'comment_likes'] });
+  assert.deepEqual(settingPatch(preferences, likes, false), { push_muted: ['trending', 'post_likes', 'comment_likes'] });
   const muted = { ...preferences, push_muted: ['trending', 'post_likes', 'comment_likes'] };
   assert.equal(settingState(muted, likes).push, false);
-  assert.deepEqual(settingPatch(muted, likes, 'push', true), { push_muted: ['trending'] });
-  assert.equal(settingState({ ...preferences, comment_likes: false }, likes).pushDisabled, true, 'push cannot be toggled while the app row is off');
+  assert.deepEqual(settingPatch(muted, likes, true), { push_muted: ['trending'] });
+  const appOff = { ...preferences, comment_likes: false };
+  assert.equal(settingState(appOff, likes).push, false, 'a row an older app turned off shows off');
+  assert.equal(settingState(appOff, likes).pushDisabled, false);
+  assert.deepEqual(settingPatch(appOff, likes, true), { comment_likes: true, push_muted: ['trending'] }, 'only the off boolean is turned back on');
+  assert.deepEqual(settingPatch(appOff, likes, false), { push_muted: ['trending', 'post_likes', 'comment_likes'] }, 'turning off never touches category booleans');
   assert.equal(settingState({ ...preferences, push_enabled: false }, likes).pushDisabled, true);
   assert.deepEqual(settingState(preferences, security), { app: true, push: true, pushDisabled: true });
-  assert.deepEqual(settingPatch(preferences, security, 'app', false), {});
+  assert.deepEqual(settingPatch(preferences, security, false), {});
 });
 
 test('contextual push sheets respect the 14-day snooze, each moment once, and the OS ask state', () => {

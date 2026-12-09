@@ -13,19 +13,19 @@ import { supabase } from '@/lib/supabase';
 import { AdminButton, AdminCard, AdminFacts, AdminInfo, AdminPill, type AdminTone } from './admin-ui';
 
 const PLATFORMS = { all: '모든 기기', ios: '아이폰', android: '안드로이드', web: '웹' } as const;
-const SOURCES = { unknown: '미분류', direct: '직접 링크', instagram: 'Instagram', threads: 'Threads', search: '검색 링크', facebook: 'Facebook', website: '웹사이트 링크' } as const;
+const SOURCES = { unknown: '미분류', direct: '직접 링크', instagram: 'Instagram', threads: 'Threads', search: '검색 링크', facebook: 'Facebook', website: '웹사이트 링크', kakao: '카카오톡', naver: '네이버', share: '공유 링크' } as const;
 const STEPS: Record<string, string> = { signup_complete: '가입 완료', consent_complete: '필수 동의 완료', meetup_request_complete: '모임 신청 완료' };
 const FAILURES: Record<string, string> = { client_error: '앱 화면 오류', photo_upload_error: '사진 업로드 실패', map_error: '지도 오류' };
 const NOTIFICATION_KINDS: Record<string, string> = {
   comment: '내 글 댓글', reply: '내 댓글 답글', post_like: '내 글 좋아요', comment_like: '댓글·답글 좋아요', message: '새 메시지', message_reaction: '메시지 반응',
   meetup_request: '모임 신청', meetup_approved: '모임 신청 승인', meetup_rejected: '모임 신청 거절', meetup_reminder: '모임 일정 안내',
-  meetup_morning: '모임 당일 안내', meetup_changed: '모임 변경', meetup_cancelled: '모임 취소', meetup_review_request: '모임 후기 요청',
+  meetup_morning: '모임 당일 안내', meetup_changed: '모임 변경', meetup_cancelled: '모임 취소', meetup_review_request: '모임 후기 요청', meetup_host_tip: '빈 모임 호스트 안내',
   interest_post: '관심 태그의 새 글', nearby_meetup: '내 지역의 새로운 모임', trending_post: '내 도시에서 지금 뜨는 글', trending_meetup: '인기 모임',
   trending_hashtag: '인기 주제', weekly_ranking: '주간 인기 글 순위', city_food: '내 도시의 맛집·레스토랑', city_places: '내 도시의 가볼 만한 곳·행사',
   saved_merchant_post: '저장한 비즈니스 새 소식', merchant_review_received: '비즈니스 후기', merchant_review_verified: '비즈니스 후기 인증',
   merchant_review_rejected: '비즈니스 후기 인증 거절', merchant_review_reply: '비즈니스 후기 답변', merchant_operation: '비즈니스 게시·연결 문제',
   account_security: '계정 보안', moderation_warning: '이용 안내', moderation_blocked: '이용 제한', safety_alert: '안전 경고',
-  admin_security: '보안 경고', admin_multiacct: '다계정 의심', admin_error_spike: '앱 오류 급증', admin_signup: '새 회원 가입', admin_persona_contact: '운영 캐릭터 개인 연락',
+  admin_security: '보안 경고', admin_multiacct: '다계정 의심', admin_error_spike: '앱 오류 급증', admin_signup: '새 회원 가입', admin_first_post: '새 회원 첫 글', admin_persona_contact: '운영 캐릭터 개인 연락',
 };
 
 export type PerformanceView = 'overview' | 'growth' | 'activity' | 'revenue' | 'quality';

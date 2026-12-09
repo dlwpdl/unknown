@@ -1,3 +1,5 @@
+import { normalizeInviteCode } from '../src/lib/invites.ts';
+import { findNeighborhood } from '../src/lib/neighborhoods.ts';
 import { decodeSharedUuid } from '../src/lib/shared-uuid.ts';
 import { previewImageCover } from '../supabase/functions/_shared/preview-image.ts';
 
@@ -60,14 +62,20 @@ function unavailable(status: number, head = false): Response {
   return new Response(head ? null : message, { status, headers: { ...headers(), 'Content-Type': 'text/plain; charset=utf-8', ...(status === 405 ? { Allow: 'GET, HEAD' } : {}) } });
 }
 
-function coverUrl(path: unknown, id: string, kind: Kind, app: string, supabase: string): string {
-  return previewImageCover(path, id) ? `${supabase}/functions/v1/public-post?format=preview-image&id=${id}` : `${app}/share-covers/${kind}.png`;
+// get_shared_link_preview returns the city display name; photo-less stories use that city's 1200×630 cover.
+const cityCovers: Record<string, string> = { 밴쿠버: 'vancouver', 토론토: 'toronto', 몬트리올: 'montreal' };
+
+function coverUrl(path: unknown, id: string, kind: Kind, city: string, app: string): string | null {
+  if (previewImageCover(path, id)) return null;
+  return `${app}/share-covers/${kind === 'post' && Object.hasOwn(cityCovers, city) ? cityCovers[city] : kind}.png`;
 }
 
 export async function handleSharePreview(request: Request, env: SharePreviewEnv, fetcher: typeof fetch = fetch): Promise<Response> {
   const head = request.method === 'HEAD';
   if (request.method !== 'GET' && !head) return unavailable(405);
-  const route = new URL(request.url).pathname.match(/^\/(share|s)\/([^/]+)\/?$/);
+  const requestUrl = new URL(request.url), route = requestUrl.pathname.match(/^\/(share|s)\/([^/]+)\/?$/);
+  // The sharer's personal invite code (sharing.ts withInviteCode) continues to the invitation; nothing else from the query does.
+  const codes = requestUrl.searchParams.getAll('c'), code = codes.length === 1 && /^[A-HJ-NP-Z2-9]{8}$/.test(codes[0]) ? normalizeInviteCode(codes[0]) : null;
   const id = route?.[1] === 's' ? decodeSharedUuid(route[2]) : route && UUID.test(route[2]) ? route[2].toLowerCase() : null;
   if (!route || !id) return unavailable(404, head);
   let stage = 'APP_ORIGIN';
@@ -102,13 +110,32 @@ export async function handleSharePreview(request: Request, env: SharePreviewEnv,
     const closed = kind === 'meetup' && preview.closed;
     const teaser = kind !== 'meetup' && typeof preview.teaser === 'string'
       ? Array.from(preview.teaser.replace(/\s+/gu, ' ').trim()).slice(0, 120).join('') : '';
+    // The Gling map place a post is pinned to (20261111210000); meetups never send one.
+    const place = kind !== 'meetup' ? text(preview.place, 300) : '';
+    // An open meetup's second line leads with seats left and the neighborhood (20261113120000); the older line stays if that read fails.
+    let seats = '', area = '';
+    if (kind === 'meetup' && !closed) {
+      stage = 'CARD_FETCH';
+      try {
+        const reply = await fetcher(`${supabase}/rest/v1/rpc/get_meetup_invite_card`, { method: 'POST', headers: auth, body: JSON.stringify({ p_post_id: id }), redirect: 'error', signal });
+        const card = reply.ok ? await reply.json() as Record<string, unknown> | null : null;
+        if (card && typeof card === 'object' && card.id === id) {
+          const left = typeof card.capacity === 'number' && typeof card.memberCount === 'number' ? card.capacity - card.memberCount : 0;
+          if (Number.isInteger(left) && left > 0) seats = `${left}자리 남았어요`;
+          const neighborhood = Object.hasOwn(cityCovers, city) && typeof card.area === 'string' ? findNeighborhood(cityCovers[city], card.area) : null;
+          if (neighborhood) area = `${city} ${neighborhood.ko} 근처`;
+        }
+      } catch { /* the older invitation line stays */ }
+      stage = 'PREVIEW_HTML';
+    }
     const cardTitle = kind === 'meetup' ? `${closed ? '모집 마감' : '글링 모임 초대'} · ${title}` : title;
     const description = kind === 'meetup'
-      ? [closed ? '모집이 마감된 모임이에요.' : '함께할 모임에 초대됐어요!', city, schedule].filter(Boolean).join(' · ')
-      : teaser || [kinds[kind], city, schedule, '로그인한 뒤 자세한 내용을 볼 수 있어요.'].filter(Boolean).join(' · ');
+      ? [closed ? '모집이 마감된 모임이에요.' : seats || (area ? '' : '함께할 모임에 초대됐어요!'), area || city, schedule].filter(Boolean).join(' · ')
+      : [place, teaser || [kinds[kind], city, schedule, '로그인한 뒤 자세한 내용을 볼 수 있어요.'].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
     const canonical = `${share}/${route[1]}/${route[1] === 's' ? route[2] : id}`;
-    const destination = `${app}/post?id=${id}&shared=1${kind === 'meetup' ? '&invite=1' : ''}`;
-    const image = coverUrl(preview.imagePath, id, kind, app, supabase);
+    const destination = `${app}/post?id=${id}&shared=1${kind === 'meetup' ? `&invite=1${code ? `&code=${code}` : ''}` : ''}`;
+    const cover = coverUrl(preview.imagePath, id, kind, city, app);
+    const image = cover ?? `${supabase}/functions/v1/public-post?format=preview-image&id=${id}`;
     const safeTitle = escapeHtml(title);
     const safeCardTitle = escapeHtml(cardTitle);
     const safeDescription = escapeHtml(description);
@@ -119,7 +146,7 @@ export async function handleSharePreview(request: Request, env: SharePreviewEnv,
 <title>${safeCardTitle} · 글링</title><meta name="description" content="${safeDescription}"><link rel="canonical" href="${canonical}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="글링"><meta property="og:locale" content="ko_KR">
 <meta property="og:url" content="${canonical}"><meta property="og:title" content="${safeCardTitle}"><meta property="og:description" content="${safeDescription}">
-<meta property="og:image" content="${safeImage}"><meta property="og:image:alt" content="${escapeHtml(kinds[kind])} 미리보기">
+<meta property="og:image" content="${safeImage}">${cover ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' : ''}<meta property="og:image:alt" content="${escapeHtml(kinds[kind])} 미리보기">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${safeCardTitle}"><meta name="twitter:description" content="${safeDescription}"><meta name="twitter:image" content="${safeImage}">
 <style>
 :root{color-scheme:dark;font:100%/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;background:#0B0B12;color:#F6F3F0}*{box-sizing:border-box}body{margin:0}main{width:min(100%,36rem);margin:auto;padding:2rem 1.25rem 3rem}.brand{color:#CBB9FF;font-size:1.5rem;font-weight:800;letter-spacing:-.04em}.intro{margin:1.75rem 0 .75rem;color:#B7B4C3;font-size:.875rem}article{overflow:hidden;border:1px solid #343443;border-radius:1.5rem;background:#171722}.hero{position:relative;aspect-ratio:16/10;overflow:hidden;background:#222231}.hero img{width:100%;height:100%;object-fit:cover}.hero:after{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,#171722)}.details{position:relative;padding:1.5rem}.kind{display:inline-block;color:#CBB9FF;font-size:.8125rem;font-weight:700}h1{font-size:clamp(1.75rem,5vw,2.25rem);line-height:1.25;letter-spacing:-.025em;margin:.625rem 0 1rem;overflow-wrap:anywhere}.meta{margin:.35rem 0;color:#B7B4C3;font-size:.9375rem;overflow-wrap:anywhere}.closed{color:#CBB9FF;font-weight:700}.login{margin:1.5rem 0 .875rem;color:#B7B4C3;font-size:.875rem}.cta{display:flex;align-items:center;justify-content:center;min-height:3.25rem;padding:.875rem 1rem;background:#CBB9FF;color:#171123;border-radius:1rem;font-weight:750;text-decoration:none;text-align:center;transition:opacity .15s,transform .15s}.cta:hover{opacity:.9}.cta:active{transform:scale(.98);opacity:.75}.cta:focus-visible{outline:3px solid #F6F3F0;outline-offset:4px}.privacy{text-align:center;color:#B7B4C3;font-size:.75rem;margin:1rem 0 0}@media(prefers-reduced-motion:reduce){.cta{transition:none}.cta:active{transform:none}}
@@ -129,7 +156,7 @@ export async function handleSharePreview(request: Request, env: SharePreviewEnv,
 ${teaser ? `<p class="meta teaser">${escapeHtml(teaser)}</p>` : ''}
 ${city ? `<p class="meta">${escapeHtml(city)}</p>` : ''}${schedule ? `<p class="meta">${escapeHtml(schedule)}</p>` : ''}${closed ? '<p class="meta closed">모집 마감</p>' : ''}
 <p class="login">Google 또는 소셜 계정으로 로그인하면 자세한 내용을 확인할 수 있어요.</p><a id="share-primary-cta" class="cta" href="${escapeHtml(destination)}">${cta}</a></div></article>
-<p class="privacy">이야기와 대화는 로그인한 글링 멤버에게만 보여요.</p></main><script src="${app}/share-redirect.js" defer></script></body></html>`;
+<p class="privacy">이야기 전문과 대화는 로그인한 글링 멤버에게만 보여요.</p></main><script src="${app}/share-redirect.js" defer></script></body></html>`;
     return new Response(head ? null : html, { headers: headers(app, supabase) });
   } catch (error) {
     const name = error && typeof error === 'object' && 'name' in error ? error.name : undefined;

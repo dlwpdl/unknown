@@ -56,6 +56,23 @@ test('English covers the shared dictionary and language changes preserve user te
 });
 
 
+test('English counts, category names and list labels read as English (QA Q21-Q27)', async () => {
+  const { translateUi, translationsFor } = await import('../src/i18n/index.ts');
+  const en = (text, ...values) => translateUi('en', text, ...values);
+  // Bare Korean counters sit beside a label, so English shows only the number (was 'Co-hosts 1 people', 'Meetup slots 5 results').
+  for (const key of ['{0}개', '{0}명', '{0}편', '{0}회']) assert.equal(en(key, 1), '1', key);
+  assert.equal(translationsFor('en').feed.members(1), '1 person');
+  assert.equal(translationsFor('en').chat.searchMatches(1), '1 match');
+  assert.equal(translationsFor('en').chat.searchMatches(3), '3 matches');
+  assert.equal(translationsFor('ko').chat.searchMatches(3), '3개');
+  assert.equal(en('{0} 글', en('맛집')), 'Restaurants');
+  assert.equal(en('목록 {0}개+', 192), 'List (192+)');
+  assert.equal(translateUi('ko', '목록 {0}개+', 192), '목록 192개+');
+  // Business categories live on 2026-11-08 (Vancouver, Toronto, Montreal).
+  for (const industry of ['교육·도서', '부동산', '뷰티·피부관리', '산후·육아', '생활용품', '식품·음료', '앱·소프트웨어', '운송·이사', '웨딩·플라워', '음식점', '의료·재활',
+    '교육', '기타', '뷰티·웰니스', '식물·원예', '의류', '카페', '커피·차', '음식점 · 중식', '밴쿠버', '토론토', '몬트리올']) assert.doesNotMatch(en(industry), /[가-힣]/, industry);
+});
+
 test('dates and relative times use the selected language without altering event time zones', async () => {
   const { setActiveLanguage } = await import('../src/i18n/index.ts');
   const { relativeTime } = await import('../src/lib/feed-data.ts');
@@ -70,6 +87,11 @@ test('dates and relative times use the selected language without altering event 
     assert.match(chillingSchedule({ eventKind: 'once', startsAt: '2026-10-15T18:30:00Z', timezone: 'America/Vancouver' }), /11:30/);
     setActiveLanguage('ko');
     assert.equal(relativeTime(new Date(now - 5 * 60000).toISOString(), now), '5분 전');
+    // Days count by calendar date: 46 hours back from the afternoon of the 15th is the 13th, so "2일 전", not "어제" (QA A-noti-03).
+    const local = (day, hour, minute = 0) => new Date(2026, 10, day, hour, minute);
+    assert.equal(relativeTime(local(13, 15, 17).toISOString(), local(15, 14).getTime()), '2일 전');
+    assert.equal(relativeTime(local(14, 9).toISOString(), local(15, 14).getTime()), '어제');
+    assert.equal(relativeTime(local(14, 20).toISOString(), local(15, 14).getTime()), '18시간 전');
   } finally { setActiveLanguage('ko'); }
 });
 
@@ -130,7 +152,7 @@ test('public SSR language seed renders immediately, then restores saved or devic
       react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }) },
       '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async key => { assert.equal(key, 'gling.language'); return stored; }, setItem: async (...args) => { writes.push(args); } } },
       'react-native': { Platform: { OS: 'web' }, AppState: { addEventListener: () => ({ remove() {} }) } },
-      '@/i18n': { setActiveLanguage() {} }, '@/i18n/language': { resolveLanguage, parseLanguagePreference },
+      '@/i18n': { setActiveLanguage() {}, uiEnglishPending: () => null }, '@/i18n/language': { resolveLanguage, parseLanguagePreference },
     };
     vm.runInNewContext(code, { exports, Intl, navigator: { languages: ['en-CA'] }, require: name => modules[name] ?? {} });
     return { writes, render() { index = 0; return exports.LanguagePreferenceProvider({ children: 'SSR_CONTENT', ...props }); }, async flush() { effects.splice(0).forEach(effect => effect()); await new Promise(setImmediate); } };
@@ -145,4 +167,35 @@ test('public SSR language seed renders immediately, then restores saved or devic
   const saved = mount('ko', { initialLanguage: 'ko' });saved.render();await saved.flush();
   assert.equal(saved.render().props.value.language, 'ko', 'Saved choice continues to outrank device language');
   assert.deepEqual(seeded.writes, []);assert.deepEqual(saved.writes, [], 'Restoring language never overwrites the saved preference');
+});
+
+test('web fetches the English UI dictionary only on demand and translates once it arrives', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = await import('node:vm');
+  const ts = (await import('typescript')).default;
+  const source = readFileSync(new URL('../src/i18n/index.ts', import.meta.url), 'utf8');
+  let loads = 0, finish;
+  const exports = {}, modules = {
+    './en.ts': { en: {} }, './ko.ts': { t: {}, count: () => '' },
+    './ui-en-source.ts': { loadUiEnglish: () => { loads++; return new Promise(resolve => { finish = resolve; }); } },
+  };
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+    { exports, Proxy, Map, Promise, Object, String, Number, process: { env: { EXPO_OS: 'web' } }, require: name => modules[name] });
+  assert.equal(loads, 0, 'Korean pages never fetch the English dictionary');
+  const pending = exports.uiEnglishPending();
+  assert.ok(pending && exports.uiEnglishPending() === pending && loads === 1);
+  assert.equal(exports.translateUi('en', '설정'), '설정');
+  finish({ 설정: 'Settings' }); await pending;
+  assert.equal(exports.translateUi('en', '설정'), 'Settings');
+  assert.equal(exports.uiEnglishPending(), null);
+});
+
+test('동네 이름 뒤 조사는 받침에 맞춰 붙는다 (QA I-compose-06)', async () => {
+  const { withRo } = await import('../src/i18n/ko.ts');
+  assert.equal(withRo('예일타운'), '예일타운으로');
+  assert.equal(withRo('버나비'), '버나비로');
+  assert.equal(withRo('롭슨'), '롭슨으로');
+  assert.equal(withRo('밴쿠버 서쪽'), '밴쿠버 서쪽으로');
+  assert.equal(withRo('노스 밴쿠버'), '노스 밴쿠버로');
+  assert.equal(withRo('Yaletown'), 'Yaletown(으)로');
 });

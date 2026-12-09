@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { appendUniquePosts } from '../src/lib/feed-data.ts';
 import { count, t } from '../src/i18n/ko.ts';
+import * as postOpen from '../src/lib/post-open.ts';
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...Object.values(tree).flatMap(value => Array.isArray(value) ? value.flatMap(nodes) : nodes(value))];
@@ -30,17 +31,22 @@ function mount(file, name, data, props = {}, params = {}) {
   const jsx = (type, props, key) => ({ type, props, key });
   const imports = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { FlatList: 'FlatList', View: 'View', Modal: 'Modal', Platform: { OS: data.os ?? 'ios' }, StyleSheet: { create: x => x }, Alert: { alert: (...args) => calls.push(['alert', ...args]) } },
+    'react-native': { Animated: { View: 'View', Value: class { setValue() {} interpolate() { return 0; } }, timing: () => ({ start() {}, stop() {} }) }, Easing: { out: fn => fn, cubic: 0 }, FlatList: 'FlatList', View: 'View', Modal: 'Modal', DeviceEventEmitter: { addListener: (name, listener) => { calls.push(['listen', name, listener]); return { remove() {} }; } }, Platform: { OS: data.os ?? 'ios' }, StyleSheet: { create: x => x }, Alert: { alert: (...args) => calls.push(['alert', ...args]) } },
+    'react-native-reanimated': { useReducedMotion: () => true },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 0 }) },
-    'expo-symbols': { SymbolView: 'SymbolView' },
+    'expo-symbols': { SymbolView: 'SymbolView' }, '@/components/symbol-view': { SymbolView: 'SymbolView' },
     'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({ canGoBack: () => true, back() {}, replace() {}, push: path => calls.push(['navigate', path]) }) },
-    '@/components/analytics-controls': { Pressable: 'Pressable' }, '@/components/gling-loader': { GlingLoader: 'Loader' },
+    '@/components/analytics-controls': { Pressable: 'Pressable' }, '@/components/page-header': { PageHeader: 'PageHeader' }, '@/components/gling-loader': { GlingLoader: 'Loader' },
     '@/components/themed-text': { ThemedText: 'Text' }, '@/components/themed-view': { ThemedView: 'View' },
-    '@/components/post-card': { PostCard: 'PostCard' }, '@/components/post-detail': { PostDetail: 'PostDetail' },
+    '@/components/post-card': { PostCard: 'PostCard' }, '@/components/post-detail': { PostDetail: 'PostDetail' }, '@/components/post-zoom-link': { PostZoomLink: 'PostZoomLink' }, '@/lib/post-open': postOpen,
     '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: (target, visible) => { calls.push(['savedEntry', target, visible]); return { state: null, error: '', loading: false, busy: false, visible, onPress() {} }; } },
-    '@/components/manner-summary': { MannerSummary: 'MannerSummary' }, '@/components/report-sheet': { ReportSheet: 'ReportSheet' },
-    '@/components/raised-action-button': { RaisedActionButton: 'RaisedActionButton' }, '@/components/trust-badge': { TrustBadge: 'TrustBadge' },
+    '@/components/manner-summary': { MannerSummary: 'MannerSummary' }, '@/components/report-sheet': { ReportSheet: 'ReportSheet' }, '@/components/drag-sheet': { DragSheet: 'DragSheet' },
+    '@/components/raised-action-button': { RaisedActionButton: 'RaisedActionButton' }, '@/components/trust-badge': { TrustBadge: 'TrustBadge' }, '@/components/clay': { ClayPhoto: 'ClayPhoto' },
     '@/constants/theme': { Spacing: {}, Depth: { control: {} } }, '@/hooks/use-theme': { useTheme: () => ({}) },
+    '@/constants/design-system': { ControlStyles: {}, IconSize: {}, controlPresentation: () => ({ container: {} }) },
+    '@/components/profile-overview': { FriendButton: 'FriendButton', ProfileRecordTiles: 'ProfileRecordTiles', ProfileSavedMap: 'ProfileSavedMap' },
+    '@/components/friend-folders': { FriendFolders: 'FriendFolders' },
+    '@/lib/profile-friends': { loadProfileOverview: data.loadProfileOverview ?? (async () => null) },
     '@/hooks/use-chat-identity': { useChatIdentity: () => data.businessIdentity ?? null },
     '@/lib/business-chat': { startBusinessConversation: data.startBusinessConversation },
     '@/lib/chat-identity': { chatBusinessIdentity: () => data.businessIdentity ?? null },
@@ -64,6 +70,13 @@ const post = (id, author = 'author') => ({ id, author: { id: author }, createdAt
 const list = harness => harness.nodes().find(node => node.type === 'FlatList');
 const detail = harness => harness.nodes().find(node => node.type === 'PostDetail');
 const control = (harness, id) => harness.nodes().find(node => node.props?.analyticsId === id);
+// The shared sheet slides away first; the parent hears onClose only once it is gone.
+const dismiss = harness => {
+  harness.render();
+  const sheet = harness.nodes().find(node => node.type === 'DragSheet');
+  assert.equal(sheet.props.visible, false, 'the sheet is leaving before the parent closes it');
+  sheet.props.onDismissed(); harness.render();
+};
 
 test('approved mini profile has an explicit close action with feedback', async context => {
   const closed = [], harness = mount('../src/components/user-sheet.tsx', 'UserSheet', {
@@ -71,9 +84,11 @@ test('approved mini profile has an explicit close action with feedback', async c
   }, { user: { id: 'neighbor', nickname: '이웃' }, onClose: () => closed.push(true) });
   context.after(() => harness.cleanup()); await harness.settle();
   const close = control(harness, 'user.profile.close'); assert.ok(close);
-  assert.equal(control(harness, 'components_user-sheet.pressable.1').props.children, undefined, 'dismiss backdrop must not contain other interactive controls');
+  assert.equal(harness.nodes().find(node => node.type === 'DragSheet').props.visible, true, 'the profile uses the shared bottom sheet');
   close.props.onPress();
-  assert.equal(closed.length, 1); assert.ok(harness.calls.some(call => call[0] === 'feedback' && call[1] === 'selection'));
+  assert.equal(closed.length, 0, 'content stays while the sheet slides down');
+  dismiss(harness);
+  assert.equal(closed.length, 1); assert.deepEqual(harness.calls.filter(call => call[0] === 'feedback'), [['feedback', 'selection']]);
 });
 
 test('approved mini profile expands trade detail on demand and keeps chat available', async context => {
@@ -94,7 +109,7 @@ test('approved full profile keeps a compact title and reviews before the public 
     loadPublicUserActivity: async () => [], loadPublicUserProfile: async () => profile('author'),
   }, {}, { id: 'author', nickname: 'a long unverified route label' });
   context.after(() => harness.cleanup()); await harness.settle();
-  assert.ok(harness.nodes().some(node => node.props?.children === '사용자 프로필'));
+  assert.ok(harness.nodes().some(node => node.type === 'PageHeader' && node.props.title === '사용자 프로필'));
   const header = nodes(list(harness).props.ListHeaderComponent);
   assert.ok(header.findIndex(node => node.type === 'MannerSummary') < header.findIndex(node => node.props?.analyticsId === 'user.activity.story'));
 });
@@ -152,16 +167,34 @@ test('closing, signing out or returning to a profile cannot revive its old chat 
   }
 });
 
-test('profile detail closes immediately when the author or viewer changes', async context => {
+test('signed-in profile posts open the post screen from the card and pick up its edits', async context => {
+  const harness = mount('../src/app/user/[id].tsx', 'default', {
+    loadPublicUserActivity: async () => [post('a'), post('b')], loadPublicUserProfile: async (_client, id) => profile(id),
+  }, {}, { id: 'author' });
+  context.after(() => harness.cleanup()); await harness.settle();
+  const row = list(harness).props.renderItem({ item: post('a') });
+  assert.equal(row.type, 'PostZoomLink'); assert.equal(row.props.id, 'a'); assert.equal(row.props.post.id, 'a', 'the card hands its post to the detail');
+  assert.equal(row.props.children.type, 'PostCard');
+  const [, name, changed] = harness.calls.findLast(call => call[0] === 'listen');
+  assert.equal(name, postOpen.POST_CHANGED_EVENT);
+  changed({ id: 'a', removed: true }); harness.render();
+  assert.deepEqual(list(harness).props.data.map(item => item.id), ['b'], 'a post deleted on its screen leaves the profile list');
+  assert.equal(detail(harness), undefined);
+});
+
+test('guest profile detail gate closes immediately when the author or viewer changes', async context => {
   const params = { id: 'author' }, response = deferred(); let delay = false;
   const harness = mount('../src/app/user/[id].tsx', 'default', {
     loadPublicUserActivity: async () => delay ? response.promise : [post('old-post')],
     loadPublicUserProfile: async (_client, id) => delay ? response.promise : profile(id),
   }, {}, params);
+  harness.auth.isAuthed = false;
   context.after(() => harness.cleanup()); await harness.settle();
   list(harness).props.renderItem({ item: post('old-post') }).props.onPress(); await harness.settle(); assert.ok(detail(harness));
-  delay = true; harness.auth.me.id = 'other-viewer'; harness.render();
-  assert.equal(detail(harness), undefined, 'previous viewer cannot keep an old open detail during reload');
+  delay = true; harness.auth.isAuthed = true; harness.render();
+  assert.equal(detail(harness), undefined, 'signing in cannot keep the old gate open during reload');
+  harness.auth.isAuthed = false; harness.render();
+  list(harness).props.renderItem({ item: post('old-post') }).props.onPress(); harness.render();
   params.id = 'different-author'; harness.render(); assert.equal(detail(harness), undefined);
 });
 
@@ -207,9 +240,37 @@ test('web mini profiles retain inline reviews, direct chat and reporting without
   control(harness, 'components_user-sheet.pressable.4').props.onPress(); await harness.settle();
   const destination = harness.calls.find(call => call[0] === 'navigate')?.[1];
   assert.equal(destination?.pathname, '/chat'); assert.equal(destination?.params?.conversationId, 'web-direct-chat');
+  dismiss(harness);
   control(harness, 'components_user-sheet.pressable.5').props.onPress(); harness.render();
+  assert.ok(!harness.nodes().some(node => node.type === 'ReportSheet'), 'the report waits until the profile sheet is gone');
+  dismiss(harness);
+  // ··· now offers report and block as separate rows (QA E32-2); the report sheet waits for the menu to leave.
+  const menuSheet = () => harness.nodes().filter(node => node.type === 'DragSheet')[1];
+  assert.equal(menuSheet().props.visible, true);
+  assert.ok(control(harness, 'user.menu.block'), 'blocking no longer needs a report');
+  control(harness, 'user.menu.report').props.onPress(); harness.render();
+  assert.equal(menuSheet().props.visible, false);
+  assert.ok(!harness.nodes().some(node => node.type === 'ReportSheet'));
+  menuSheet().props.onDismissed(); harness.render();
   assert.ok(harness.nodes().some(node => node.type === 'ReportSheet' && node.props.targetType === 'user' && node.props.targetId === 'neighbor'));
   assert.equal(closed.length, 2, 'chat navigation and report action still dismiss their profile overlay');
+});
+
+test('the mini profile ··· blocks after one confirmation without opening a report (QA E32-2)', async context => {
+  const blocked = [], harness = mount('../src/components/user-sheet.tsx', 'UserSheet', {
+    loadTradeProfile: async () => null, loadMannerSummary: async () => manner, blockUser: async (...args) => { blocked.push(args.slice(1)); },
+  }, { user: { id: 'neighbor', nickname: '이웃' }, onClose() {} });
+  context.after(() => harness.cleanup()); await harness.settle();
+  control(harness, 'components_user-sheet.pressable.5').props.onPress(); dismiss(harness);
+  control(harness, 'user.menu.block').props.onPress(); harness.render();
+  harness.nodes().filter(node => node.type === 'DragSheet')[1].props.onDismissed(); harness.render();
+  const alert = harness.calls.find(call => call[0] === 'alert');
+  assert.equal(alert[1], t.report.block('이웃'));
+  assert.deepEqual(blocked, []);
+  alert[3].find(button => button.style === 'destructive').onPress(); await harness.settle();
+  assert.deepEqual(blocked, [['viewer', 'neighbor']]);
+  assert.ok(!harness.nodes().some(node => node.type === 'ReportSheet'));
+  assert.ok(harness.calls.some(call => call[0] === 'alert' && call[1] === t.chat.blockDone));
 });
 
 test('web self profiles retain inline reviews without an unsupported account-profile destination', async context => {
@@ -231,4 +292,28 @@ test('iOS mini profiles preserve both existing full-profile destinations', async
     const destination = harness.calls.find(call => call[0] === 'navigate')?.[1];
     if (own) assert.equal(destination, '/profile'); else { assert.equal(destination?.pathname, '/user/[id]'); assert.equal(destination?.params?.id, 'neighbor'); }
   }
+});
+
+test('someone else\'s profile shows the friend button and keeps save, report and block behind ···', async context => {
+  const overview = { userId: 'author', own: false, savedCount: null, savedWeekStreak: null, meetupCount: 0, friendCount: 2, friendship: 'none',
+    savedPlaces: null, mapHiddenReason: 'not_friends', sharesSavedPlaces: null, friendRequestCount: null };
+  const harness = mount('../src/app/user/[id].tsx', 'default', {
+    loadPublicUserActivity: async () => [], loadPublicUserProfile: async () => profile('author'), loadProfileOverview: async () => overview,
+  }, {}, { id: 'author' });
+  context.after(() => harness.cleanup()); await harness.settle();
+  const header = nodes(list(harness).props.ListHeaderComponent);
+  assert.equal(header.find(node => node.type === 'FriendButton')?.props.overview, overview);
+  assert.equal(header.some(node => node.type === 'ProfileSavedMap'), false, 'a locked map is not a big empty box');
+  assert.ok(header.some(node => node.props?.children === '친구가 되면 저장한 곳이 보여요'), 'one line still says friends see saved places');
+  assert.ok(header.findIndex(node => node.type === 'FriendButton') < header.findIndex(node => node.props?.children === '친구가 되면 저장한 곳이 보여요'), 'name and friend button come first');
+  const sheet = () => harness.nodes().find(node => node.type === 'DragSheet');
+  assert.equal(sheet().props.visible, false);
+  control(harness, 'user.more').props.onPress(); harness.render();
+  assert.equal(sheet().props.visible, true);
+  assert.ok(nodes(sheet()).some(node => node.type === 'SavedEntryButton'), 'the private person save lives in the ··· sheet');
+  control(harness, 'user.menu.report').props.onPress(); harness.render();
+  assert.ok(!harness.nodes().some(node => node.type === 'ReportSheet'), 'the report waits for the menu to close');
+  sheet().props.onDismissed(); harness.render();
+  const report = harness.nodes().find(node => node.type === 'ReportSheet');
+  assert.equal(report.props.targetType, 'user'); assert.equal(report.props.reportedUserId, 'author');
 });

@@ -1,4 +1,5 @@
 import { useLanguage } from '@/hooks/use-language';
+import { SymbolView } from '@/components/symbol-view';
 import { GlingLoader } from '@/components/gling-loader';
 import { behavior, flushBehavior } from '@/lib/behavior-analytics';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -6,13 +7,17 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, StyleSheet, TextInput, View, type KeyDownEvent } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet, TextInput, View, type KeyDownEvent } from 'react-native';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
+import { ClayBoxFill, ClayCoinFill, ClayPhoto, ClayPillFill, useClay, useClayBox } from '@/components/clay';
 import { ThemedText } from '@/components/themed-text';
 import { PersonalInfoFields, type PersonalInfoDraft } from '@/components/personal-info-fields';
+import { SignupSourceQuestion } from '@/components/signup-source-question';
 import { WelcomeMoment } from '@/components/welcome-moment';
+import { requestPushPrompt } from '@/lib/push-prompt';
+import { ControlMotion } from '@/constants/design-system';
 import { Depth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
@@ -53,12 +58,14 @@ export function ProfileOnboarding({
 }) {
   const { tr, t } = useLanguage();
   const theme = useTheme();
+  const clay = useClay();
+  const clayBox = useClayBox();
   const { play } = useInteractionFeedback();
   const reducedMotion = useReducedMotion();
   const initialNickname = existingProfile?.nickname ?? normalizedNickname(socialNickname) ?? generateNickname('ko');
   const [nickname, setNickname] = useState(initialNickname);
   const [cityId, setCityId] = useState(existingProfile?.city_id ?? 'vancouver');
-  const [photoUri, setPhotoUri] = useState<string | null>(existingProfile?.photoUri ?? socialPhoto);
+  const [photoUri, setPhotoUri] = useState<string | null>(existingProfile?.photoUri ?? null);
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
@@ -66,7 +73,10 @@ export function ProfileOnboarding({
   const [expandedConsent, setExpandedConsent] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [welcomeProfile, setWelcomeProfile] = useState<CompletedProfile | null>(null);
+  const [askSource, setAskSource] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Every signup failure (photo, consent, nickname, save) is felt as well as read.
+  useEffect(() => { if (error) play('warning'); }, [error, play]);
   const [personalInfo, setPersonalInfo] = useState<PersonalInfoDraft>({ fullName: '', dateOfBirth: '', accepted: false, gender: '' });
   const active = useRef(true);
   const savingLock = useRef(false);
@@ -159,6 +169,17 @@ export function ProfileOnboarding({
           { contentType: 'image/jpeg', upsert: true },
         );
         if (upload.error) throw upload.error;
+      } else if (photoUri && photoUri === socialPhoto) {
+        // The member chose their social photo: save a copy so posts show the same photo as the profile.
+        const response = await fetch(socialPhoto);
+        if (!response.ok) throw new Error('SOCIAL_PHOTO_UNAVAILABLE');
+        avatarPath = `${userId}/avatar.jpg`;
+        const upload = await supabase.storage.from('avatars').upload(
+          avatarPath,
+          await response.arrayBuffer(),
+          { contentType: response.headers.get('content-type') ?? 'image/jpeg', upsert: true },
+        );
+        if (upload.error) throw upload.error;
       }
 
       if (!active.current) return;
@@ -192,7 +213,7 @@ export function ProfileOnboarding({
         ai_safety_consent_at: new Date().toISOString(),
       };
       if (consentOnly) onComplete(completed);
-      else setWelcomeProfile(completed);
+      else { setAskSource(true); setWelcomeProfile(completed); }
     } catch {
       if (active.current) setError(t.onboarding.errorGeneric);
     } finally {
@@ -204,8 +225,8 @@ export function ProfileOnboarding({
   return (
     <Modal visible={visible} animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={() => {}}>
       <SafeAreaProvider style={[styles.screen, { backgroundColor: theme.background }]}>
-      {welcomeProfile ? <WelcomeMoment nickname={welcomeProfile.nickname} onContinue={() => onComplete(welcomeProfile)} /> : <>
-        <SafeAreaView style={styles.safeArea}>
+      {welcomeProfile && askSource ? <SignupSourceQuestion onDone={() => setAskSource(false)} /> : welcomeProfile ? <WelcomeMoment nickname={welcomeProfile.nickname} cityId={welcomeProfile.city_id} onContinue={() => { onComplete(welcomeProfile); setTimeout(() => requestPushPrompt('signup'), 600); }} /> : <>
+        <KeyboardAvoidingView behavior="padding" style={styles.safeArea}><SafeAreaView style={styles.safeArea}>
           <ScrollView analyticsId="components_profile-onboarding.scrollview.1" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <ThemedText type="smallBold" style={{ color: theme.accent }}>{t.onboarding.step}</ThemedText>
             <View style={styles.copy}>
@@ -214,19 +235,21 @@ export function ProfileOnboarding({
             </View>
 
             {!consentOnly && <View style={styles.photoSection}>
-              <View style={[styles.avatar, { backgroundColor: theme.backgroundElement }]}>
-                {photoUri ? (
-                  <Image source={{ uri: photoUri }} style={styles.avatarImage} contentFit="cover" />
+              <View style={[styles.avatar, clay ? { overflow: 'visible' } : { backgroundColor: theme.backgroundElement }]}>
+                {photoUri ? clay ? <ClayPhoto uri={photoUri} size={88} /> : (
+                  <Image source={{ uri: photoUri }} style={styles.avatarImage} contentFit="cover" transition={ControlMotion.settleMs} />
                 ) : (
-                  <ThemedText type="subtitle" style={{ color: theme.navy }}>{nickname.trim()[0] ?? t.appName[0].toUpperCase()}</ThemedText>
+                  <>{clay && <ClayCoinFill />}<ThemedText type="subtitle" style={{ color: theme.navy }}>{nickname.trim()[0] ?? t.appName[0].toUpperCase()}</ThemedText></>
                 )}
               </View>
               <View style={styles.photoActions}>
-                <Pressable analyticsId="components_profile-onboarding.pressable.1" onPress={() => void pickPhoto()} accessibilityRole="button" style={({ pressed }) => [styles.smallButton, Depth.control, { borderColor: theme.line, backgroundColor: theme.card, }]}>
+                <Pressable analyticsId="components_profile-onboarding.pressable.1" onPress={() => void pickPhoto()} accessibilityRole="button" style={({ pressed }) => [styles.smallButton, clay ? styles.clayPad : Depth.control, { borderColor: clay ? 'transparent' : theme.line, backgroundColor: clay ? 'transparent' : theme.card, }]}>
+                  {clay && <ClayPillFill kind="white" />}
                   <ThemedText type="smallBold">{t.onboarding.choosePhoto}</ThemedText>
                 </Pressable>
                 {(socialNickname || socialPhoto) && (
-                  <Pressable analyticsId="components_profile-onboarding.pressable.2" onPress={useSocialProfile} accessibilityRole="button" style={({ pressed }) => [styles.smallButton, Depth.control, { borderColor: theme.line, backgroundColor: theme.card, }]}>
+                  <Pressable analyticsId="components_profile-onboarding.pressable.2" onPress={useSocialProfile} accessibilityRole="button" style={({ pressed }) => [styles.smallButton, clay ? styles.clayPad : Depth.control, { borderColor: clay ? 'transparent' : theme.line, backgroundColor: clay ? 'transparent' : theme.card, }]}>
+                  {clay && <ClayPillFill kind="white" />}
                     <ThemedText type="smallBold">{t.onboarding.useSocial}</ThemedText>
                   </Pressable>
                 )}
@@ -248,10 +271,12 @@ export function ProfileOnboarding({
                 style={[styles.nicknameInput, { color: theme.text, borderColor: theme.line, backgroundColor: theme.card }]}
               />
               <View style={styles.randomActions}>
-                <Pressable analyticsId="components_profile-onboarding.pressable.4" onPress={() => { play('selection'); setNickname(generateNickname('ko')); }} accessibilityRole="button" style={({ pressed }) => [styles.pill, Depth.control, { backgroundColor: theme.backgroundElement, }]}>
+                <Pressable analyticsId="components_profile-onboarding.pressable.4" onPress={() => { play('selection'); setNickname(generateNickname('ko')); }} accessibilityRole="button" style={({ pressed }) => [styles.pill, clay ? styles.clayPad : Depth.control, { backgroundColor: clay ? 'transparent' : theme.backgroundElement, }]}>
+                  {clay && <ClayPillFill kind="white" />}
                   <ThemedText type="smallBold">{t.onboarding.koreanRandom}</ThemedText>
                 </Pressable>
-                <Pressable analyticsId="components_profile-onboarding.pressable.5" onPress={() => { play('selection'); setNickname(generateNickname('en')); }} accessibilityRole="button" style={({ pressed }) => [styles.pill, Depth.control, { backgroundColor: theme.backgroundElement, }]}>
+                <Pressable analyticsId="components_profile-onboarding.pressable.5" onPress={() => { play('selection'); setNickname(generateNickname('en')); }} accessibilityRole="button" style={({ pressed }) => [styles.pill, clay ? styles.clayPad : Depth.control, { backgroundColor: clay ? 'transparent' : theme.backgroundElement, }]}>
+                  {clay && <ClayPillFill kind="white" />}
                   <ThemedText type="smallBold">{t.onboarding.englishRandom}</ThemedText>
                 </Pressable>
               </View>
@@ -260,7 +285,7 @@ export function ProfileOnboarding({
             {!consentOnly && <View style={styles.field}>
               <ThemedText type="smallBold">{t.onboarding.city}</ThemedText>
               <View style={styles.cityRow}>
-                {CITIES.filter(({ state }) => state === 'open').map((city) => {
+                {CITIES.filter(({ state }) => state === 'open').sort((a, b) => a.englishName.localeCompare(b.englishName, 'en')).map((city) => {
                   const selected = city.id === cityId;
                   return (
                     <Pressable analyticsId="components_profile-onboarding.pressable.6"
@@ -268,7 +293,8 @@ export function ProfileOnboarding({
                       onPress={() => { play('selection'); setCityId(city.id); }}
                       accessibilityRole="button"
                       accessibilityState={{ selected }}
-                      style={({ pressed }) => [styles.cityButton, Depth.control, { backgroundColor: selected ? theme.accent : theme.backgroundElement, borderBottomColor: selected ? theme.accentDepth : theme.line, borderBottomWidth: 3, }]}>
+                      style={({ pressed }) => [styles.cityButton, clay ? styles.clayPad : Depth.control, clay ? { backgroundColor: 'transparent', borderBottomWidth: 0 } : { backgroundColor: selected ? theme.accent : theme.backgroundElement, borderBottomColor: selected ? theme.accentDepth : theme.line, borderBottomWidth: 3, }]}>
+                      {clay && <ClayPillFill kind={selected ? 'on' : 'white'} />}
                       <ThemedText type="smallBold" style={{ color: selected ? theme.accentInk : theme.text }}>{tr(city.name)}</ThemedText>
                     </Pressable>
                   );
@@ -278,14 +304,15 @@ export function ProfileOnboarding({
 
             {askPersonalInfo && <PersonalInfoFields showConsent={false} value={personalInfo} disabled={saving} onChange={(value) => { setPersonalInfo(value); setError(null); }} />}
 
-            <View style={[styles.consents, { backgroundColor: theme.card, borderColor: theme.line }]}>
+            <View style={[styles.consents, clayBox ? styles.consentsClay : { backgroundColor: theme.card, borderColor: theme.line }]}>
+              {clayBox && <ClayBoxFill kind="tile" />}
               <Pressable analyticsId="components_profile-onboarding.pressable.7" onPress={toggleAll} disabled={saving} accessibilityRole="checkbox"
                 accessibilityLabel={!askPersonalInfo ? tr("모두 동의") : tr("모두 동의, 선택 항목 포함")} aria-checked={allChecked}
                 accessibilityState={{ checked: allChecked, disabled: saving }}
                 {...(Platform.OS === 'web' ? { onKeyDown: (event: KeyDownEvent) => { if (event.nativeEvent.key === ' ') { event.preventDefault(); toggleAll(); } } } : {})}
                 style={[styles.consent, styles.allConsent, { borderBottomColor: theme.line }]}>
-                <View aria-hidden accessibilityElementsHidden style={[styles.checkbox, { backgroundColor: someAccepted ? theme.accent : 'transparent', borderColor: someAccepted ? theme.accent : theme.line }]}>
-                  {someAccepted && <ThemedText type="smallBold" style={{ color: theme.accentInk }}>{allAccepted ? '✓' : '−'}</ThemedText>}
+                <View aria-hidden accessibilityElementsHidden style={[styles.checkbox, { backgroundColor: someAccepted ? theme.accent : 'transparent', borderColor: someAccepted ? theme.accent : theme.textSecondary }]}>
+                  {someAccepted && <SymbolView name={allAccepted ? { ios: 'checkmark', android: 'check', web: 'check' } : { ios: 'minus', android: 'remove', web: 'remove' }} size={14} tintColor={theme.accentInk} />}
                 </View>
                 <ThemedText type="smallBold" style={styles.consentText}>{tr("모두 동의")}{askPersonalInfo && <ThemedText type="small" themeColor="textSecondary"> {" " + tr("(선택 포함)")}</ThemedText>}</ThemedText>
               </Pressable>
@@ -298,8 +325,8 @@ export function ProfileOnboarding({
                       aria-checked={item.checked} accessibilityState={{ checked: item.checked, disabled: saving }}
                       {...(Platform.OS === 'web' ? { onKeyDown: (event: KeyDownEvent) => { if (event.nativeEvent.key === ' ') { event.preventDefault(); toggle(); } } } : {})}
                       style={styles.consent}>
-                      <View aria-hidden accessibilityElementsHidden style={[styles.checkbox, { backgroundColor: item.checked ? theme.accent : 'transparent', borderColor: item.checked ? theme.accent : theme.line }]}>
-                        {item.checked && <ThemedText type="smallBold" style={{ color: theme.accentInk }}>✓</ThemedText>}
+                      <View aria-hidden accessibilityElementsHidden style={[styles.checkbox, { backgroundColor: item.checked ? theme.accent : 'transparent', borderColor: item.checked ? theme.accent : theme.textSecondary }]}>
+                        {item.checked && <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={14} tintColor={theme.accentInk} />}
                       </View>
                       <ThemedText type="small" style={styles.consentText}>{tr(item.label)}</ThemedText>
                     </Pressable>
@@ -327,14 +354,15 @@ export function ProfileOnboarding({
               disabled={saving || !requiredAccepted}
               accessibilityRole="button"
               accessibilityState={{ disabled: saving || !requiredAccepted, busy: saving }}
-              style={({ pressed }) => [styles.submit, Depth.control, { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: 3, opacity: saving || !requiredAccepted ? 0.5 : 1, }]}>
+              style={({ pressed }) => [styles.submit, clay ? styles.clayWide : Depth.control, { backgroundColor: clay ? 'transparent' : theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: clay ? 0 : 3, opacity: saving || !requiredAccepted ? 0.5 : 1, }]}>
+              {clay && <ClayPillFill kind="cta" />}
               {saving && <GlingLoader color={theme.accentInk} />}
               <ThemedText type="smallBold" style={{ color: theme.accentInk }}>
                 {saving ? t.onboarding.saving : consentOnly ? t.onboarding.consentSubmit : t.onboarding.submit}
               </ThemedText>
             </Pressable>
           </View>
-        </SafeAreaView>
+        </SafeAreaView></KeyboardAvoidingView>
       </>}
       </SafeAreaProvider>
     </Modal>
@@ -362,6 +390,8 @@ const styles = StyleSheet.create({
   avatarImage: { width: '100%', height: '100%' },
   photoActions: { flex: 1, alignItems: 'flex-start', gap: Spacing.two },
   smallButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.three, borderWidth: 1, borderRadius: 8 },
+  clayPad: { overflow: 'visible', paddingHorizontal: 18 },
+  clayWide: { overflow: 'visible', paddingHorizontal: 24 },
   field: { gap: Spacing.two },
   nicknameInput: { minHeight: 60, paddingHorizontal: Spacing.three, borderWidth: 1, borderRadius: 10, fontSize: 22, fontWeight: 700 },
   randomActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
@@ -369,6 +399,7 @@ const styles = StyleSheet.create({
   cityRow: { flexDirection: 'row', gap: Spacing.two },
   cityButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.four, borderRadius: 8 },
   consents: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three },
+  consentsClay: { borderWidth: 0 },
   consentRow: { flexDirection: 'row', alignItems: 'center' },
   consent: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two },
   allConsent: { flex: 0, minHeight: 56, borderBottomWidth: 1, marginBottom: Spacing.one },

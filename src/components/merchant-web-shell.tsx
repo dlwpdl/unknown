@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps } from 'react';
-import { Platform, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Linking, Platform, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -9,6 +9,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { loadMerchantMcpConnections } from '@/lib/merchant-mcp';
+import { PUBLIC_BUSINESS_PRICING } from '@/lib/public-seo';
 import { supabase } from '@/lib/supabase';
 
 // Below this width the business web drops the sidebar for a scrollable row of the same destinations.
@@ -122,7 +123,7 @@ export function MerchantHome({ name, place, onChoose, purposes, purpose, onPurpo
         {aiOwner && <View style={card}>
           <ThemedText type="subtitle" accessibilityRole="header">{tr('AI로 글쓰기')}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">{!aiEnabled ? tr('AI 연결은 유료 비즈니스 멤버십에서 쓸 수 있어요.') : connected ? tr('연결된 AI {0}개', connected) : tr('Claude·ChatGPT에서 바로 글링 초안을 만들어요.')}</ThemedText>
-          <View style={styles.row}>{button(connected ? tr('관리') : tr('연결하기'), onOpenAi, 'merchant.action')}</View>
+          <View style={styles.row}>{button(connected ? tr('관리') : tr('연결하기'), onOpenAi, 'merchant.action')}{!aiEnabled && button(tr('요금제 보기'), () => { void Linking.openURL(PUBLIC_BUSINESS_PRICING).catch(() => {}); }, 'merchant.action')}</View>
         </View>}
         {onOpenReviews && <View style={card}>
           <ThemedText type="subtitle" accessibilityRole="header">{tr('이용 후기')}</ThemedText>
@@ -134,21 +135,20 @@ export function MerchantHome({ name, place, onChoose, purposes, purpose, onPurpo
   </View>;
 }
 
-// Channel hub for "채널 연결": automated channels first, coming-soon SNS next, manual copy last.
+// Channel hub for "채널 연결": coming-soon SNS first, manual copy last. Naver Cafe has its own card below with its live status (QA A-biz-02).
 export function MerchantChannelList() {
   const { tr } = useLanguage();
   const theme = useTheme();
   const channels: { key: string; mark: string; markColor: string; markInk: string; name: string; detail: string; badge: string; live: boolean }[] = [
-    { key: 'naver', mark: 'N', markColor: '#03C75A', markInk: '#FFFFFF', name: tr('네이버 카페'), detail: tr('자동 발행'), badge: tr('사용 가능'), live: true },
     { key: 'threads', mark: '@', markColor: '#000000', markInk: '#FFFFFF', name: 'Threads', detail: tr('게시할 때 함께 올려요'), badge: tr('곧 지원'), live: false },
     { key: 'instagram', mark: 'IG', markColor: '#C13584', markInk: '#FFFFFF', name: 'Instagram', detail: tr('비즈니스 계정 연결'), badge: tr('곧 지원'), live: false },
-    { key: 'daum', mark: 'D', markColor: '#1D6AF2', markInk: '#FFFFFF', name: tr('다음 카페'), detail: tr('원고를 복사해 직접 올려요'), badge: tr('복사'), live: true },
+    { key: 'daum', mark: 'D', markColor: '#1D6AF2', markInk: '#FFFFFF', name: tr('다음 카페'), detail: tr('글을 복사해 직접 올려요'), badge: tr('복사'), live: true },
   ];
   return <View style={styles.channels}>{channels.map(channel => <View key={channel.key} style={[styles.channel, { backgroundColor: theme.card, borderColor: theme.line, opacity: channel.live ? 1 : 0.75 }]}
     accessible accessibilityLabel={`${channel.name}, ${channel.detail}, ${channel.badge}`}>
     <View style={[styles.channelMark, { backgroundColor: channel.markColor, borderColor: theme.line }]}><ThemedText type="smallBold" style={{ color: channel.markInk }}>{channel.mark}</ThemedText></View>
     <View style={styles.grow}><ThemedText type="smallBold">{channel.name}</ThemedText><ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{channel.detail}</ThemedText></View>
-    <View style={[styles.tag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small" themeColor={channel.key === 'naver' ? 'accent' : 'textSecondary'}>{channel.badge}</ThemedText></View>
+    <View style={[styles.tag, { backgroundColor: theme.backgroundElement }]}><ThemedText type="small" themeColor="textSecondary">{channel.badge}</ThemedText></View>
   </View>)}</View>;
 }
 

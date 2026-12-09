@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildPostImagePath, createCommunityPost, deleteMyAccount, editPost, getCommunityActionError, isContentRejected, leaveMeetup, loadChatReadPosition, loadMyMeetups, markChatRead, recordPostView, sendChatAttachment, uploadChatImage, uploadPostImages, uploadPostMedia } from '../src/lib/community-data.ts';
+import { buildPostImagePath, createCommunityPost, deleteMyAccount, editPost, getCommunityActionError, isContentRejected, isFirstPost, leaveMeetup, loadChatReadPosition, loadMyMeetups, markChatRead, recordPostView, sendChatAttachment, uploadChatImage, uploadPostImages, uploadPostMedia } from '../src/lib/community-data.ts';
 
 test('a poll is created atomically with its post and preserves the saved post id', async () => {
   const calls = [];
@@ -128,6 +128,11 @@ test('사진 수정은 기존 사진을 유지·개별 삭제하고 추가한 �
   assert.equal(uploaded.length, 1, '순서 변경은 기존 사진을 다시 업로드하지 않는다');
   await editPost(client, 'post', { title: '사진', body: '모두 제거' }, { userId: 'author', images: [] });
   assert.deepEqual(patches[2].image_paths, []);
+  const listingDetails = { type: 'housing', deal: 'rent_offer', includes: ['laundry'], lead: '렌트 내놓음 · 인스위트 세탁기' };
+  await editPost(client, 'post', { title: '렌트', body: '렌트 내놓음 · 인스위트 세탁기', listingDetails, price: 2100 });
+  assert.deepEqual(patches[3], { title: '렌트', body: '렌트 내놓음 · 인스위트 세탁기', listing_details: listingDetails, price: 2100 }, '글 수정 saves the card with the body that carries its first line');
+  await editPost(client, 'post', { title: '렌트', body: '렌트 내놓음 · 인스위트 세탁기', listingDetails });
+  assert.equal('price' in patches[4], false, 'an unchanged price is not sent');
   assert.deepEqual(removed, [], '기존 원본은 수정 취소와 다른 참조를 위해 삭제하지 않는다');
   await assert.rejects(editPost(client, 'post', { title: '사진', body: '수정' }, { userId: 'author', images: [{ path: 'other/private.webp' }] }), /INVALID_IMAGE_PATH/);
 });
@@ -258,7 +263,7 @@ test('내 모임은 진행 모임과 거절 결과를 보존하고 끝난 모임
   // Only the host, approved members and members approved when the host ended it keep the (read-only) room; leaving earlier or a pending request does not.
   assert.deepEqual((await loadMyMeetups(client, 'user-1')).map(({ id, role, conversationId }) => [id, role, conversationId]), [['host', 'host', null], ['joined', 'approved', 'joined-chat'], ['pending', 'pending', null], ['rejected', 'rejected', null], ['reopened', 'cancelled', null],
     ['closed', 'closed', 'host-closed-chat'], ['past', 'closed', 'past-chat'], ['cancelled', 'closed', null], ['ended-member', 'closed', 'ended-member-chat'], ['past-member', 'closed', 'past-member-chat']]);
-  assert.ok(selects.some(fields => fields.startsWith('status,ended_with_meetup,')), 'requests read the ended-with-meetup flag');
+  assert.ok(selects.some(fields => fields.startsWith('status,expired_reason,ended_with_meetup,')), 'requests read the ended-with-meetup flag');
   assert.deepEqual(ownershipFilters, [['posts', 'author_id', 'user-1'], ['meetup_requests', 'requester_id', 'user-1']]);
   await leaveMeetup(client, 'joined');
   client.rpc = async () => ({ error: new Error('AUTH_REQUIRED') });
@@ -323,4 +328,18 @@ test('탈퇴 검증과 파일 삭제를 서버에 맡기고 실패를 호출자�
   ]);
   client.functions.invoke = async () => ({ error: new Error('APPLE_REVOCATION_FAILED') });
   await assert.rejects(deleteMyAccount(client, 'apple-code'), /APPLE_REVOCATION_FAILED/);
+});
+
+test('the first-post check counts only my own non-meetup posts, removed ones included', async () => {
+  const calls = [];
+  const client = count => ({ from(table) {
+    const query = { select(fields, options) { calls.push([table, fields, options]); return query; },
+      eq(column, value) { calls.push([column, value]); return query; }, is(column, value) { calls.push([column, value]); return Promise.resolve({ count, error: null }); } };
+    return query;
+  } });
+  assert.equal(await isFirstPost(client(1), 'me'), true);
+  assert.deepEqual(calls, [['posts', 'id', { count: 'exact', head: true }], ['author_id', 'me'], ['room_preview', null]]);
+  assert.equal(await isFirstPost(client(2), 'me'), false, 'a second post keeps the card-only finish');
+  const failing = { from: () => ({ select() { return this; }, eq() { return this; }, is: async () => ({ count: null, error: new Error('offline') }) }) };
+  await assert.rejects(isFirstPost(failing, 'me'), /offline/);
 });

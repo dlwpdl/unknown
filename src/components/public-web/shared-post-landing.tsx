@@ -1,30 +1,34 @@
-import { Asset } from 'expo-asset';
 import { useLocalSearchParams, usePathname } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 // shortcut: toqr is locked through Expo CLI; recheck this import when upgrading Expo.
 import { toQR } from 'toqr';
 
+import { MeetupInvite } from './meetup-invite';
 import { SharedPostArticle } from './shared-post-article';
 import { useReaderAnalytics } from './analytics';
+import { appStoreUrl } from './app-store-choices';
 import { ControlMetrics, Typography } from '@/constants/design-system';
-import { Colors, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useContentVisibility } from '@/hooks/use-content-visibility';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { publicWebClient } from '@/lib/public-web-client';
-import { jsonLd, publicSiteName, PUBLIC_SITE } from '@/lib/public-seo';
+import { jsonLd, publicPostDescription, publicPostSchema, publicSiteName, PUBLIC_SITE } from '@/lib/public-seo';
+import { CITIES, TAGS } from '@/lib/mock';
+import { adoptStatic } from './static-slot';
+import { MeetupDetails } from './meetup-list';
+import { PublicFooter, PublicHeader, readerPalette } from './public-header';
 import { loadSharedLinkPost, loadSharedLinkPreview, type SharedLinkPreview } from '@/lib/shared-link-preview';
 import { sharedLinkTarget, SHARED_POST_RETURN_KEY } from '@/lib/sharing';
 import { supabase } from '@/lib/supabase';
 import type { Post } from '@/lib/types';
 
-const wordmark = Asset.fromModule(require('../../../assets/brand/gling-night-wordmark.png')).uri;
-const lightWordmark = Asset.fromModule(require('../../../assets/brand/gling-night-wordmark-light.png')).uri;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const stores = { ios: 'https://apps.apple.com/ca/app/id6809273242', android: 'https://play.google.com/store/apps/details?id=com.dlwpdl.gling' };
+// Visitors here came through a shared post, so both stores count the install as 'share', a source the app already knows.
+const stores = { ios: appStoreUrl('share'), android: 'https://play.google.com/store/apps/details?id=com.dlwpdl.gling&referrer=utm_source%3Dshare%26utm_campaign%3Dshared-post' };
 type Status = 'loading' | 'ready' | 'error' | 'unavailable';
 function subscribeLocation(onChange: () => void) {
   window.addEventListener('popstate', onChange);
@@ -39,6 +43,11 @@ export default function SharedPostLanding() {
   const { isAuthed, isAuthLoading, me, promptLogin } = useAuth(), hidden = useContentVisibility();
   const { language } = useLanguage(), { play } = useInteractionFeedback();
   const target = sharedLinkTarget(PUBLIC_SITE + path), postId = target?.id ?? null;
+  // A meetup invitation link (invite=1) opens the web invitation first (owner 2026-11-13); a story or a gone post keeps this landing.
+  // Only a link someone sent (the share gateway adds shared=1) or a code opens it; the public city list keeps this landing (§6-23).
+  const sent = /[?&]shared=1(?:&|$)/.test(path) || !!target?.code;
+  const [missing, setMissing] = useState<string | null>(null);
+  const inviting = !!target?.invite && sent && missing !== postId;
   const viewer = me.id;
   const authenticated = isAuthed && !isAuthLoading, owner = authenticated ? viewer : 'guest';
   const [revision, setRevision] = useState(0), [loginError, setLoginError] = useState('');
@@ -55,14 +64,14 @@ export default function SharedPostLanding() {
     && !(current.post.business && hidden('user', current.post.business.id)) ? current.post : null;
   useReaderAnalytics('post', `shared:${postId ?? 'invalid'}`, hydrated);
   useEffect(() => {
-    if (!hydrated || !postId) return;
+    if (!hydrated || !postId || inviting) return;
     let active = true;
     const read = authenticated ? loadSharedLinkPost(supabase, postId).then(value => ({ post: value?.id === postId ? value : null, preview: null }))
       : loadSharedLinkPreview(publicWebClient, postId).then(value => ({ preview: value?.id === postId ? value : null, post: null }));
     void read.then(value => { if (active && scope.current.active && scope.current.key === scopeKey) setResult({ key, ...value, failed: false }); })
       .catch(() => { if (active && scope.current.active && scope.current.key === scopeKey) setResult({ key, post: null, preview: null, failed: true }); });
     return () => { active = false; };
-  }, [authenticated, hydrated, key, postId, scopeKey]);
+  }, [authenticated, hydrated, inviting, key, postId, scopeKey]);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
     const visible = () => { if (document.visibilityState === 'visible') refresh(); };
@@ -81,6 +90,7 @@ export default function SharedPostLanding() {
       setLoginError(language === 'ko' ? '로그인을 준비하지 못했어요. 다시 시도해 주세요.' : 'Couldn’t start sign-in. Try again.'); play('warning');
     }
   }
+  if (inviting) return <MeetupInvite postId={postId!} code={target?.code ?? null} onMissing={setMissing} />;
   return <SharedPostLandingContent key={`${postId}:${owner}`} postId={postId} preview={authenticated ? null : current?.preview ?? null} post={post}
     authenticated={authenticated} authPending={isAuthLoading} status={status} invite={target?.invite} onLogin={login} loginError={loginError} onRetry={() => setRevision(value => value + 1)} />;
 }
@@ -89,16 +99,27 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
   postId: string | null; preview: SharedLinkPreview | null; post?: Post | null; authenticated?: boolean; authPending?: boolean; status: Status;
   onRetry: () => void; onLogin: () => void; loginError?: string; invite?: boolean;
 }) {
-  const { language } = useLanguage(), theme = useTheme(), { play } = useInteractionFeedback(), ko = language === 'ko';
+  const { language, tr } = useLanguage(), theme = useTheme(), { play } = useInteractionFeedback(), ko = language === 'ko';
   const id = postId && UUID.test(postId) ? postId.toLowerCase() : null;
   const ready = status === 'ready' && !!id && (authenticated ? post?.id === id : preview?.id === id);
-  const canonical = id ? `${PUBLIC_SITE}/post?id=${id}${invite ? '&invite=1' : ''}` : null;
+  const canonical = id ? `${PUBLIC_SITE}/posts/${id}${invite ? '?invite=1' : ''}` : null;
   // Guests see only the vetted title, teaser and cover, so those pages may be indexed; meetups and invites stay out.
   const indexable = ready && !authenticated && !!preview && preview.kind !== 'meetup' && !invite;
+  const prerendered = typeof window !== 'undefined' && /^\/posts\/[^/]+\/?$/.test(window.location?.pathname ?? '');
   useEffect(() => {
     // The build-time copy of this preview (scripts/prerender-public-posts.mjs) is for crawlers without JavaScript.
-    if (status !== 'loading') globalThis.document?.getElementById?.('gling-static-post')?.remove();
+    // Keep it on errors so a slow or failed fetch never leaves crawlers an empty page.
+    if (status === 'ready' || status === 'unavailable') globalThis.document?.getElementById?.('gling-static-post')?.remove();
   }, [status]);
+  // The vetted preview has the schedule but no member count; the anonymous public post row the meetup list reads has it.
+  const guestMeetup = ready && !authenticated && preview?.kind === 'meetup' ? id : null;
+  const [guestRoom, setGuestRoom] = useState<{ id: string; room: Post['room'] } | null>(null);
+  useEffect(() => {
+    if (!guestMeetup) return;
+    let active = true;
+    void loadSharedLinkPost(publicWebClient, guestMeetup).then(value => { if (active && value?.room) setGuestRoom({ id: guestMeetup, room: value.room }); }).catch(() => {});
+    return () => { active = false; };
+  }, [guestMeetup]);
   const appUrl = id ? `gling://post/${id}${invite ? '?invite=1' : ''}` : null;
   const [copyMessage, setCopyMessage] = useState(''), [failedImage, setFailedImage] = useState<string | null>(null);
   const [store, setStore] = useState<'ios' | 'android' | null>(null);
@@ -122,29 +143,44 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
     ? ko ? '로그인하거나 가입해 모임을 살펴보세요. 모임 참여는 앱에서 이어가요.' : 'Sign in or sign up to explore this meetup. Continue in the app to join.'
     : ko ? '로그인하거나 가입하면 웹에서 전체 글을 읽을 수 있어요.' : 'Sign in or sign up to read the full post on the web.';
   const title = authenticated ? post?.title : preview?.title;
+  const cityId = CITIES.find(item => item.name === preview?.city)?.id ?? null;
+  // The server sends the Korean city and topic names; on screen they follow the visitor's language (the meetup topic reads like the Meetups menu).
+  const city = preview ? tr(preview.city) : '', topic = preview?.kind === 'meetup' && !ko ? 'Meetups' : preview?.label ? tr(preview.label) : '';
+  const facts = preview ? { ...preview, cityId, tagSlug: TAGS.find(item => item.label === preview.label)?.slug ?? null, text: preview.preview || preview.teaser || '' } : null;
+  const published = preview?.createdAt && Number.isFinite(Date.parse(preview.createdAt)) ? preview.createdAt : null;
   const palette = { ...Object.fromEntries(Object.entries(theme).map(([name, value]) => [`--${name}`, value])),
     '--shared-touch': `${ControlMetrics.touch}px`, '--shared-action': `${ControlMetrics.action}px`, '--shared-gap': `${Spacing.three}px`, '--shared-padding': `${Spacing.four}px`,
-    '--shared-title': `${Typography.sheetTitle.fontSize / 16}rem`, '--shared-menu': `${Typography.menu.fontSize / 16}rem` } as CSSProperties;
+    '--shared-title': `${Typography.sheetTitle.fontSize / 16}rem`, '--shared-menu': `${Typography.menu.fontSize / 16}rem`,
+    '--pm-small-gap': `${Spacing.two}px`, '--pm-meta': `${Typography.supporting.fontSize / 16}rem` } as CSSProperties;
   return <div className="shared-post-landing" lang={ko ? 'ko' : 'en'} style={palette}>
     <Head><title>{ready ? `${title} | ${ko ? '글링' : 'Gling'}` : ko ? '글링 공유 글' : 'Shared post | Gling'}</title>
       <meta property="og:site_name" content={publicSiteName(language)} /><meta property="og:locale" content={ko ? 'ko_KR' : 'en_CA'} />
-      <meta name="robots" content={indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />
-      <meta name="description" content={indexable && preview!.teaser ? preview!.teaser : description} />
+      {/* On prerendered /posts/:id pages, loading and fetch errors keep the static robots tag; only a removed post, meetup, invite or signed-in view opts out. */}
+      {(ready || status === 'unavailable' || !prerendered) && <meta name="robots" content={indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />}
+      <meta name="description" content={indexable ? publicPostDescription(facts!) : description} />
       <meta property="og:title" content={ready ? title : ko ? '글링 공유 글' : 'Shared post | Gling'} />
       <meta property="og:description" content={indexable && preview!.teaser ? preview!.teaser : description} />
       {indexable && preview!.imageUrl && <meta property="og:image" content={preview!.imageUrl} />}
       {id && <link rel="canonical" href={`${PUBLIC_SITE}/posts/${id}`} />}
-      {indexable && <script type="application/ld+json">{jsonLd(publicPostSchema(preview!))}</script>}</Head>
+      {/* Prerendered /posts/:id pages keep their build-time graph (same builder, plus the topic hub link); only other addresses add it here. */}
+      {indexable && !prerendered && <script type="application/ld+json">{jsonLd(publicPostSchema(facts!, null))}</script>}</Head>
     <style>{styles}</style>
-    <header><a data-analytics="shared.web.home" href="/" aria-label={ko ? '글링 홈' : 'Gling home'} onClick={() => play('selection')}>
-      <img src={theme === Colors.dark ? wordmark : lightWordmark} alt="gling" width={132} height={55} /></a><span>{ko ? '함께 나눈 이야기' : 'A story shared with you'}</span>
-      <a href="/merchant/" onClick={() => play('selection')}>{authenticated ? ko ? '내 계정' : 'My account' : ko ? '로그인' : 'Sign in'}</a></header>
+    <div className="reader" style={readerPalette}><PublicHeader cityId={cityId ?? post?.cityId} current={preview?.kind === 'meetup' || post?.room ? 'meetups' : undefined} /></div>
     <main>
       <div className="shared-story">
+        {/* 글링 › city › topic: the prerendered page's own trail (it links the topic hub) or the same three steps built here. */}
+        {prerendered ? <div className="shared-crumbs" ref={adoptStatic('gling-static-crumbs')} /> : ready && !!preview && <nav className="shared-crumbs" aria-label={ko ? '경로' : 'Breadcrumb'}>
+          <a href="/" onClick={() => play('selection')}>{ko ? '글링' : 'Gling'}</a>{cityId && <> › <a href={`/${cityId}`} onClick={() => play('selection')}>{city}</a></>}{!!topic && <> › <a href={cityId ? `/${cityId}` : '/'} onClick={() => play('selection')}>{topic}</a></>}</nav>}
         {ready ? authenticated && post ? <SharedPostArticle post={post} /> : <section className="shared-preview" aria-label={ko ? '공개 미리보기' : 'Public preview'}>
           {!!preview!.imageUrl && preview!.imageUrl !== failedImage && <img className="shared-cover" src={preview!.imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailedImage(preview!.imageUrl!)} />}
-          <div className="shared-preview-copy"><p className="shared-kicker">{[preview!.city, preview!.label].filter(Boolean).join(' · ')}{preview!.closed ? ko ? ' · 모집 마감' : ' · Closed' : ''}</p>
-            <h1>{preview!.title}</h1>{preview!.kind !== 'meetup' && !!preview!.teaser && <p className="shared-teaser">{preview!.teaser}</p>}
+          <div className="shared-preview-copy"><p className="shared-kicker">{[city, topic].filter(Boolean).join(' · ')}{preview!.closed ? ko ? ' · 모집 마감' : ' · Closed' : ''}</p>
+            <h1>{preview!.title}</h1>
+            {(published || Number.isSafeInteger(preview!.commentCount) || !!preview!.author) && <p className="shared-meta">{[
+              published && <time key="date" dateTime={new Date(published).toISOString()}>{preview!.kind === 'meetup' ? ko ? '올린 날 ' : 'Posted ' : ''}{new Date(published).toLocaleDateString(ko ? 'ko-KR' : 'en-CA', { year: 'numeric', month: 'long', day: 'numeric' })}</time>,
+              Number.isSafeInteger(preview!.commentCount) && (ko ? `댓글 ${preview!.commentCount}개` : `${preview!.commentCount} comments`), preview!.author,
+            ].filter(Boolean).flatMap((item, index) => index ? [' · ', item] : [item])}</p>}
+            {preview!.kind === 'meetup' && <div className="shared-meetup"><MeetupDetails room={{ ...preview!.schedule, ...(guestRoom?.id === id ? guestRoom.room : null) }} city={city} /></div>}
+            {preview!.kind !== 'meetup' && !!(preview!.preview || preview!.teaser) && <p className="shared-teaser">{preview!.preview || preview!.teaser}</p>}
           </div></section>
           : <section className={id ? 'shared-state' : 'shared-state shared-invalid'} aria-live="polite" aria-busy={status === 'loading'}>
             <h1>{status === 'loading' ? ko ? '공유한 글을 확인하고 있어요' : 'Loading the shared preview' : !id ? ko ? '공유 링크를 확인해 주세요' : 'Check the shared link'
@@ -169,8 +205,7 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
           {store && storeUrl && <div className="shared-store-result" aria-live="polite">
             {qr && <svg className="shared-qr" role="img" aria-label={`${store === 'ios' ? 'App Store' : 'Google Play'} ${ko ? '설치 안내 QR 코드' : 'download QR code'}`} viewBox={`0 0 ${qr.extent} ${qr.extent}`} width={180} height={180} shapeRendering="crispEdges">
               <rect width={qr.extent} height={qr.extent} fill="#fff" /><path d={qr.path} fill="#000" /></svg>}
-            <a className="shared-secondary" data-analytics={store === 'ios' ? 'shared.web.ios_store' : 'shared.web.android_store'} href={storeUrl} target="_blank" rel="noopener" onClick={() => play('selection')}>{store === 'ios' ? ko ? 'App Store에서 받기' : 'Get it on the App Store' : ko ? 'Google Play에서 확인' : 'View on Google Play'} <span aria-hidden="true">↗</span></a>
-            {store === 'android' && <p className="shared-support">{ko ? 'Android는 비공개 테스트 중이며 공개 출시를 준비하고 있어요. 테스트 참여 대상만 설치할 수 있어요.' : 'Android is in private testing, with a public release on the way. For now, only eligible testers can install it.'}</p>}
+            <a className="shared-secondary" data-analytics={store === 'ios' ? 'shared.web.ios_store' : 'shared.web.android_store'} href={storeUrl} target="_blank" rel="noopener" onClick={() => play('selection')}>{store === 'ios' ? ko ? 'App Store에서 받기' : 'Get it on the App Store' : ko ? 'Google Play에서 받기' : 'Get it on Google Play'} <span aria-hidden="true">↗</span></a>
             <p className="shared-support">{ko ? '설치 후 이 글의 링크를 다시 열어 주세요.' : 'After installing, open this post’s link again.'}</p>
           </div>}
         </div>
@@ -178,29 +213,14 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
           <p className="shared-copy-status" role="status" aria-live="polite">{copyMessage}</p><a className="shared-same-post" data-analytics="shared.web.same_post" href={canonical!} onClick={() => play('selection')}>{canonical}</a></div>
       </aside>}
     </main>
+    <div className="reader" style={readerPalette}><PublicFooter /></div>
   </div>;
-}
-
-export function publicPostSchema(preview: Pick<SharedLinkPreview, 'id' | 'title' | 'teaser' | 'city' | 'label' | 'imageUrl'>) {
-  const url = `${PUBLIC_SITE}/posts/${preview.id}`;
-  return {
-    '@context': 'https://schema.org', '@type': 'WebPage', url, name: preview.title, inLanguage: 'ko',
-    ...(preview.teaser ? { description: preview.teaser } : {}), ...(preview.imageUrl ? { primaryImageOfPage: preview.imageUrl } : {}),
-    about: [preview.city, preview.label].filter(Boolean).join(' · '),
-    isPartOf: { '@type': 'WebSite', name: publicSiteName(), url: `${PUBLIC_SITE}/` },
-    breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
-      { '@type': 'ListItem', position: 1, name: publicSiteName(), item: `${PUBLIC_SITE}/` },
-      { '@type': 'ListItem', position: 2, name: preview.title, item: url },
-    ] },
-  };
 }
 
 const styles = `
 .shared-post-landing{min-height:100vh;background:var(--background);color:var(--text);font:1rem/1.5 system-ui,-apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}
-.shared-post-landing *{box-sizing:border-box}.shared-post-landing header,.shared-post-landing main{width:min(100%,1088px);margin:0 auto;padding:var(--shared-padding)}
-.shared-post-landing header{display:flex;align-items:center;justify-content:space-between;gap:var(--shared-gap);flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.shared-post-landing header a{display:inline-flex;min-height:var(--shared-touch);align-items:center}.shared-post-landing header img{object-fit:contain;max-width:100%}
-.shared-post-landing header span,.shared-post-landing p{color:var(--textSecondary)}.shared-post-landing main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;padding-top:32px;padding-bottom:48px;align-items:start}
+.shared-post-landing *{box-sizing:border-box}.shared-post-landing>.reader{min-height:0;background:none}
+.shared-post-landing p{color:var(--textSecondary)}.shared-post-landing main{width:min(100%,1240px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;padding:32px 32px 48px;align-items:start}
 .shared-post-landing h1{font-size:var(--shared-title);line-height:1.35;letter-spacing:-.5px;margin:0;color:var(--text)}.shared-post-landing h2{font-size:1.125rem;line-height:1.45;letter-spacing:-.4px;margin:0;color:var(--text)}
 .shared-post-landing p{margin:8px 0 0}.shared-story,.shared-preview,.shared-handoff,.shared-state,.shared-full{min-width:0}.shared-preview,.shared-handoff,.shared-state,.shared-full{border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
 .shared-cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}.shared-preview-copy,.shared-full{padding:var(--shared-padding)}.shared-full .shared-cover{margin:20px 0;object-fit:contain;aspect-ratio:auto;max-height:640px}
@@ -210,7 +230,9 @@ const styles = `
 .shared-install,.shared-link-actions{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.shared-store-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}.shared-store-result{display:flex;flex-direction:column;gap:12px;margin-top:20px}.shared-store-result p{margin:0}
 .shared-qr{display:block;width:180px;max-width:100%;height:auto;align-self:center;background:#fff}.shared-primary,.shared-secondary{display:flex;align-items:center;justify-content:center;gap:8px;min-width:var(--shared-touch);min-height:var(--shared-action);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-align:center;text-decoration:none;font:600 var(--shared-menu)/1.5 system-ui,sans-serif;cursor:pointer;white-space:normal}
 .shared-post-landing .shared-primary{background:var(--accent);color:var(--accentInk);border-color:var(--accent)}.shared-post-landing .shared-secondary{background:var(--background);color:var(--text);width:100%}.shared-post-landing [aria-pressed="true"]{background:var(--backgroundSelected);border-color:var(--accent);color:var(--accent)}
+.shared-crumbs{margin:0 0 12px;font-size:.8125rem;color:var(--textSecondary)}.shared-crumbs a{color:var(--accent)}.shared-crumbs nav{margin:0!important}.shared-post-landing .shared-meta{margin:8px 0 0;font-size:.8125rem}
 .shared-post-landing a:active,.shared-post-landing button:active{opacity:.82}.shared-post-landing button:disabled{opacity:.6;cursor:default}.shared-post-landing a:focus-visible,.shared-post-landing button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .shared-same-post{display:flex;align-items:center;min-height:var(--shared-touch);color:var(--accent);font-size:.8125rem;word-break:break-all;padding:8px 0}.shared-copy-status:empty{display:none}.shared-state{padding:32px}.shared-invalid{max-width:640px;margin:16px auto}.shared-state button{margin-top:20px}
-@media(max-width:767px){.shared-post-landing header,.shared-post-landing main{padding:16px}.shared-post-landing main{grid-template-columns:minmax(0,1fr);gap:20px}.shared-preview-copy,.shared-full{padding:20px}.shared-handoff{padding:20px}.shared-state{padding:24px}}
+@media(max-width:767px){.shared-post-landing main{grid-template-columns:minmax(0,1fr);gap:20px;padding:20px 32px 40px}.shared-preview-copy,.shared-full{padding:20px}.shared-handoff{padding:20px}.shared-state{padding:24px}}
+@media(max-width:560px){.shared-post-landing main{padding:16px 20px 40px}}
 `;

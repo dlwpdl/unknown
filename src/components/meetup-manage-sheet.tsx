@@ -1,11 +1,11 @@
-import { Typography } from '@/constants/design-system';
 import { useLanguage } from '@/hooks/use-language';
-import { Modal, Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useRef, useState } from 'react';
-import { SymbolView } from 'expo-symbols';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SymbolView } from '@/components/symbol-view';
 
 import { Pressable } from '@/components/analytics-controls';
+import { ListCard } from '@/components/list-card';
+import { DragSheet } from '@/components/drag-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -17,47 +17,34 @@ type Action = { key: string; analyticsId?: string; label: string; hint?: string;
 export function MeetupManageSheet({ visible, onClose, actions, title }: { visible: boolean; onClose: () => void; actions: Action[]; title?: string }) {
   const { tr } = useLanguage();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { play } = useInteractionFeedback();
   // iOS drops an Alert/Modal presented while this sheet is still animating out, so run the action after it has dismissed.
-  const [open, setOpen] = useState(true);
+  // The parent may stop rendering this as soon as onClose runs, so it only hears about it once the sheet is really gone.
   const pending = useRef<(() => void) | null>(null);
-  const [shown, setShown] = useState(visible);
+  const [open, setOpen] = useState(true), [shown, setShown] = useState(visible);
   if (visible !== shown) { setShown(visible); if (visible) setOpen(true); }
-  const finish = () => { const action = pending.current; pending.current = null; onClose(); action?.(); };
-  const choose = (action: () => void) => { pending.current = action; setOpen(false); if (Platform.OS !== 'ios') finish(); };
-  return <Modal visible={visible && open} transparent animationType="slide" onRequestClose={onClose} onDismiss={() => { if (pending.current) finish(); }}>
-    <View style={styles.backdrop}>
-      <Pressable analyticsId="chat.manage-dismiss" accessibilityRole="button" accessibilityLabel={tr('모임 관리 닫기')} style={StyleSheet.absoluteFill} onPress={() => { play('selection'); onClose(); }} />
-      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.card, borderTopColor: theme.line, paddingBottom: Math.max(insets.bottom, Spacing.three) }]}>
-        <View style={[styles.grab, { backgroundColor: theme.line }]} />
-        <ThemedText type="subtitle" numberOfLines={2} style={styles.title}>{title ?? tr('모임 관리')}</ThemedText>
-        {actions.map((action, index) => <View key={action.key}>{action.danger && !actions[index - 1]?.danger && index > 0 && <View style={[styles.divider, { backgroundColor: theme.line }]} />}<Pressable analyticsId={action.analyticsId ?? `chat.manage.${action.key}`} accessibilityRole="button" accessibilityLabel={action.label}
-          onPress={() => { play('selection'); choose(action.onPress); }}
-          style={({ pressed }) => [styles.row, { opacity: pressed ? 0.82 : 1 }]}>
-          <View style={[styles.icon, { backgroundColor: theme.backgroundElement }]}>
-            <SymbolView name={action.icon} size={18} tintColor={action.danger ? theme.danger : theme.accent} />
-          </View>
-          <View style={styles.labels}>
-            <ThemedText type="default" style={[styles.bodyText, action.danger ? { color: theme.danger } : undefined]}>{action.label}</ThemedText>
-            {!!action.hint && <ThemedText type="small" themeColor="textSecondary" style={[styles.helper, styles.hint]}>{action.hint}</ThemedText>}
-          </View>
-        </Pressable></View>)}
+  const choose = (action: () => void) => { pending.current = action; setOpen(false); };
+  return <DragSheet visible={visible && open} onClose={() => setOpen(false)} title={title ?? tr('모임 관리')} onDismissed={() => { const action = pending.current; pending.current = null; onClose(); action?.(); }}>
+    {[false, true].map(danger => { const list = actions.filter(action => !!action.danger === danger); return list.length > 0 && <View key={String(danger)} style={danger && styles.dangerGap}><ListCard>{list.map(action => <Pressable key={action.key} analyticsId={action.analyticsId ?? `chat.manage.${action.key}`} accessibilityRole="button" accessibilityLabel={action.hint ? `${action.label}, ${action.hint}` : action.label}
+      onPress={() => { play('selection'); choose(action.onPress); }}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.backgroundSelected }]}>
+      <View style={[styles.icon, { backgroundColor: theme.background }]}>
+        <SymbolView name={action.icon} size={18} tintColor={action.danger ? theme.danger : theme.accent} />
       </View>
-    </View>
-  </Modal>;
+      <View style={styles.labels}>
+        <ThemedText type="default" style={[styles.bodyText, action.danger ? { color: theme.danger } : undefined]}>{action.label}</ThemedText>
+        {!!action.hint && <ThemedText type="small" themeColor="textSecondary" style={[styles.helper, styles.hint]}>{action.hint}</ThemedText>}
+      </View>
+    </Pressable>)}</ListCard></View>; })}
+  </DragSheet>;
 }
 
 const styles = StyleSheet.create({
-  label: { ...Typography.menu }, helper: { fontSize: 14, lineHeight: 22 }, bodyText: { fontSize: 16, lineHeight: 24 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: 1, borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: Spacing.two },
-  grab: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: Spacing.three },
-  title: { marginBottom: Spacing.two },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 64, paddingHorizontal: Spacing.two, borderRadius: 14 },
+  helper: { fontSize: 14, lineHeight: 22 }, bodyText: { fontSize: 16, lineHeight: 24 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 64, paddingHorizontal: Spacing.three },
   icon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   labels: { flex: 1 },
   hint: { marginTop: 2 },
   // Destructive actions sit apart from routine ones.
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: Spacing.two },
+  dangerGap: { marginTop: Spacing.three },
 });

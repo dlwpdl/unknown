@@ -6,18 +6,19 @@ import ts from 'typescript';
 import { withLanguageImports } from './test-language-imports.mjs';
 
 const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
-function avatar({ os = 'ios', authenticated = true } = {}) {
+function avatar({ os = 'ios', authenticated = true, business = null, width = 411 } = {}) {
   const routes = [], feedback = [];
   const jsx = (type, props) => ({ type, props });
   const imports = {
     'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { Platform: { OS: os }, View: 'View', StyleSheet: { create: value => value } },
+    'react-native': { Platform: { OS: os }, View: 'View', StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width }) },
     'expo-router': { useRouter: () => ({ push: value => routes.push(value) }) },
-    'expo-image': { Image: 'Image' }, 'expo-symbols': { SymbolView: 'Symbol' },
+    'expo-image': { Image: 'Image' }, 'expo-symbols': { SymbolView: 'Symbol' }, '@/components/symbol-view': { SymbolView: 'Symbol' },
     '@/components/analytics-controls': { Pressable: 'Pressable' },
     '@/components/themed-text': { ThemedText: 'Text' },
     '@/components/chat-identity-switcher': { ChatIdentitySwitcher: 'ChatIdentitySwitcher' },
-    '@/hooks/use-chat-identity': { useChatIdentity: () => null }, '@/hooks/use-theme': { useTheme: () => ({}) },
+    '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: 'Symbol', ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: 'ClayPhoto' },
+    '@/hooks/use-chat-identity': { useChatIdentity: () => business }, '@/hooks/use-theme': { useTheme: () => ({}) },
     '@/lib/auth': { useAuth: () => ({ isAuthed: authenticated, me: { nickname: '개인', photoUri: 'own-photo' } }) },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: value => feedback.push(value) }) },
   };
@@ -43,7 +44,7 @@ test('every native own-avatar entry offers the existing business switcher by def
   button.props.onPress();
   assert.deepEqual(app.routes, ['/profile']);
   assert.deepEqual(app.feedback, ['selection']);
-  assert.equal(nodes(button).find(n => n.type === 'Image').props.source.uri, 'own-photo');
+  assert.equal(nodes(button).find(n => n.type === 'ClayPhoto').props.uri, 'own-photo');
 });
 
 test('an explicit optout preserves the avatar and its personal destination', () => {
@@ -62,15 +63,21 @@ test('the web avatar remains absent and a native guest keeps its normal profile 
   assert.deepEqual(app.routes, ['/profile']);
 });
 
+test('acting as a business, the name pill grows with the screen so a 411pt phone shows the whole name (QA G38-1)', () => {
+  const pill = width => nodes(avatar({ business: { name: 'Gling App Review' }, width }).render()).find(n => n.type === 'Pressable');
+  const maxWidth = width => Object.assign({}, ...pill(width).props.style({ pressed: false })).maxWidth;
+  assert.ok(maxWidth(411) > 160, 'room for Gling App Review');
+  assert.ok(maxWidth(320) <= 150, 'a small phone keeps room for the city button');
+  assert.equal(maxWidth(1024), 240);
+  assert.equal(nodes(pill(411)).find(n => n.type === 'Text').props.numberOfLines, 1);
+});
+
 test('actual Meetups uses the common account avatar and keeps a separate guarded meetup-profile entry', () => {
   const source = ts.createSourceFile('meetups.tsx', readFileSync(new URL('../src/app/(tabs)/meetups.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let header, action, profileEntry;
   function visit(node) {
-    if (ts.isJsxElement(node)) {
-      const attributes = node.openingElement.attributes.properties;
-      if (attributes.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'style' && attribute.initializer?.getText(source).includes('styles.headFixed'))) header = node;
-      if (attributes.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'analyticsId' && attribute.initializer?.getText(source) === '"app_tabs_meetups.pressable.2"')) profileEntry = node;
-    }
+    if (ts.isJsxElement(node) && node.openingElement.attributes.properties.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'style' && attribute.initializer?.getText(source).includes('styles.headFixed'))) header = node;
+    if (ts.isJsxSelfClosingElement(node) && node.attributes.properties.some(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText(source) === 'analyticsId' && attribute.initializer?.getText(source) === '"app_tabs_meetups.pressable.2"')) profileEntry = node;
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === 'action') action = node;
     ts.forEachChild(node, visit);
   }
@@ -83,7 +90,7 @@ test('actual Meetups uses the common account avatar and keeps a separate guarded
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText, {
       exports, require: () => ({ jsx, jsxs: jsx }),
-      View: 'View', GlassSurface: 'GlassSurface', Pressable: 'Pressable', ThemedText: 'Text', SymbolView: 'Symbol', ProfileAvatarButton: 'ProfileAvatarButton',
+      View: 'View', GlassSurface: 'GlassSurface', Pressable: 'Pressable', ListRow: 'ListRow', ThemedText: 'Text', SymbolView: 'Symbol', ClayIcon: 'Symbol', clay: false, ProfileAvatarButton: 'ProfileAvatarButton',
       styles: {}, Typography: { menu: {} }, theme: {}, compactHeader: true, city: { name: '밴쿠버' }, IconSize: { chevron: 14 },
       preferenceScope: { current: 'viewer' }, scope: 'viewer', destination: null, createDisabled: false, copy: value => value, sourceInvalid: false, sourceLabel: '', isAuthed, tr: value => value, t: { tabs: { meetups: '모임' } },
       router: { push: value => routes.push(value) }, play: value => feedback.push(value), promptLogin: value => login.push(value), setCityPicker() {},
@@ -92,10 +99,10 @@ test('actual Meetups uses the common account avatar and keeps a separate guarded
     assert.ok(nodes(head).some(node => node.type === 'ProfileAvatarButton' && node.props.enableBusinessSwitch !== false), 'Common avatar includes its existing business switcher by default.');
     assert.equal(nodes(head).some(node => node.type === 'ChatIdentitySwitcher'), false, 'No duplicate manual switcher.');
     assert.equal(nodes(head).some(node => node.props?.analyticsId === 'app_tabs_meetups.pressable.2'), false);
-    assert.ok(nodes(profile).some(node => node.props?.children?.includes?.('내 모임 프로필')));
+    assert.equal(profile.props.title, '내 모임 프로필');
     profile.props.onPress();
     assert.deepEqual(routes, isAuthed ? ['/meetup-profile'] : []);
     assert.equal(login.length, isAuthed ? 0 : 1);
-    assert.deepEqual(feedback, ['selection']);
+    assert.deepEqual(feedback, [], 'ListRow itself plays the selection feedback');
   }
 });

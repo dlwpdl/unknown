@@ -1,5 +1,5 @@
 import { deliveryPartnerPlace } from '../src/lib/delivery-partners.ts';
-import { placeMapRoute } from '../src/lib/discovery.ts';
+import { DISCOVERY_CATEGORIES, PLACE_SUBCATEGORIES, mapAppUrl, placeCategory, placeMapRoute, priceSymbol, webshopApplicable } from '../src/lib/discovery.ts';
 import { withLanguageImports } from './test-language-imports.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -10,7 +10,9 @@ import * as product from '../src/lib/product-analytics.ts';
 import * as preferences from '../src/lib/notification-preferences.ts';
 import * as maps from '../src/lib/post-maps.ts';
 import { mapMessage } from '../src/lib/post-map-html.ts';
-import { merchantMapsUrl, safeMerchantSourceUrl } from '../src/lib/merchant-source.ts';
+import { publicPlaceId } from '../src/lib/public-seo.ts';
+import { merchantMapsUrl, merchantPhoneUrl, safeMerchantSourceUrl } from '../src/lib/merchant-source.ts';
+import * as postLinks from '../supabase/functions/_shared/post-links.ts';
 import { analyticsScreen } from '../src/lib/analytics.ts';
 import * as realBehavior from '../src/lib/behavior-analytics.ts';
 import { getOAuthCallbackPath } from '../src/lib/kakao-auth.ts';
@@ -29,12 +31,12 @@ const nodes = value => !value || typeof value !== 'object' ? [] : [...(value.typ
 
 // Native/network boundaries are replaced; the real components, hooks and collector run.
 function mount(file, exportName = 'default', props = {}, options = {}) {
-  const hooks = [], effects = [], calls = [], order = [], alerts = [], opened = [], read = [], navigated = [], listeners = new Map(), windows = new Map();
+  const hooks = [], effects = [], calls = [], order = [], alerts = [], opened = [], browsed = [], copied = [], read = [], navigated = [], listeners = new Map(), windows = new Map();
   const hidden = () => false;
   let cursor = 0, dirty = true, tree, transport;
   const ctx = { auth: { isAuthed: true, isAdmin: false, isAuthLoading: false, me: { id: 'member', cityId: 'vancouver' } },
     params: { id: event.id, cityId: 'vancouver' }, rows: [notification], focused: true, platform: 'ios', event,
-    entryUrl: 'gling://events?utm_source=instagram', pathname: '/events', ...options };
+    entryUrl: 'gling://events?utm_source=instagram', pathname: '/events', storage: new Map(), referrers: [], ...options };
   const effect = (fn, deps = []) => {
     const slot = cursor++, previous = hooks[slot];
     if (previous && deps.every((value, i) => Object.is(value, previous.deps[i]))) return;
@@ -51,47 +53,56 @@ function mount(file, exportName = 'default', props = {}, options = {}) {
   };
   const subscription = (key, listener) => { listeners.set(key, listener); return { remove: () => listeners.delete(key) }; };
   const channel = { on: () => channel, subscribe: () => channel };
-  const supabase = { channel: () => channel, removeChannel() {}, rpc(name, args) {
+  const supabase = { channel: () => channel, removeChannel() {}, auth: { getSession: async () => ({ data: { session: ctx.session ?? null } }) }, rpc(name, args) {
     calls.push([name, plain(args)]); order.push(name);
     return ctx.rpc?.(name, args) ?? Promise.resolve({ data: true, error: null });
   } };
   const router = { navigate: route => { order.push(`navigate:${route}`); navigated.push(plain(route)); }, push: route => order.push(`push:${route}`), back() {} };
   const Linking = { openURL: url => { opened.push(url); return ctx.openURL?.(url) ?? Promise.resolve(); },
     getInitialURL: () => ctx.getInitialURL?.() ?? Promise.resolve(ctx.entryUrl), addEventListener: (_name, listener) => subscription('url', listener) };
-  const native = new Proxy({ StyleSheet: { create: value => value, hairlineWidth: 1 }, Platform: { OS: ctx.platform }, Linking,
+  const native = new Proxy({ StyleSheet: { create: value => value, hairlineWidth: 1 }, Platform: { OS: ctx.platform }, Linking, Clipboard: { setString: value => copied.push(value) },
     Alert: { alert: (...args) => alerts.push(args) }, LayoutAnimation: { configureNext() {}, Types: { easeOut: 'easeOut' }, Properties: { opacity: 'opacity' } },
     AppState: { currentState: 'active', addEventListener: (_name, listener) => subscription('app-state', listener) },
     DeviceEventEmitter: { addListener: (name, listener) => subscription(name, listener) },
+    Keyboard: { addListener: (name, listener) => subscription(name, listener) },
   }, { get: (target, key) => target[key] ?? key });
   const imports = {
+    '@/components/screen-glow': { useScreenGlow: () => ({ onLayout() {}, image: () => undefined }) },
     react, 'react-native': native, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     'expo-router': { useRootNavigationState: () => ({ key: 'root' }), useRouter: () => router, useLocalSearchParams: () => ctx.params,
       useIsFocused: () => ctx.focused, useFocusEffect: fn => effect(() => ctx.focused ? fn() : undefined, [fn, ctx.focused]), usePathname: () => ctx.pathname, Link: { AppleZoomTarget: 'ZoomTarget' } },
     'expo-notifications': { DEFAULT_ACTION_IDENTIFIER: DEFAULT_ACTION, setNotificationHandler() {}, getLastNotificationResponse: () => ctx.initialResponse ?? null,
       clearLastNotificationResponseAsync: async () => {}, addNotificationResponseReceivedListener: listener => subscription('response', listener), addPushTokenListener: listener => subscription('token', listener) },
-    'expo-linking': Linking, 'expo-application': { nativeApplicationVersion: '1.2.2', nativeBuildVersion: '64' },
+    'expo-linking': Linking, 'expo-web-browser': { openBrowserAsync: url => { browsed.push(url); return Linking.openURL(url); } }, 'expo-application': { nativeApplicationVersion: '1.2.2', nativeBuildVersion: '64',
+      getInstallReferrerAsync: async () => { ctx.referrers.push(ctx.referrer); if (ctx.referrer instanceof Error) throw ctx.referrer; return ctx.referrer; } },
+    '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async key => ctx.storage.get(key) ?? null, setItem: async (key, value) => { ctx.storage.set(key, value); } } },
     'expo-constants': { __esModule: true, default: { expoConfig: { version: '9.9.9', ios: { buildNumber: '999' } } } },
-    'react-native-reanimated': { useReducedMotion: () => true }, 'react-native-webview': { __esModule: true, default: 'WebView' },
+    'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, FadeIn: { duration: () => 'fade' }, FadeInDown: { duration: () => 'fade' }, SlideInDown: { duration: () => 'slide' }, useReducedMotion: () => true }, 'react-native-webview': { __esModule: true, default: 'WebView' },
     '@/lib/auth': { useAuth: () => ctx.auth }, '@/lib/product-analytics': product, '@/lib/notification-preferences': preferences,
     '@/lib/push-notifications': { pushSupported: true, pushConfigured: true, registerPushDevice: async () => {} },
+    '@/lib/meetup-push-rsvp': { registerMeetupRsvpCategory: async () => {}, answerMeetupRsvpFromPush: () => false },
+    '@/lib/link-open': { announceLinkOpen() {}, onLinkOpen: () => () => {} },
     '@/lib/supabase': { supabase }, '@/lib/analytics': { analyticsScreen },
     '@/lib/kakao-auth': { getOAuthCallbackPath },
     '@/lib/community-data': { loadNotifications: async () => ctx.rows, loadNotificationActors: async () => new Map(), loadNotificationSnippets: async () => new Map(), markNotificationsRead: async (_client, ids) => read.push(plain(ids)) },
     '@/lib/ticketmaster': { loadTicketmasterEvent: async () => { if (ctx.eventError) throw new Error('offline'); return { event: ctx.event }; },
       recordTicketmasterEventClick: async (cityId, id) => order.push(`recommendation:${cityId}:${id}`), eventNotice: () => '', eventTime: () => '', eventPriceLabel: () => '', meetupAllowed: () => true },
     '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 },
+    '@/hooks/use-place-compose': { usePlaceCompose: () => null },
     '@/hooks/use-content-visibility': { useContentVisibility: () => hidden },
-    '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: () => ({ error: '' }) },
-    '@/lib/city-places': { getCityRecommendations: id => catalog.cities[id]?.places ?? [], CITY_PLACES_COLLECTED_AT: catalog.collectedAt, getCityPlaces: id => { if (ctx.catalogError) throw new Error('missing'); return catalog.cities[id]?.places ?? []; } },
+    '@/components/place-saves': { PlaceSavedBy: 'PlaceSavedBy', PlaceRelated: 'PlaceRelated', usePlaceSaves: () => null }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: () => ({ error: '' }) },
+    '@/lib/city-places': { getCityRecommendations: id => catalog.cities[id]?.places ?? [], CITY_PLACES_COLLECTED_AT: catalog.collectedAt, getCityPlaces: id => { if (ctx.catalogError) throw new Error('missing'); return ctx.places ?? catalog.cities[id]?.places ?? []; } },
     '@/lib/community-city': { useCommunityCity: () => ({ city, setCity() {} }) }, '@/lib/mock': { CITIES: [city] },
-    '@/lib/discovery': { placeMapRoute },
-    '@/lib/delivery-partners': { deliveryPartnerPlace },
+    '@/lib/discovery': { DISCOVERY_CATEGORIES, PLACE_SUBCATEGORIES, mapAppUrl, placeCategory, placeMapRoute, priceSymbol, webshopApplicable },
+    '@/lib/delivery-partners': { deliveryPartnerPlace }, '@/lib/public-seo': { publicPlaceId },
     '@/lib/webshops': { loadCityBusinessLinks: async () => ({}) },
-    '@/lib/merchant-source': { merchantMapsUrl, safeMerchantSourceUrl }, '@/lib/post-maps': maps,
+    '@/lib/merchant-source': { merchantMapsUrl, merchantPhoneUrl, safeMerchantSourceUrl }, '@/lib/post-maps': maps,
+    '../../../supabase/functions/_shared/post-links': postLinks,
     '@/lib/post-map-html': { mapMessage, mapHtml: () => '<html/>', mapPinScript: () => '', mapPreviews: new Map(), rememberMapPreview() {} },
+    '@/components/clay': { useClay: () => false, useDark: () => false, useClayBox: () => false, ClayIcon: ({ name, size, tintColor }) => name ? { type: 'SymbolView', props: { name, size, tintColor } } : null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play() {} }) }, '@/hooks/use-theme': { useTheme: () => ({}) },
-    '@/constants/theme': { Depth: {}, Spacing: {} }, '@/lib/event-videos': { eventVideo: () => null }, '@/lib/feed-data': { relativeTime: () => '' },
-    '@/lib/behavior-analytics': ctx.realBehavior ? realBehavior : { configureBehavior: value => { transport = value; }, behavior() {}, behaviorScreen() {}, flushBehavior: async () => {} },
+    '@/constants/theme': { Depth: {}, Spacing: {} }, '@/lib/event-videos': { eventVideo: () => null, eventPhoto: event => event.image ?? null, eventIntro: text => text || null }, '@/lib/feed-data': { relativeTime: () => '' },
+    '@/lib/behavior-analytics': ctx.realBehavior ? realBehavior : { configureBehavior: value => { transport = value; }, behavior() {}, behaviorScreen() {}, flushBehavior: async () => {}, isIdle: () => false, noteTouch() {} },
     '@/i18n/ko': { t: new Proxy({}, { get: () => new Proxy({}, { get: (_target, key) => String(key) }) }) },
   };
   const load = file => {
@@ -114,7 +125,7 @@ function mount(file, exportName = 'default', props = {}, options = {}) {
       tree = exports[exportName](props); for (const run of effects) run(); }
     return tree;
   };
-  const ui = { ctx, calls, order, alerts, opened, read, navigated, listeners, windows, render,
+  const ui = { ctx, calls, order, alerts, opened, browsed, copied, read, navigated, listeners, windows, render,
     nodes: () => nodes(tree), product: () => calls.filter(([name]) => name === 'record_product_event').map(([, args]) => args),
     async settle() { for (let i = 0; i < 5; i++) { await new Promise(resolve => setImmediate(resolve)); render(); } },
     behavior: () => transport({ session: 'fixed-session', events: [{ seq: 1, screen: 'events', kind: 'view', target: 'screen', value: 1 }] }),
@@ -187,11 +198,73 @@ test('catalog place view needs focus, and website/source launches are distinguis
   ui.nodes().find(node => node.props?.analyticsId === 'places.detail.source').props.onPress(); await ui.settle(); assert.equal(ui.product().length, 1);
   ui.nodes().find(node => node.props?.analyticsId === 'places.detail.website').props.onPress(); await ui.settle();
   assert.deepEqual(ui.product().at(-1), payload('place_website', 'osm:node:652955238', 'vancouver'));
-  const map = ui.nodes().find(node => node.type === 'PostMapLink'); assert.equal(typeof map.props.onOpened, 'function');
-  map.props.onOpened(); assert.deepEqual(ui.product().at(-1), payload('place_directions', 'osm:node:652955238', 'vancouver'));
+  const map = ui.nodes().find(node => node.type === 'PostMapLink');
+  assert.equal(map.props.pin, ui.nodes().find(node => node.type === 'ShareCardSheet').props.target.place, 'the place link draws its map preview from the place pin (QA C19-2)');
+  // QA A-place-01: the card is the one Gling-map entry; leaving for another map app (place_directions) stays with 길찾기.
+  assert.equal(map.props.analyticsId, 'places.open'); assert.equal(map.props.onOpened, undefined);
+  const before = ui.product().length; map.props.onPress(); await ui.settle(); assert.equal(ui.product().length, before);
   for (const options of [{ params: { id: 'osm:node:0' } }, { catalogError: true }]) {
     const missing = mount('app/places/[id].tsx', 'default', {}, options); t.after(missing.cleanup); assert.deepEqual(missing.product(), []);
   }
+});
+
+test('P3/P4: 길찾기 offers address copy, Apple and Google maps; 전화·인스타 need data; the website opens in the app', async t => {
+  const id = 'osm:node:652955238', place = catalog.cities.vancouver.places.find(item => item.id === id);
+  const ui = mount('app/places/[id].tsx', 'default', {}, { params: { id, cityId: 'vancouver' } });
+  t.after(ui.cleanup);
+  const control = target => ui.nodes().find(node => node.props?.analyticsId === target);
+  assert.ok(!control('company.about.phone') && !control('post.attachment.open'), 'the catalog has no phone or Instagram, so neither button shows');
+  control('places.detail.website').props.onPress(); await ui.settle();
+  assert.deepEqual(ui.browsed, [place.website], 'the place website opens in the in-app browser');
+  control('places.detail.source').props.onPress(); await ui.settle();
+  assert.equal(ui.browsed.length, 1, 'source pages keep the system browser');
+  control('company.about.maps').props.onPress(); ui.render();
+  const sheet = ui.nodes().find(node => node.type === 'MeetupManageSheet');
+  assert.equal(sheet.props.title, place.name);
+  assert.deepEqual(plain(sheet.props.actions.map(action => [action.key, action.label, action.analyticsId])),
+    [['copy', '주소 복사', 'post.share.copy'], ['apple', 'Apple 지도', 'company.location'], ['google', 'Google 지도', 'discovery.google']]);
+  assert.equal(sheet.props.actions[0].hint, place.address);
+  sheet.props.actions[0].onPress(); ui.render();
+  assert.deepEqual(ui.copied, [place.address]);
+  assert.ok(ui.nodes().some(node => node.props?.children === '주소를 복사했어요.'));
+  sheet.props.actions[1].onPress(); await ui.settle();
+  assert.equal(ui.opened.at(-1), mapAppUrl({ ...place, place }, 'apple'));
+  assert.ok(!/daddr|dirflg/.test(ui.opened.at(-1)), 'Apple Maps opens the place, not a route');
+  sheet.props.actions[2].onPress(); await ui.settle();
+  assert.equal(ui.opened.at(-1), mapAppUrl({ ...place, place }, 'google'));
+  assert.ok(!/dir_action|\/maps\/dir/.test(ui.opened.at(-1)), 'Google Maps opens the place, not navigation (QA C19-1, #132)');
+  assert.deepEqual(ui.product().at(-1), payload('place_directions', id, 'vancouver'));
+  sheet.props.onClose(); ui.render(); assert.ok(!ui.nodes().some(node => node.type === 'MeetupManageSheet'));
+  const directions = () => ui.nodes().some(node => node.props?.analyticsId === 'company.about.maps');
+  ui.listeners.get('keyboardWillShow')(); ui.render();
+  assert.equal(directions(), false, 'the fixed buttons leave the keyboard to the review being typed');
+  ui.listeners.get('keyboardWillHide')(); ui.render();
+  assert.equal(directions(), true);
+  const android = mount('app/places/[id].tsx', 'default', {}, { params: { id, cityId: 'vancouver' }, platform: 'android' });
+  t.after(android.cleanup);
+  assert.ok(android.listeners.has('keyboardDidShow'), 'Android only reports the keyboard once it is up');
+  android.nodes().find(node => node.props?.analyticsId === 'company.about.maps').props.onPress(); android.render();
+  assert.deepEqual(plain(android.nodes().find(node => node.type === 'MeetupManageSheet').props.actions.map(action => action.key)), ['copy', 'google'], 'Apple Maps is offered on iPhone only');
+  const rich = mount('app/places/[id].tsx', 'default', {}, { params: { id, cityId: 'vancouver' },
+    places: [{ ...place, phone: '+1 (604) 555-0100', instagram: 'https://instagram.com/Gling.App' }] });
+  t.after(rich.cleanup);
+  rich.nodes().find(node => node.props?.analyticsId === 'company.about.phone').props.onPress();
+  rich.nodes().find(node => node.props?.analyticsId === 'post.attachment.open').props.onPress(); await rich.settle();
+  assert.deepEqual(rich.opened, ['tel:+16045550100', 'https://www.instagram.com/gling.app/']);
+  const unsafe = mount('app/places/[id].tsx', 'default', {}, { params: { id, cityId: 'vancouver' },
+    places: [{ ...place, phone: 'javascript:alert(1)', instagram: 'https://evil.example/gling' }] });
+  t.after(unsafe.cleanup);
+  assert.ok(!unsafe.nodes().some(node => ['company.about.phone', 'post.attachment.open'].includes(node.props?.analyticsId)), 'unusable values hide the buttons');
+});
+
+test('QA A-place-01: a place without a photo leads with its name, and the map card is the one Gling-map entry', t => {
+  const id = 'osm:node:652955238', place = catalog.cities.vancouver.places.find(item => item.id === id);
+  const bare = mount('app/places/[id].tsx', 'default', {}, { params: { id, cityId: 'vancouver' }, places: [{ ...place, photo: null, mapPhotoUri: undefined }] });
+  t.after(bare.cleanup);
+  assert.ok(!bare.nodes().some(node => node.type === 'CityPlacePhoto'), 'no empty photo frame');
+  assert.ok(!JSON.stringify(plain(bare.nodes().map(node => node.props?.children).filter(value => typeof value === 'string'))).includes('지도 등록 장소'));
+  assert.equal(bare.nodes().filter(node => node.props?.analyticsId === 'places.open').length, 1);
+  assert.equal(bare.nodes().find(node => node.type === 'Disclosure').props.title, '출처·이용 조건', 'the map card already prints the OpenStreetMap credit');
 });
 
 test('place launches that fail or outlive the account never claim success', async t => {
@@ -200,10 +273,11 @@ test('place launches that fail or outlive the account never claim success', asyn
   t.after(ui.cleanup);
   const website = () => ui.nodes().find(node => node.props?.analyticsId === 'places.detail.website');
   website().props.onPress(); await ui.settle(); assert.equal(ui.product().length, 1); assert.equal(ui.alerts.length, 1);
-  ui.ctx.openURL = () => new Promise(yes => { resolve = yes; }); website().props.onPress();
-  const map = ui.nodes().find(node => node.type === 'PostMapLink');
+  ui.ctx.openURL = () => new Promise(yes => { resolve = yes; });
+  ui.nodes().find(node => node.props?.analyticsId === 'company.about.maps').props.onPress(); ui.render();
+  ui.nodes().find(node => node.type === 'MeetupManageSheet').props.actions.find(action => action.key === 'google').onPress();
   ui.ctx.auth = { ...ui.ctx.auth, me: { id: 'other' } }; ui.render(); const count = ui.product().length;
-  resolve(); map.props.onOpened(); await ui.settle(); assert.equal(ui.product().length, count);
+  resolve(); await ui.settle(); assert.equal(ui.product().length, count);
 });
 
 test('map-link callback runs only after launch success and map failures contain no URL/error', async t => {
@@ -216,6 +290,15 @@ test('map-link callback runs only after launch success and map failures contain 
   assert.equal(opened, 1); assert.equal(ui.alerts.length, 1); assert.deepEqual(ui.product(), [payload('map_error')]);
   ui.render().props.onPress(); ui.ctx.auth = { ...ui.ctx.auth, me: { id: 'other' } }; ui.render(); reject(new Error('late'));
   await ui.settle(); assert.equal(ui.product().length, 1);
+});
+
+test('a name-and-address map link draws its preview from the pin it is given (QA C19-2)', t => {
+  const url = 'https://www.google.com/maps/search/?api=1&query=Caf%C3%A9%2C+123+Main+St';
+  const bare = mount('components/post-map-link.tsx', 'PostMapLink', { url, label: 'Café' }); t.after(bare.cleanup);
+  assert.ok(!bare.nodes().some(node => node.type === 'PostPinMap'), 'a search link alone has no coordinates to draw');
+  const ui = mount('components/post-map-link.tsx', 'PostMapLink', { url, label: 'Café', pin: { latitude: 49.28, longitude: -123.12 } }); t.after(ui.cleanup);
+  assert.deepEqual(ui.nodes().find(node => node.type === 'PostPinMap').props.pin, { latitude: 49.28, longitude: -123.12 });
+  assert.equal(ui.render().props.accessibilityRole, 'link');
 });
 
 test('native map error callbacks and bridge errors use the same fixed event and ignore stale callbacks', async t => {
@@ -306,6 +389,31 @@ test('a delayed anonymous entry belongs only to its first claimed member', async
     finish('gling://events?utm_source=instagram'); await ui.settle(); realBehavior.behavior('success', 'signup_complete'); await ui.settle();
     assert.equal(ui.calls.filter(([name]) => name === 'record_behavior_events').at(-1)[1].p_source, switchMember ? 'unknown' : 'instagram');
     ui.cleanup();
+  }
+});
+
+test('Android keeps the Play install source for guest sessions until the first login, and a tagged link still wins', async t => {
+  const guest = { isAuthed: false, isAdmin: false, me: { id: 'me' } };
+  const launch = async options => {
+    const ui = mount('components/app-activity.tsx', 'AppActivity', {}, { platform: 'android', auth: guest, entryUrl: null, ...options });
+    t.after(ui.cleanup); await ui.settle(); await ui.behavior(); return ui;
+  };
+  const storage = new Map(), referrers = [];
+  let ui = await launch({ storage, referrers, referrer: 'utm_source=instagram&utm_campaign=bio' });
+  assert.equal(ui.calls.at(-1)[1].p_source, 'instagram'); assert.equal(storage.get('gling.install-source'), 'instagram');
+  ui = await launch({ storage, referrers, referrer: 'utm_source=threads' });
+  assert.equal(ui.calls.at(-1)[1].p_source, 'instagram', 'later guest launches reuse the first read');
+  assert.equal(referrers.length, 1, 'Play is asked only once');
+  ui = await launch({ storage, referrers, entryUrl: 'gling://events?utm_source=naver' });
+  assert.equal(ui.calls.at(-1)[1].p_source, 'naver', 'a tagged link that opened the app comes first');
+  ui = await launch({ storage, referrers, auth: { isAuthed: true, isAdmin: false, me: { id: 'member' } } });
+  assert.equal(storage.get('gling.install-source'), 'unknown', 'the first login ends the install source');
+  ui = await launch({ storage, referrers }); assert.equal(ui.calls.at(-1)[1].p_source, 'unknown');
+  for (const options of [{ referrer: 'utm_source=google-play&utm_medium=organic' }, { referrer: new Error('emulator') }, { referrer: 'utm_source=instagram', session: { user: { id: 'member' } } }, { platform: 'ios', referrer: 'utm_source=instagram' }]) {
+    ui = await launch(options);
+    assert.equal(ui.calls.at(-1)[1].p_source, 'unknown', JSON.stringify(options));
+    if (options.platform === 'ios') assert.deepEqual(ui.ctx.referrers, [], 'iOS never asks for a Play referrer');
+    else assert.equal(ui.ctx.storage.get('gling.install-source'), 'unknown', 'failures and existing sessions are not asked again');
   }
 });
 

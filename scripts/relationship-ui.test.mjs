@@ -21,7 +21,7 @@ function loadRoom(userId = 'recipient', messagesLoaded = false) {
   const channel = { on(_event, filter) { subscriptions.push(filter.table); return this; }, subscribe() { return this; } };
   const react = { useState: initial => [initial === true && messagesLoaded ? false : typeof initial === 'function' ? initial() : initial, () => {}],
     useRef: value => ({ current: value }), useCallback: fn => fn, useMemo: fn => fn(), useEffect: fn => effects.push(fn), useLayoutEffect: fn => fn() };
-  const native = new Proxy({ StyleSheet: { create: value => value }, Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844 }), AppState: { addEventListener: () => ({ remove() {} }) } }, { get: (target, key) => target[key] ?? key });
+  const native = new Proxy({ Keyboard: { addListener: () => ({ remove() {} }) }, StyleSheet: { create: value => value }, Platform: { OS: 'ios' }, useWindowDimensions: () => ({ width: 390, height: 844 }), AppState: { addEventListener: () => ({ remove() {} }) }, Animated: { Value: class {}, View: 'AnimatedView' } }, { get: (target, key) => target[key] ?? key });
   vm.runInNewContext(source, { exports, require: withLanguageImports((name) => {
     if (name === 'react') return react;
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
@@ -34,6 +34,7 @@ function loadRoom(userId = 'recipient', messagesLoaded = false) {
     if (name === '@/lib/chat-identity') return { chatBusinessIdentity: () => null };
     if (name === '@/lib/auth') return { useAuth: () => ({ isAuthed: true, me: { id: userId, nickname: '나' } }) };
     if (name === '@/hooks/use-theme') return { useTheme: () => ({}) };
+    if (name === '@/components/clay') return { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null };
     if (name === '@/hooks/use-content-visibility') return { useContentVisibility: () => () => false };
     if (name === '@/lib/interaction-feedback') return { useInteractionFeedback: () => ({ play() {} }) };
     if (name === '@/lib/supabase') return { supabase: { channel: () => channel, removeChannel() {} } };
@@ -94,6 +95,6 @@ test('readable direct conversations show a safety notice only for an unverified 
     const room = loadRoom('recipient', true);
     const conversation = { ...direct, kind, status, otherUser: { ...direct.otherUser, verificationLevel } };
     const tree = room.exports.ChatRoom({ conversation, currentUserId: 'recipient', onClose() {}, onChanged: async () => {} });
-    assert.equal(contains(tree, '상대방은 아직 실명 인증을 완료하지 않았어요.'), kind === 'direct' && ['active', 'ended'].includes(status) && verificationLevel === 1);
+    assert.equal(contains(tree, '상대방은 아직 신분증 확인을 하지 않았어요.'), kind === 'direct' && ['active', 'ended'].includes(status) && verificationLevel === 1);
   }
 });

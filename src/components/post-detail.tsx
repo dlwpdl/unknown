@@ -1,14 +1,16 @@
 import { useLanguage } from '@/hooks/use-language';
-import { Pressable, FlatList } from '@/components/analytics-controls';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pressable, FlatList, ScrollView } from '@/components/analytics-controls';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView } from '@/components/symbol-view';
 import {
   Alert,
+  DeviceEventEmitter,
+  Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
-  Modal,
   StyleSheet,
   UIManager,
   TextInput,
@@ -23,16 +25,36 @@ import { TicketmasterSourceLink } from '@/components/ticketmaster-source-link';
 import { MerchantSourceLink } from '@/components/merchant-source-link';
 import { MerchantReviews } from '@/components/merchant-reviews';
 import { MeetupReviews } from '@/components/meetup-reviews';
+import { MeetupFollowEncore } from '@/components/meetup-loyalty';
 import { PostPoll } from '@/components/post-poll';
+import { MeetupRsvp } from '@/components/meetup-rsvp';
+import { MeetupManageSheet } from '@/components/meetup-manage-sheet';
+import { DragSheet } from '@/components/drag-sheet';
+import { meetupHostActions } from '@/components/meetup-room-summary';
+import { MeetupWaitlist } from '@/components/meetup-host-tools';
+import { MeetupHostTransfer } from '@/components/meetup-host-transfer';
+import { SeatBar, meetupMenuActions, useHideMeetup } from '@/components/chilling-event';
+import { MeetupPartnerLine } from '@/components/meetup-partner-line';
+import { ChillingProfileCard } from '@/components/chilling-profile-card';
+import { GlingLoader } from '@/components/gling-loader';
+import { ListCard, ListRow } from '@/components/list-card';
+import { FactGrid } from '@/components/fact-grid';
+import { MeetupInfoCells } from '@/components/meetup-info-cells';
+import { RaisedActionButton } from '@/components/raised-action-button';
+import { ClayBoxFill, ClayCoinFill, ClayControlFill, ClayPillFill, useClay, useClayBox } from '@/components/clay';
 import { PostCard, PostReactionToggle } from '@/components/post-card';
 import { TranslatedCommentBody } from '@/components/content-translation';
 import { CONTENT_TRANSLATION_VIEWABILITY } from '@/lib/content-translation';
+import { useTranslationVisibleIds } from '@/hooks/use-content-translation';
 import { PostShareSheet } from '@/components/post-share-sheet';
+import { MeetupInviteHost, MeetupInviteNote, MeetupWhoCard, useMeetupRoster } from '@/components/meetup-members';
 import { PostBodyEditor } from '@/components/post-body-editor';
+import { openKakaoId } from '@/components/post-body';
+import { kakaoIds } from '@/lib/kakao-id';
 import { PostPhotoGallery } from '@/components/post-photo-gallery';
 import { PostPhotoEditor, type EditablePostImage } from '@/components/post-photo-editor';
 import { PostPhotoCredits } from '@/components/post-photo-credits';
-import { MeetupActionBar, MeetupChips, MeetupNotes, MeetupSummary, useMeetupParticipation } from '@/components/chilling-host-profile';
+import { MeetupActionBar, MeetupChips, MeetupNotes, useMeetupParticipation, type MeetupStatus } from '@/components/chilling-host-profile';
 import { ReportSheet } from '@/components/report-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -46,12 +68,16 @@ import { count } from '@/i18n';
 import { useAuth } from '@/lib/auth';
 import { buildCommentListRows, type CommentListRow } from '@/lib/comment-list';
 import { createThreadComment, loadCommentThreadContext, loadCommentThreadPage, type CommentCursor } from '@/lib/comment-threads';
-import { bumpListing, deleteComment, deletePost, editComment, editPost, getCommunityActionError, isContentRejected, recordPostShare, recordPostView, setListingStatus, toggleCommentReaction, type ReportTarget } from '@/lib/community-data';
+import { bumpListing, deleteComment, deletePost, editComment, editPost, getCommunityActionError, isContentRejected, loadPendingMeetupRequests, MEETUPS_CHANGED_EVENT, recordPostShare, recordPostView, setListingStatus, toggleCommentReaction, type ReportTarget } from '@/lib/community-data';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { loadPublicPost } from '@/lib/feed-data';
 import { MAX_POST_IMAGES } from '@/lib/image-upload';
 import { CITIES } from '@/lib/mock';
-import { postPublicAddress } from '@/lib/post-maps';
+import { postMapBody, postPublicAddress } from '@/lib/post-maps';
+import { dialNumber, editedListingBody, LISTING_LABELS, listingContacts, listingDraftFromDetails, listingFromDraft, stripListingLead, type ListingDetails, type ListingDraft } from '@/lib/listing-details';
+import { PostAttachmentLink } from '@/components/post-attachment-link';
+import { ListingFields } from '@/components/listing-fields';
+import { ListingInfo, type DetailedPost } from '@/components/listing-card';
 import { splitPostPhotoCredits } from '@/lib/post-photo-credits';
 import { isSupportedImage, preparePostImage, type PreparedImage } from '@/lib/post-image-picker';
 import { splitEventMeetupBody, visibleMeetupBody } from '@/lib/meetup-ai';
@@ -61,6 +87,10 @@ import { ControlStyles, Typography, controlPresentation } from '@/constants/desi
 import { PROMOTIONS_PREVIEW_ENABLED } from '@/lib/promotions';
 import { supabase } from '@/lib/supabase';
 import { useChatIdentity } from '@/hooks/use-chat-identity';
+import { meetupZone } from '@/lib/chilling-date';
+import { chillingAvailability, chillingSchedule, chillingTimezoneLabel, recommendedAgeLabel } from '@/lib/chilling';
+import { getChillingError, loadChillingHostProfile, type ChillingProfile } from '@/lib/chilling-data';
+import { meetupFeeAmount, meetupFeeDue } from '@/lib/meetup-host-tools';
 import type { Post, PostComment } from '@/lib/types';
 import { ticketmasterReference } from '../../supabase/functions/_shared/ticketmaster';
 
@@ -81,6 +111,7 @@ type PostDetailProps = {
   onViewCountChange?: (postId: string, count: number) => void;
   onPostRemoved?: (postId: string) => void;
   onPostChanged?: (post: Post) => void;
+  editOnOpen?: boolean; // 오늘 카드 ··· 의 고치기: 열자마자 수정 화면 (owner 2026-11-04)
   management?: { edit: (postId: string, patch: { title: string; body: string }, replacement?: Parameters<typeof editPost>[3]) => Promise<void>; remove: (postId: string) => Promise<void> };
 };
 
@@ -98,10 +129,11 @@ export function PostDetail(props: PostDetailProps) {
   return <PostDetailContent key={`${props.post.id}:${isAuthed ? me.id : 'guest'}`} {...props} />;
 }
 
-function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCommentCountChange, onViewCountChange, onPostRemoved, onPostChanged, management }: PostDetailProps) {
+function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCommentCountChange, onViewCountChange, onPostRemoved, onPostChanged, editOnOpen, management }: PostDetailProps) {
   const { tr, t, language } = useLanguage();
   const business = useChatIdentity();
   const theme = useTheme();
+  const clay = useClay();
   const hidden = useContentVisibility();
   const [post, setPost] = useState(initialPost);
   const photoCredits = splitPostPhotoCredits(post.body);
@@ -115,9 +147,9 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   const canManagePost = isAuthed && (post.author.id === me.id || !!management);
   const { play } = useInteractionFeedback();
   const [comments, setComments] = useState<PostComment[]>([]);
-  const [visibleCommentIds, setVisibleCommentIds] = useState<Set<string>>(new Set());
+  const [visibleCommentIds, setVisibleCommentIds] = useTranslationVisibleIds();
   const trackTranslationComments = useCallback(({ viewableItems }: { viewableItems: { item: CommentListRow }[] }) =>
-    setVisibleCommentIds(new Set(viewableItems.flatMap(({ item }) => item.type === 'comment' ? [item.comment.id] : []))), []);
+    setVisibleCommentIds(viewableItems.flatMap(({ item }) => item.type === 'comment' ? [item.comment.id] : [])), [setVisibleCommentIds]);
   const [pages, setPages] = useState<Record<string, PageState>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo] = useState<PostComment | null>(null);
@@ -125,6 +157,13 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   const [contextRetry, setContextRetry] = useState(0);
   const [draft, setDraft] = useState('');
   const [keyboardOffset, setKeyboardOffset] = useState(0);
+  // The keyboard covers the home-indicator area, so the comment bar drops that inset while it is up, as the chat composer does (QA H41-1).
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
   const [editing, setEditing] = useState<PostComment | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sheetUser, setSheetUser] = useState<SheetUser | null>(null);
@@ -133,8 +172,24 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   const [reportSelection, setReportSelection] = useState<ReportSelection | null>(null);
   const [commentTotal, setCommentTotal] = useState(post.comments);
   const [viewCount, setViewCount] = useState(post.views);
-  const [postDraft, setPostDraft] = useState<{ title: string; body: string } | null>(null);
-  const [postImages, setPostImages] = useState<EditablePostImage[] | null>(null);
+  const photosLoaded = () => (post.imagePaths?.length ?? 0) === (post.imageUris?.filter(Boolean).length ?? 0);
+  // 글 수정 shows the 글쓰기 card fields to the author (the official account included). A business manager who is not the
+  // author keeps the text-only edit: the card is written by the author's own update.
+  const listingEditable = !management && !!post.listingDetails;
+  const draftOf = () => ({ title: post.title, body: post.room ? visibleMeetupBody(post.body, true) : listingEditable ? stripListingLead(post.body, post.listingDetails) : post.body });
+  const listingDraftOf = () => listingEditable ? listingDraftFromDetails(post.listingDetails!, post.price) : null;
+  const imagesOf = () => (post.imagePaths ?? []).map((path, index) => ({ path, uri: post.imageUris![index] }));
+  // 오늘 카드 ··· 의 고치기는 수정 화면으로 바로 연다 (owner 2026-11-04). 사진을 다 못 받았으면 보통 화면으로 열린다.
+  const editFirst = () => !!editOnOpen && canManagePost && photosLoaded();
+  const [postDraft, setPostDraft] = useState<{ title: string; body: string } | null>(() => editFirst() ? draftOf() : null);
+  const [postImages, setPostImages] = useState<EditablePostImage[] | null>(() => editFirst() ? imagesOf() : null);
+  const [listingDraft, setListingDraft] = useState<ListingDraft | null>(() => editFirst() ? listingDraftOf() : null);
+  const [listingTried, setListingTried] = useState(false);
+  const listingInput = { title: postDraft?.title.trim() ?? '', cityId: post.cityId };
+  const listingEdit = listingDraft && post.listingDetails ? listingFromDraft(post.listingDetails.type, listingDraft, listingInput, language) : null;
+  // Only a field this edit emptied blocks saving; one the post never had (a value the source did not give) stays optional.
+  const listingMissing = listingEdit && post.listingDetails ? listingEdit.missing.filter(key =>
+    !listingFromDraft(post.listingDetails!.type, listingDraftFromDetails(post.listingDetails!, post.price), listingInput, language).missing.includes(key)) : [];
   const [postMenuOpen, setPostMenuOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [deletePostOpen, setDeletePostOpen] = useState(false);
@@ -142,7 +197,38 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   const [savingPost, setSavingPost] = useState(false);
   // Meetups swap the action bar for the composer only while asking, replying or editing.
   const [composing, setComposing] = useState(false);
+  // 부동산·구인구직·중고거래 (I-post-01): 지원하기 for a job opening, otherwise 글링 대화로 물어보기, in the same bar as a meetup's.
+  // Never on my own or a closed post, which keep the comment composer.
+  const listingAction = !post.room && post.listingDetails && !canManagePost && post.listingStatus !== 'closed'
+    ? post.listingDetails.type === 'jobs' && post.listingDetails.deal === 'hiring' ? 'apply' : 'ask' : null;
+  const [applyOpen, setApplyOpen] = useState(false);
+  // A business post copied in from outside has no owner on Gling yet: its profile cannot be messaged (can_message false), so asking there dead-ends.
+  const [unclaimed, setUnclaimed] = useState<string | null>(null);
+  const businessId = post.business?.id;
+  useEffect(() => {
+    if (!listingAction || !businessId) return;
+    let active = true;
+    void Promise.resolve(supabase.rpc('get_merchant_profile', { p_merchant_id: businessId })).then(({ data, error }) => {
+      if (active && !error && data && data.can_message !== true && data.can_business_message !== true) setUnclaimed(businessId);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [listingAction, businessId]);
+  // Same contacts the sheet lists; with none found the button keeps asking in a chat as before.
+  const contactFirst = listingAction === 'ask' && !!businessId && unclaimed === businessId && !!post.listingDetails && (() => {
+    const found = listingContacts(post.listingDetails, photoCredits.body);
+    return !!(found.phones.length || found.emails.length || found.links.length || kakaoIds(photoCredits.body).length);
+  })();
+  const afterApply = useRef<(() => void) | null>(null);
   const meetupStatus = useMeetupParticipation(post);
+  const [meetupMenuOpen, setMeetupMenuOpen] = useState(false), [openingChat, setOpeningChat] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState(0), [requestsRevision, setRequestsRevision] = useState(0);
+  const ownMeetup = !!post.room && meetupStatus.own;
+  const beforeNavigate = onJoin ? onClose : undefined;
+  const meetupAvailability = post.room ? chillingAvailability(post.room) : null;
+  // The host paused new requests: the meetup stays live, and members and pending requests stay.
+  const recruitingPaused = post.room?.recruitingClosed === true && (meetupAvailability === 'open' || meetupAvailability === 'full');
+  // Ended or closed meetups have no room to enter, so an old approval keeps the request screen.
+  const canEnterChat = meetupStatus.participation?.status === 'approved' && (meetupAvailability === 'open' || meetupAvailability === 'full');
   const postEditBusy = useRef(false);
   const sendBusy = useRef(false);
   const likeBusy = useRef(false);
@@ -201,6 +287,26 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   }, [post.id]);
 
   useEffect(() => { void Promise.resolve().then(() => loadPage()); }, [loadPage]);
+
+  // shortcut: the inbox query returns the newest 50 across all my meetups, so a busier host can see a lower count here; the requests tab stays exact.
+  useEffect(() => {
+    if (!ownMeetup) return;
+    let current = true;
+    void loadPendingMeetupRequests(supabase).then((rows) => { if (current) setPendingRequests(rows.filter((row) => row.post_id === post.id).length); }).catch(() => {});
+    return () => { current = false; };
+  }, [ownMeetup, post.id, requestsRevision]);
+
+  // The host can now edit or pause from here, so this screen has to pick up what they saved.
+  const hasRoom = !!post.room;
+  useEffect(() => {
+    if (!hasRoom) return;
+    let current = true;
+    const listener = DeviceEventEmitter.addListener(MEETUPS_CHANGED_EVENT, () => {
+      setRequestsRevision((value) => value + 1);
+      void loadPublicPost(supabase, post.id).then((saved) => { if (current && saved) { setPost(saved); onPostChanged?.(saved); } }).catch(() => {});
+    });
+    return () => { current = false; listener.remove(); };
+  }, [hasRoom, onPostChanged, post.id]);
 
   useEffect(() => {
     if (!commentId) return;
@@ -271,12 +377,13 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   ]);
 
   const startEditPost = () => {
-    if ((post.imagePaths?.length ?? 0) !== (post.imageUris?.filter(Boolean).length ?? 0)) {
+    if (!photosLoaded()) {
       play('warning'); Alert.alert(tr("사진을 다시 불러와 주세요."), tr("사진을 모두 불러오지 못했어요. 글을 다시 연 뒤 수정해 주세요.")); return;
     }
     setPostMenuOpen(false);
-    setPostImages((post.imagePaths ?? []).map((path, index) => ({ path, uri: post.imageUris![index] })));
-    setPostDraft({ title: post.title, body: post.room ? visibleMeetupBody(post.body) : post.body });
+    setPostImages(imagesOf());
+    setPostDraft(draftOf());
+    setListingDraft(listingDraftOf()); setListingTried(false);
     scrollRef.current?.scrollToOffset({ offset: 0, animated: false });
   };
   const pickPostImages = async (replace = false) => {
@@ -316,17 +423,25 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
   const savePost = async () => {
     if (!postDraft || postEditBusy.current) return;
     const title = postDraft.title.trim();
-    const body = postDraft.body.trim() + linkedEventDetails;
+    let body = postDraft.body.trim() + linkedEventDetails;
+    let listing: { listingDetails: ListingDetails; price?: number | null } | undefined;
+    if (listingEdit && post.listingDetails) {
+      if (listingMissing.length) { play('warning'); setListingTried(true); return Alert.alert(tr('빠진 항목이 있어요'), tr('표시된 항목을 채워 주세요.')); }
+      // The first line counts toward the server's body limit (1,000, or an older post's own length).
+      try { body = editedListingBody(listingEdit.details, postDraft.body, post.listingDetails.area, post.cityId, language); if ([...body].length > Math.max(1000, [...post.body].length)) throw new Error('POST_BODY_TOO_LONG'); }
+      catch { play('warning'); return Alert.alert(t.write.validationTitle, t.write.bodyTooLong); }
+      listing = { listingDetails: listingEdit.details, ...(listingEdit.price !== (post.price ?? null) ? { price: listingEdit.price } : {}) };
+    }
     if (!title || !body) { play('warning'); return Alert.alert(tr("제목과 내용을 모두 적어주세요.")); }
     postEditBusy.current = true;
     setSavingPost(true);
     try {
       const replacement = postImages ? { userId: me.id, images: postImages } : undefined;
       if (management) await management.edit(post.id, { title, body }, replacement);
-      else await editPost(supabase, post.id, { title, body }, replacement);
+      else await editPost(supabase, post.id, { title, body, ...listing }, replacement);
       if (!active.current) return;
-      setPost((current) => ({ ...current, title, body }));
-      setPostDraft(null); setPostImages(null); play('selection');
+      setPost((current) => ({ ...current, title, body, ...(listing && { listingDetails: listing.listingDetails }), ...(listing?.price !== undefined && { price: listing.price }) }));
+      setPostDraft(null); setPostImages(null); setListingDraft(null); play('selection');
       try {
         const saved = await loadPublicPost(supabase, post.id);
         if (!saved) throw new Error('POST_READBACK_UNAVAILABLE');
@@ -441,7 +556,8 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
     if (!page.error && !page.cursor) return null;
     return <View>
       {page.error && <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr(parentId ? '답글을 불러오지 못했어요.' : '댓글을 불러오지 못했어요.')}</ThemedText>}
-      <Pressable analyticsId="components_post-detail.pressable.1" onPress={() => { play('selection'); void loadPage(parentId, page.cursor); }} accessibilityRole="button" style={({ pressed }) => [styles.loadMore, pressed && styles.pressed]}>
+      <Pressable analyticsId="components_post-detail.pressable.1" onPress={() => { play('selection'); void loadPage(parentId, page.cursor); }} accessibilityRole="button" style={({ pressed }) => [styles.loadMore, clay && styles.clayLoadMore, pressed && styles.pressed]}>
+        {clay && <ClayPillFill kind="white" />}
         <ThemedText type="smallBold" themeColor="accent">{tr(page.error ? tr("다시 시도") : parentId ? tr("답글 더 보기") : t.detail.loadMoreComments)}</ThemedText>
       </Pressable>
     </View>;
@@ -621,22 +737,114 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
     return <ThemedText type="small" themeColor="textSecondary">{tr("첫 댓글을 남겨 보세요.")}</ThemedText>;
   };
 
+  const openMeetupChat = async () => {
+    if (openingChat) return;
+    setOpeningChat(true);
+    // Same read as 내 모임. Without a room id the group list still gets them there in one more tap.
+    const room = await supabase.from('conversations').select('id').eq('kind', 'group').eq('status', 'active').eq('group_post_id', post.id).maybeSingle().then((result) => result.data, () => null);
+    if (!active.current) return;
+    setOpeningChat(false);
+    beforeNavigate?.();
+    router.push({ pathname: '/chat', params: room?.id ? { conversationId: room.id } : { view: 'group' } });
+  };
+  const browseMeetups = () => { play('selection'); beforeNavigate?.(); router.replace(Platform.OS === 'web' ? '/?tag=meetup' : '/(tabs)/meetups'); };
+  const browseButton = (compact: boolean) => <RaisedActionButton analyticsId="app_meetup-join.pressable.3" tone="secondary" compact={compact} label={tr('다른 모임 찾기')} onPress={browseMeetups} />;
+  const reviewButton = (tone: 'primary' | 'secondary') => <RaisedActionButton compact analyticsId="components_chilling-host-profile.pressable.2" tone={tone} label={tr('신청자 검토')}
+    onPress={() => { play('selection'); beforeNavigate?.(); router.push({ pathname: '/chat', params: { view: 'requests' } }); }} />;
+  // The states the 시안 changes. Everything else, including acting as a business, stays with MeetupActionBar.
+  const meetupBarCopy = (): { title: string; detail: string; action: ReactNode } | null => {
+    const room = post.room;
+    if (!room || (business && !meetupStatus.own)) return null;
+    if (meetupStatus.own) {
+      if (recruitingPaused) return { title: tr('모집을 마감했어요'), detail: tr('내 모임 관리에서 다시 열 수 있어요'), action: reviewButton('secondary') };
+      if (!pendingRequests) return null;
+      return { title: tr('새 신청 {0}건', pendingRequests), detail: room.capacity ? tr('{0}자리 남음', Math.max(0, room.capacity - room.memberCount)) : tr('{0}명 참여 중', room.memberCount), action: reviewButton('primary') };
+    }
+    if (meetupStatus.statusLoading || meetupStatus.statusError) return null;
+    if (canEnterChat) return { title: tr('참여가 승인됐어요'), detail: tr('집결 안내는 대화에서 확인해요'), action: <RaisedActionButton compact analyticsId="components_chilling-host-profile.pressable.2" busy={openingChat} label={tr('모임 대화 보기')} onPress={() => { play('selection'); void openMeetupChat(); }} /> };
+    if (meetupStatus.participation) return null;
+    if (recruitingPaused || meetupAvailability === 'closed') return { title: tr('모집이 마감됐어요'), detail: tr('호스트가 다시 열면 신청할 수 있어요'), action: browseButton(true) };
+    if (meetupAvailability === 'full') return { title: tr('정원이 모두 찼어요'), detail: tr('자리가 나면 순서대로 알려 드려요. 초대가 와도 참여 신청과 호스트 승인은 필요해요.'), action: <MeetupWaitlist postId={post.id} cta="primary" fallback={browseButton(false)} /> };
+    return null;
+  };
+  const meetupBar = () => {
+    const copy = meetupBarCopy();
+    if (!copy) return <MeetupActionBar post={post} status={meetupStatus} onJoin={onJoin} onBeforeNavigate={beforeNavigate} />;
+    return <View style={[styles.meetupBar, { borderTopColor: theme.line, backgroundColor: theme.card, paddingBottom: Math.max(insets.bottom, Spacing.two) + Spacing.one }]}>
+      <View style={styles.meetupBarMeta} accessibilityLiveRegion="polite">
+        <ThemedText style={Typography.menu}>{copy.title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{copy.detail}</ThemedText>
+      </View>
+      {copy.action}
+    </View>;
+  };
+
+  const openPostAuthor = () => {
+    if (post.business) { onClose(); router.push({ pathname: '/company/[id]', params: { id: post.business.id } }); return; }
+    if (post.room) { onClose(); router.push({ pathname: '/meetup-profile', params: { postId: post.id } }); return; }
+    setSheetUser({
+      id: post.author.id,
+      nickname: post.author.nickname,
+      avatarUrl: post.author.avatarUrl,
+      neighborhood: post.author.neighborhood,
+      verified: post.author.verified,
+      trustLevel: post.author.trustLevel,
+      mine: post.author.id === me.id,
+      listingId: post.kind === 'listing' ? post.id : undefined,
+      contextPostId: post.kind === 'listing' || post.room ? post.id : undefined,
+    });
+  };
+  // Only what the post has: the author's own contacts, or the numbers and emails written in the body, then a Gling chat.
+  const applySheet = () => {
+    if (!post.listingDetails || !listingAction) return null;
+    const contacts = listingContacts(post.listingDetails, photoCredits.body);
+    const kakao = kakaoIds(photoCredits.body);
+    const noChat = !!businessId && unclaimed === businessId && !!(contacts.phones.length || contacts.emails.length || contacts.links.length || kakao.length);
+    if (listingAction !== 'apply' && !noChat) return null;
+    const ways = post.listingDetails.type === 'jobs' ? (post.listingDetails.apply ?? []).map(item => tr(LISTING_LABELS.apply[item])).join(', ') : '';
+    const open = (url: string) => { void Linking.openURL(url).catch(() => { play('warning'); Alert.alert(tr('연결을 열지 못했어요. 이 기기의 전화 앱이나 브라우저를 확인해 주세요.')); }); };
+    const icon = (name: ComponentProps<typeof SymbolView>['name']) => <SymbolView name={name} size={20} tintColor={theme.accent} />;
+    return <DragSheet visible={applyOpen} onClose={() => setApplyOpen(false)} title={tr(listingAction === 'apply' ? '지원하기' : '연락하기')}
+      onDismissed={() => { const next = afterApply.current; afterApply.current = null; next?.(); }}>
+      {!!ways && <ThemedText type="supporting" themeColor="textSecondary" style={styles.applyWays}>{`${tr('지원 방법')}: ${ways}`}</ThemedText>}
+      <ListCard>
+        {contacts.phones.flatMap(phone => [
+          <ListRow key={`sms:${phone}`} analyticsId="post.apply.sms" title={tr('문자 보내기')} detail={phone} leading={icon({ ios: 'text.bubble', android: 'sms', web: 'sms' })} onPress={() => open(`sms:${dialNumber(phone)}`)} />,
+          <ListRow key={`tel:${phone}`} analyticsId="post.apply.call" title={tr('전화 걸기')} detail={phone} leading={icon({ ios: 'phone', android: 'call', web: 'call' })} onPress={() => open(`tel:${dialNumber(phone)}`)} />,
+        ])}
+        {kakao.map(id => <ListRow key={`kakao:${id}`} analyticsId="post.apply.kakao" title={tr('카톡 아이디 복사하기')} detail={id} leading={icon({ ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' })}
+          onPress={() => { play('selection'); openKakaoId(id, tr, play); }} />)}
+        {contacts.emails.map(email => <ListRow key={email} analyticsId="post.apply.email" title={tr('이메일 보내기')} detail={email} leading={icon({ ios: 'envelope', android: 'mail', web: 'mail' })} onPress={() => open(`mailto:${email}`)} />)}
+        {contacts.links.map(link => <View key={link} style={styles.applyLink}><PostAttachmentLink url={link} row /></View>)}
+        {/* The same chat as tapping the author: their profile sheet (or a business's page) with this post attached. */}
+        {!noChat && <ListRow analyticsId="post.apply.chat" title={tr('글링 대화로 물어보기')} detail={post.business?.name ?? tr('{0}님에게', post.author.nickname)} leading={icon({ ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' })}
+          onPress={() => { afterApply.current = openPostAuthor; setApplyOpen(false); }} />}
+      </ListCard>
+    </DragSheet>;
+  };
+
   if (postHidden) return null;
   return (
     <ThemedView style={{ flex: 1, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' }}
       onLayout={event => {
-        if (Platform.OS === 'ios') {
+        if (Platform.OS !== 'web') {
           const target = event.currentTarget;
           if (typeof target === 'number') UIManager.measureInWindow(target, (_x, y) => setKeyboardOffset(y));
           else target.measureInWindow((_x, y) => setKeyboardOffset(y));
         }
       }}>
-      <Modal visible={postMenuOpen || deletePostOpen} transparent animationType="fade" onRequestClose={() => { if (!savingPost) { play('selection'); setPostMenuOpen(false); setDeletePostOpen(false); } }}>
-        <View style={styles.menuOverlay}>
-          <Pressable analyticsId="post.manage.dismiss" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}
-            onPress={() => { if (!savingPost) { play('selection'); setPostMenuOpen(false); setDeletePostOpen(false); } }} />
-          <View accessibilityViewIsModal style={[styles.menuSheet, { backgroundColor: theme.card, paddingBottom: Math.max(insets.bottom, 16) }]}>
-            <ThemedText type="smallBold" accessibilityRole="header" style={styles.menuTitle}>{tr(deletePostOpen ? tr("이 글을 삭제할까요?") : management ? tr("비즈니스 글 관리") : tr("내 글 관리"))}</ThemedText>
+      {ownMeetup && meetupMenuOpen && <MeetupManageSheet visible title={tr('내 모임 관리')} onClose={() => setMeetupMenuOpen(false)} actions={[
+        ...meetupHostActions({ postId: post.id, room: post.room!, tr, play,
+          router: { push: (...args) => { beforeNavigate?.(); router.push(...args); } },
+          onChanged: () => setPost((current) => current.room ? { ...current, room: { ...current.room, recruitingClosed: !current.room.recruitingClosed } } : current),
+        }).filter((action) => action.key !== 'host-tools'),
+        ...(PROMOTIONS_PREVIEW_ENABLED && Platform.OS !== 'web' ? [{ key: 'promote', analyticsId: 'components_post-detail.pressable.16', label: tr('이 글 끌어올리기'), icon: { ios: 'arrow.up.circle', android: 'arrow_circle_up', web: 'arrow_circle_up' } as const, onPress: () => { onClose(); router.push({ pathname: '/profile/promotions', params: { postId: post.id } }); } }] : []),
+        { key: 'post-edit', analyticsId: 'components_post-detail.pressable.14', label: tr('소개·사진 수정'), icon: { ios: 'photo', android: 'image', web: 'image' }, onPress: () => startEditPost() },
+        { key: 'post-delete', analyticsId: 'post.manage.delete', label: tr('글 삭제'), icon: { ios: 'trash', android: 'delete', web: 'delete' }, danger: true, onPress: () => setDeletePostOpen(true) },
+      ]} />}
+      {/* 모임 관리와 같은 공용 시트: 올라오고 내려가며, 손잡이·제목을 끌어 내려 닫는다. 저장 중에는 닫히지 않는다 (owner 2026-11-02). */}
+      <DragSheet visible={postMenuOpen || deletePostOpen} dismissible={!savingPost} onClose={() => { setPostMenuOpen(false); setDeletePostOpen(false); }}
+        title={tr(deletePostOpen ? tr("이 글을 삭제할까요?") : management ? tr("비즈니스 글 관리") : tr("내 글 관리"))}>
             {deletePostOpen ? <>
               <ThemedText themeColor="textSecondary" style={styles.menuTitle}>{tr("삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 보이지 않게 됩니다.")}</ThemedText>
               <Pressable analyticsId="components_post-detail.pressable.15" accessibilityRole="button" accessibilityLabel={tr(management ? tr("비즈니스 글 삭제 확인") : tr("내 글 삭제 확인"))} disabled={savingPost}
@@ -652,7 +860,7 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
               </Pressable>}
               <Pressable analyticsId="components_post-detail.pressable.14" accessibilityRole="button" accessibilityLabel={tr(management ? tr("비즈니스 글 수정") : tr("내 글 수정"))} onPress={() => { play('selection'); startEditPost(); }} style={styles.menuRow}>
                 <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={20} tintColor={theme.text} />
-                <ThemedText>{tr("글·사진 수정")}</ThemedText>
+                <ThemedText>{tr(post.room ? "소개·사진 수정" : "글·사진 수정")}</ThemedText>
               </Pressable>
               <Pressable analyticsId="post.manage.delete" accessibilityRole="button" accessibilityLabel={tr(management ? tr("비즈니스 글 삭제") : tr("내 글 삭제"))} onPress={() => { play('warning'); setPostMenuOpen(false); setDeletePostOpen(true); }} style={styles.menuRow}>
                 <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} size={20} tintColor={theme.danger} />
@@ -662,34 +870,34 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
             <Pressable analyticsId="post.manage.cancel" accessibilityRole="button" disabled={savingPost} onPress={() => { play('selection'); setPostMenuOpen(false); setDeletePostOpen(false); }} style={[styles.menuRow, { justifyContent: 'center', borderTopColor: theme.line, borderTopWidth: StyleSheet.hairlineWidth }]}>
               <ThemedText themeColor="textSecondary">{tr("취소")}</ThemedText>
             </Pressable>
-          </View>
-        </View>
-      </Modal>
+      </DragSheet>
       <View style={[styles.head, { backgroundColor: theme.background }]}>
         <Pressable analyticsId="components_post-detail.pressable.11" onPress={() => { play('selection'); onClose(); }} accessibilityRole="button" accessibilityLabel={t.detail.close} style={({ pressed }) => [styles.closeBtn, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
           <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={22} tintColor={theme.text} />
         </Pressable>
         {!commentId && !postDraft
           ? <View accessible accessibilityRole="header" accessibilityLabel={tr(post.room ? "모임 상세" : "글 상세")} style={styles.headSpacer} />
-          : <ThemedText accessibilityRole="header" style={styles.headTitle}>{tr(postDraft ? tr("글 수정") : commentId ? t.detail.commentsTitle(commentTotal) : tr("글 상세"))}</ThemedText>}
+          : <ThemedText accessibilityRole="header" style={styles.headTitle}>{tr(postDraft ? tr(post.room ? "소개·사진 수정" : "글 수정") : commentId ? t.detail.commentsTitle(commentTotal) : tr("글 상세"))}</ThemedText>}
         {post.room && !postDraft && <PostReactionToggle post={post} kind="save" />}
-        {!postDraft && <Pressable analyticsId="post.detail.share" accessibilityRole="button" accessibilityLabel={tr(post.room ? tr("모임 초대 링크 공유") : tr("게시물 링크 공유"))}
-          onPress={() => { play('selection'); setShareOpen(true); }} style={({ pressed }) => [styles.shareBtn, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}>
+        {/* An invite meetup's link lives in the host's invite card; the public share link would not let anyone in. */}
+        {!postDraft && post.room?.access !== 'invite' && <Pressable analyticsId="post.detail.share" accessibilityRole="button" accessibilityLabel={tr(post.room ? tr("모임 초대 링크 공유") : tr("게시물 링크 공유"))}
+          onPress={() => { play('selection'); setShareOpen(true); }} style={({ pressed }) => [styles.shareBtn, clay && styles.clayPad, { backgroundColor: pressed && !clay ? theme.backgroundSelected : 'transparent' }]}>
+          {clay && <ClayPillFill kind="white" />}
           <SymbolView name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }} size={20} tintColor={theme.accent} />
           <ThemedText type="smallBold" themeColor="accent">{tr(post.room ? tr("초대") : tr("공유"))}</ThemedText>
         </Pressable>}
-        <Pressable analyticsId="post.manage.open" accessibilityRole="button" accessibilityLabel={tr("글 관리 메뉴")} disabled={!canManagePost || savingPost || pickingPostImages || !!postDraft}
+        <Pressable analyticsId="post.manage.open" accessibilityRole="button" accessibilityLabel={tr(ownMeetup ? "내 모임 관리" : "글 관리 메뉴")} disabled={!canManagePost || savingPost || pickingPostImages || !!postDraft}
           style={({ pressed }) => [styles.closeBtn, { opacity: canManagePost ? 1 : 0, backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}
           accessibilityElementsHidden={!canManagePost}
           importantForAccessibility={!canManagePost ? 'no-hide-descendants' : 'auto'}
-          onPress={() => { if (canManagePost) { play('selection'); setPostMenuOpen(true); } }}>
+          onPress={() => { if (canManagePost) { play('selection'); if (ownMeetup) setMeetupMenuOpen(true); else setPostMenuOpen(true); } }}>
           <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} size={22} tintColor={theme.text} />
         </Pressable>
       </View>
       {shareOpen && <PostShareSheet post={post} visible onClose={() => setShareOpen(false)}
         onShared={() => { void recordPostShare(supabase, post.id).catch(() => {}); }} />}
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={keyboardOffset}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={keyboardOffset}>
         <FlatList analyticsId="components_post-detail.flatlist.1"
           ref={scrollRef}
           data={postDraft ? [] : listRows}
@@ -712,7 +920,9 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
                   placeholder={tr("제목")} placeholderTextColor={theme.textSecondary} maxLength={100} editable={!savingPost}
                   accessibilityLabel={tr("글 제목 수정")}
                   style={[styles.postEditInput, { color: theme.text, borderColor: theme.line }]} />
-                <PostBodyEditor value={postDraft.body} cityName={CITIES.find(city => city.id === post.cityId)?.englishName} allowLocation={!post.room} onChangeText={(text) => setPostDraft((current) => current && { ...current, body: text })}
+                {listingDraft && post.listingDetails && <ListingFields category={post.listingDetails.type} cityId={post.cityId} value={listingDraft} onChange={setListingDraft}
+                  missing={listingTried ? listingMissing : []} disabled={savingPost} lead={listingEdit?.details.lead} />}
+                <PostBodyEditor value={postDraft.body} cityName={CITIES.find(city => city.id === post.cityId)?.englishName} allowLocation={!post.room && !listingDraft} onChangeText={(text) => setPostDraft((current) => current && { ...current, body: text })}
                   placeholder={tr("내용")} placeholderTextColor={theme.textSecondary} maxLength={Math.max(1000 - linkedEventDetails.length, [...(post.body ?? '')].length)} multiline editable={!savingPost}
                   accessibilityLabel={tr("글 내용 수정")}
                   style={[styles.postEditInput, styles.postEditBody, { color: theme.text, borderColor: theme.line }]} />
@@ -721,7 +931,8 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
                 <PostPhotoEditor images={postImages ?? []} disabled={savingPost || pickingPostImages} onChange={setPostImages} />
                 <View style={styles.postActions}>
                   <Pressable analyticsId="components_post-detail.replace-photos" onPress={() => void pickPostImages()} disabled={savingPost || pickingPostImages || (postImages?.length ?? 0) >= MAX_POST_IMAGES} accessibilityRole="button"
-                    accessibilityLabel={tr("사진 추가, 최대 {0}장", (MAX_POST_IMAGES))} style={[styles.postAction, { borderColor: theme.line, borderWidth: 1 }]}>
+                    accessibilityLabel={tr("사진 추가, 최대 {0}장", (MAX_POST_IMAGES))} style={[styles.postAction, clay ? styles.clayPad : { borderColor: theme.line, borderWidth: 1 }]}>
+                    {clay && <ClayPillFill kind="white" />}
                     <ThemedText type="smallBold" themeColor="accent">{tr(pickingPostImages ? tr("사진 준비 중…") : tr("+ 사진 추가"))}</ThemedText>
                   </Pressable>
                   <Pressable analyticsId="post.edit.replace-all" onPress={() => void pickPostImages(true)} disabled={savingPost || pickingPostImages} accessibilityRole="button" accessibilityLabel={tr("사진 전체 교체")} style={styles.postAction}>
@@ -729,12 +940,14 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
                   </Pressable>
                 </View>
                 <View style={styles.postActions}>
-                  <Pressable analyticsId="components_post-detail.pressable.12" onPress={() => { play('selection'); setPostDraft(null); setPostImages(null); }} disabled={savingPost || pickingPostImages} accessibilityRole="button"
-                    accessibilityState={{ disabled: savingPost || pickingPostImages }} style={({ pressed }) => [styles.postAction, Depth.control, { backgroundColor: theme.backgroundElement, }]}>
+                  <Pressable analyticsId="components_post-detail.pressable.12" onPress={() => { play('selection'); setPostDraft(null); setPostImages(null); setListingDraft(null); }} disabled={savingPost || pickingPostImages} accessibilityRole="button"
+                    accessibilityState={{ disabled: savingPost || pickingPostImages }} style={({ pressed }) => [styles.postAction, clay && styles.clayPad, !clay && Depth.control, { backgroundColor: clay ? 'transparent' : theme.backgroundElement }]}>
+                    {clay && <ClayPillFill kind="white" />}
                     <ThemedText type="smallBold" themeColor="textSecondary">{t.write.cancel}</ThemedText>
                   </Pressable>
                   <Pressable analyticsId="components_post-detail.pressable.13" onPress={() => { play('selection'); void savePost(); }} disabled={savingPost || pickingPostImages} accessibilityRole="button"
-                    accessibilityState={{ disabled: savingPost || pickingPostImages, busy: savingPost }} style={({ pressed }) => [styles.postAction, { backgroundColor: theme.accent, opacity: pressed ? 0.65 : 1 }]}>
+                    accessibilityState={{ disabled: savingPost || pickingPostImages, busy: savingPost }} style={({ pressed }) => [styles.postAction, clay && styles.clayPad, { backgroundColor: clay ? 'transparent' : theme.accent, opacity: pressed ? 0.65 : 1 }]}>
+                    {clay && <ClayPillFill kind="cta" />}
                     <ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr(savingPost ? tr("저장 중") : tr("저장"))}</ThemedText>
                   </Pressable>
                 </View>
@@ -747,56 +960,63 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
               hideRoom={!!post.room}
               flat={!!post.room}
               postDetail={!post.room}
-              post={{ ...post, body: photoCredits.body, views: viewCount }}
-              meetupDetail={post.room ? { beforeTitle: <MeetupChips post={post} />, afterTitle: <MeetupSummary post={post} status={meetupStatus} onClose={onClose} onBeforeNavigate={onJoin ? onClose : undefined} /> } : undefined}
+              // The info card shows the summary line and the neighborhood map, so the body drops both.
+              post={{ ...post, body: post.listingDetails ? postMapBody(stripListingLead(photoCredits.body, post.listingDetails)).body : photoCredits.body, views: viewCount }}
+              beforeBody={post.listingDetails ? <ListingInfo post={post as DetailedPost} /> : undefined}
+              meetupDetail={post.room ? {
+                beforeTitle: <MeetupChips post={recruitingPaused ? { ...post, room: { ...post.room, closed: true } } : post} />,
+                // 참여 전에 알아둘 것 sits above 소개 for people still deciding; members and the host are past it.
+                afterTitle: <>
+                  <MeetupDetailSummary post={post} status={meetupStatus} canEnterChat={canEnterChat} onClose={onClose} onBeforeNavigate={beforeNavigate} />
+                  {!meetupStatus.statusLoading && !canEnterChat && !meetupStatus.own && <MeetupNotes post={post} />}
+                </>,
+              } : undefined}
               afterBody={<>
-                {post.kind === 'listing' && post.tag.slug === 'housing' && <View style={{ gap: Spacing.one }}>
+                {post.kind === 'listing' && post.tag.slug === 'housing' && !post.listingDetails && <View style={{ gap: Spacing.one }}>
                   <ThemedText type="smallBold" accessibilityRole="header">{tr("주소·위치")}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary" selectable>{postPublicAddress(post.body) ?? tr("상세주소 미등록")}</ThemedText>
                 </View>}
                 <MerchantSourceLink postId={post.id} /><MerchantReviews postId={post.id} reviewKind={post.tag.slug === 'jobs' ? 'employment' : 'usage'} onOpenProfile={(id) => { onClose(); router.push({ pathname: '/company/[id]', params: { id, review: post.tag.slug === 'jobs' ? 'employment' : 'usage' } }); }} />{post.room && <TicketmasterSourceLink body={post.body} cityId={post.cityId} onNavigate={onClose} />}
-                {linkedPlace && <Pressable analyticsId="components_post-map-link.pressable.1" accessibilityRole="button" accessibilityLabel={placeSourceLabel} onPress={() => { play('selection'); onClose(); router.navigate(placeMapRoute(linkedPlace.place)); }} style={({ pressed }) => [ControlStyles.action, controlPresentation(theme, { pressed }).container, { borderWidth: 1 }]}><ThemedText type="smallBold" style={controlPresentation(theme).text}>{placeSourceLabel}</ThemedText></Pressable>}
+                {linkedPlace && <Pressable analyticsId="components_post-map-link.pressable.1" accessibilityRole="button" accessibilityLabel={placeSourceLabel} onPress={() => { play('selection'); onClose(); router.navigate(placeMapRoute(linkedPlace.place)); }} style={({ pressed }) => [ControlStyles.action, controlPresentation(theme, { pressed, clay }).container, { borderWidth: 1 }, clay && styles.clayPad]}>{clay && <ClayControlFill />}<ThemedText type="smallBold" style={controlPresentation(theme).text}>{placeSourceLabel}</ThemedText></Pressable>}
               </>}
               onJoin={onJoin ?? (() => isAuthed ? router.push({ pathname: '/meetup-join', params: { postId: post.id } }) : promptLogin('이 모임에 참여하려면 가입하거나 로그인해 주세요.'))}
-              onAuthor={() => {
-                if (post.business) { onClose(); router.push({ pathname: '/company/[id]', params: { id: post.business.id } }); return; }
-                if (post.room) { onClose(); router.push({ pathname: '/meetup-profile', params: { postId: post.id } }); return; }
-                setSheetUser({
-                  id: post.author.id,
-                  nickname: post.author.nickname,
-                  neighborhood: post.author.neighborhood,
-                  verified: post.author.verified,
-                  trustLevel: post.author.trustLevel,
-                  mine: post.author.id === me.id,
-                  listingId: post.kind === 'listing' ? post.id : undefined,
-                  contextPostId: post.kind === 'listing' || post.room ? post.id : undefined,
-                });
-              }}
+              onAuthor={openPostAuthor}
+              foldBody={!!post.listingDetails && !post.room}
             />}
             {!postDraft && post.kind === 'story' && !post.room && <PostPoll postId={post.id} />}
             {!postDraft && post.room && post.room.eventKind !== 'once' && Platform.OS !== 'web' && <View style={[styles.meetupSection, { borderTopColor: theme.line }]}>
               <ThemedText accessibilityRole="header" style={Typography.section}>{tr("후기")}</ThemedText>
               <MeetupReviews postId={post.id} kind="group" reviewsOnly onBeforeNavigate={onClose} />
             </View>}
-            {!postDraft && post.room && <View style={[styles.meetupSection, styles.meetupSectionRow, { borderTopColor: theme.line }]}>
+            {!postDraft && post.room && Platform.OS !== 'web' && <View style={[styles.meetupSection, { borderTopColor: theme.line }]}><MeetupFollowEncore post={post} /></View>}
+            {!postDraft && (post.room || listingAction) && <View style={[styles.meetupSection, styles.meetupSectionRow, { borderTopColor: theme.line }]}>
               <ThemedText accessibilityRole="header" style={[Typography.section, styles.flexText]}>{tr("질문·댓글")} <ThemedText themeColor="textSecondary" style={Typography.section}>{commentTotal}</ThemedText></ThemedText>
-              <Pressable analyticsId="meetup.detail.ask" accessibilityRole="button" onPress={() => { play('selection'); setComposing(true); inputRef.current?.focus(); }} style={styles.askBtn}>
+              <Pressable analyticsId={post.room ? 'meetup.detail.ask' : 'post.detail.ask'} accessibilityRole="button" onPress={() => { play('selection'); setComposing(true); inputRef.current?.focus(); }} style={[styles.askBtn, clay && styles.clayPad]}>
+                {clay && <ClayPillFill kind="white" />}
                 <ThemedText type="smallBold" themeColor="accent">{tr("질문 남기기")}</ThemedText>
               </Pressable>
             </View>}
             {canManagePost && post.kind === 'listing' && <ListingControls post={post} onChanged={onListingChanged} />}
           </View>}
-          ListFooterComponent={post.room && !postDraft ? <MeetupNotes post={post} /> : undefined}
         />
 
-        {!postDraft && post.room && !composing && !replyTo && !editing && <MeetupActionBar post={post} status={meetupStatus} onJoin={onJoin} onBeforeNavigate={onJoin ? onClose : undefined} />}
-        {!postDraft && (!post.room || composing || !!replyTo || !!editing) && <View
+        {!postDraft && post.room && !composing && !replyTo && !editing && meetupBar()}
+        {!postDraft && listingAction && !composing && !replyTo && !editing && <View style={[styles.composer, { borderTopColor: theme.line, backgroundColor: theme.card, paddingBottom: Math.max(insets.bottom, Spacing.two) + Spacing.one }]}>
+          <View style={styles.composerRow}>
+            <PostReactionToggle post={post} kind="like" showCount /><PostReactionToggle post={post} kind="save" showCount />
+            <View style={styles.flexText}>
+              <RaisedActionButton analyticsId={listingAction === 'apply' ? 'post.detail.apply' : contactFirst ? 'post.detail.contact' : 'post.detail.ask-author'} label={tr(listingAction === 'apply' ? '지원하기' : contactFirst ? '연락하기' : '글링 대화로 물어보기')}
+                onPress={() => { play('selection'); if (listingAction === 'apply' || contactFirst) setApplyOpen(true); else openPostAuthor(); }} />
+            </View>
+          </View>
+        </View>}
+        {!postDraft && ((!post.room && !listingAction) || composing || !!replyTo || !!editing) && <View
           style={[
             styles.composer,
             {
               borderTopColor: theme.line,
               backgroundColor: theme.card,
-              paddingBottom: Math.max(insets.bottom, Spacing.two) + Spacing.one,
+              paddingBottom: keyboardOpen ? Spacing.one : Math.max(insets.bottom, Spacing.two) + Spacing.one,
             },
           ]}>
           {editing && <View style={styles.replyContext}>
@@ -815,12 +1035,12 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
           </View>}
           {sendError && <ThemedText type="small" themeColor="accent" accessibilityRole="alert" style={{ paddingHorizontal: Spacing.two, paddingBottom: Spacing.two }}>{sendError}</ThemedText>}
           <View style={styles.composerRow}>
-            {!post.room && !replyTo && !editing && <><PostReactionToggle post={post} kind="like" showCount /><PostReactionToggle post={post} kind="save" showCount /></>}
+            {!post.room && !listingAction && !replyTo && !editing && <><PostReactionToggle post={post} kind="like" showCount /><PostReactionToggle post={post} kind="save" showCount /></>}
             <TextInput
               ref={inputRef}
               value={draft}
               onChangeText={(value) => { setDraft(value); setSendError(null); }}
-              autoFocus={!!post.room}
+              autoFocus={!!post.room || !!listingAction}
               onBlur={() => { if (!draft.trim() && !replyTo && !editing) setComposing(false); }}
               editable={!sending}
               multiline
@@ -835,7 +1055,8 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
               disabled={sendDisabled}
               accessibilityRole="button"
               accessibilityState={{ disabled: sendDisabled, busy: sending }}
-              style={({ pressed }) => [styles.send, Depth.control, { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: 3, opacity: sendDisabled ? 0.55 : 1, }]}>
+              style={({ pressed }) => [styles.send, clay ? styles.clayPad : [Depth.control, { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: 3 }], { opacity: sendDisabled ? 0.55 : 1, }]}>
+              {clay && <ClayPillFill kind="cta" />}
               <ThemedText type="smallBold" style={{ color: theme.accentInk }}>
                 {t.detail.send}
               </ThemedText>
@@ -844,6 +1065,7 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
         </View>}
       </KeyboardAvoidingView>
 
+      {applySheet()}
       <UserSheet user={sheetUser} onClose={() => setSheetUser(null)} onBeforeNavigate={onClose} />
       {reportSelection && (
         <ReportSheet
@@ -857,10 +1079,8 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
 }
 
 const styles = StyleSheet.create({
-  menuOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: '#0009' },
-  menuSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 12 },
-  menuTitle: { paddingHorizontal: 24, paddingVertical: 12 },
-  menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingVertical: 12 },
+  menuTitle: { paddingHorizontal: Spacing.two, paddingBottom: Spacing.two },
+  menuRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: Spacing.two, paddingVertical: 12 },
   pressed: { opacity: 0.65 },
   head: {
     flexDirection: 'row',
@@ -870,9 +1090,23 @@ const styles = StyleSheet.create({
   },
   headTitle: { flex: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600' },
   headSpacer: { flex: 1, minHeight: 44 },
+  meetupBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.three, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, borderTopWidth: 1 },
+  meetupBarMeta: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
+  summary: { gap: Spacing.three, marginTop: Spacing.three },
+  host: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
+  hostAvatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  hostName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
+  hostNameText: { flexShrink: 1 },
+  clayCard: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' },
+  clayPad: { overflow: 'visible', paddingHorizontal: 18 },
+  clayLoadMore: { alignSelf: 'center', overflow: 'visible', paddingHorizontal: 18, paddingVertical: 0, justifyContent: 'center' },
+  hostLink: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.one },
+  statusNote: { borderRadius: 16, padding: Spacing.three },
   meetupSection: { gap: Spacing.two, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth },
   meetupSectionRow: { flexDirection: 'row', alignItems: 'center' },
   flexText: { flex: 1 },
+  applyWays: { paddingHorizontal: Spacing.two, paddingBottom: Spacing.two },
+  applyLink: { paddingHorizontal: Spacing.three },
   askBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.two },
   shareBtn: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.one },
   closeBtn: {
@@ -958,6 +1192,94 @@ const styles = StyleSheet.create({
   },
 });
 
+
+// 언제·어디·인원·나이(회비) 네 칸. 참여 신청 화면(meetup-join)도 로그인 전후 모두 같은 칸을 쓴다.
+// zone: the join screen has no 참여 전에 알아둘 것, so its 언제·나이 cells carry the time zone and age note for everyone (like the web invite).
+export function MeetupFacts({ post, canEnterChat, own, zone = false }: { post: Post; canEnterChat: boolean; own: boolean; zone?: boolean }) {
+  const { tr, locale: appLocale } = useLanguage();
+  const room = post.room;
+  if (!room) return null;
+  return <FactGrid facts={[
+    // Members and the host don't get 참여 전에 알아둘 것, so its time zone line moves here for them.
+    { label: tr('언제'), value: chillingSchedule(room, appLocale), note: (canEnterChat || own || zone) && room.timezone ? tr('{0} 기준', chillingTimezoneLabel(room, appLocale)) : undefined },
+    { label: tr('어디'), value: tr(CITIES.find(city => city.id === post.cityId)?.name ?? post.cityId), note: canEnterChat ? tr('집결지는 모임 대화에서') : own ? tr('집결지는 모임 대화에서 알려요') : tr('집결지는 승인 후') },
+    { label: tr('인원'), value: tr(room.capacity ? '{0} / {1}명' : '{0}명', room.memberCount, room.capacity), extra: <SeatBar room={room} /> },
+    room.fee ? { label: tr('회비'), value: meetupFeeAmount(room.fee.amount), note: room.fee.dueOn ? tr('{0}까지', meetupFeeDue(room.fee.dueOn, appLocale)) : room.fee.note }
+      : { label: tr('나이'), value: recommendedAgeLabel(room, appLocale), note: zone && room.recommendedAgeMin != null ? tr('나이가 달라도 신청할 수 있어요') : undefined },
+  ]} />;
+}
+
+// 모임 상세의 호스트 줄·사실 표와 그 바로 밑의 '내가 할 일'. 정원 찬 사람의 대기 명단은 맨 아래 버튼이 맡는다.
+function MeetupDetailSummary({ post, status, canEnterChat, onClose, onBeforeNavigate }: { post: Post; status: MeetupStatus; canEnterChat: boolean; onClose: () => void; onBeforeNavigate?: () => void }) {
+  const { tr, t } = useLanguage();
+  const { isAuthed, promptLogin } = useAuth(), theme = useTheme(), router = useRouter(), clay = useClay(), clayBox = useClayBox();
+  const { play } = useInteractionFeedback();
+  const [profile, setProfile] = useState<ChillingProfile | null>(null), [loading, setLoading] = useState(false), [error, setError] = useState(''), [report, setReport] = useState(false);
+  const [menu, setMenu] = useState(false), hide = useHideMeetup(post.id);
+  const room = post.room;
+  const invite = room?.access === 'invite';
+  // '누가 와요' takes over the host's profile: same person, same screen (signed-in only, like the profile).
+  const who = useMeetupRoster(post.id, isAuthed && room?.membersVisible === true && !invite);
+  if (!room) return null;
+  const { own, participation, statusError } = status;
+  const availability = chillingAvailability(room);
+  const showWho = isAuthed && room.membersVisible === true && !invite;
+  const load = async () => {
+    if (!isAuthed) return promptLogin('호스트 모임 프로필을 보려면 로그인해 주세요.');
+    if (loading) return;
+    setLoading(true); setError('');
+    try { const value = await loadChillingHostProfile(supabase, post.id); setProfile(value); if (!value) setError("지금은 프로필을 볼 수 없어요."); }
+    catch (e) { setError(getChillingError(e)); }
+    finally { setLoading(false); }
+  };
+  const statusNote = participation?.status === 'pending' && availability === 'full' ? tr('신청은 대기 중이에요. 지금은 정원이 차서 승인할 수 없어요.')
+    : participation?.status === 'approved' && (availability === 'ended' || availability === 'closed') ? tr('이전 승인 기록이에요. 현재 모임은 종료되거나 마감됐어요.') : '';
+  // Web has no attendance UI (meetup-reviews.web.tsx renders nothing), so the row stays native-only.
+  const tools = Platform.OS === 'web' ? null : own ? tr('호스트 관리') : participation?.status === 'approved' ? tr('참석 확인') : null;
+  return <View style={styles.summary}>
+    <View style={styles.host}>
+      <View style={[styles.hostAvatar, !clay && { backgroundColor: theme.backgroundSelected }]}>{clay && <ClayCoinFill />}<ThemedText type="smallBold">{post.author.nickname[0]}</ThemedText></View>
+      <View style={styles.hostName}><ThemedText type="smallBold" style={styles.hostNameText}>{post.author.nickname}</ThemedText><TrustBadge verified={post.author.verified} trustLevel={post.author.trustLevel} /></View>
+      {!showWho && <Pressable analyticsId="components_chilling-host-profile.pressable.1" accessibilityRole="button" accessibilityLabel={tr('{0} 모임 프로필', post.author.nickname)}
+        accessibilityState={room.eventKind ? { busy: loading } : undefined} style={[styles.hostLink, clay && styles.clayPad]}
+        onPress={() => {
+          play('selection');
+          // Event meetups open the host's shared profile in a sheet, so 언제·어디 stay where they are; legacy rooms keep the profile route.
+          if (!room.eventKind) { onClose(); router.push({ pathname: '/meetup-profile', params: { postId: post.id } }); }
+          else void load();
+        }}>
+        {clay && <ClayPillFill kind="white" />}
+        <ThemedText type="smallBold" themeColor="accent">{tr('프로필')}</ThemedText>
+      </Pressable>}
+      {!own && <Pressable analyticsId="meetup.detail.report" accessibilityRole="button" accessibilityLabel={tr('모임 메뉴')} style={styles.hostLink}
+        onPress={() => { play('selection'); setMenu(true); }}>
+        <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} size={21} tintColor={theme.textSecondary} />
+      </Pressable>}
+    </View>
+    {loading && <GlingLoader color={theme.accent} />}
+    <DragSheet visible={isAuthed && !!profile} onClose={() => setProfile(null)} title={tr('호스트 모임 프로필')}>
+      {!!profile && <ScrollView analyticsId="app_meetup-profile.scrollview.1"><ChillingProfileCard profile={profile} fallbackName={post.author.nickname} /></ScrollView>}
+    </DragSheet>
+    {!!error && <ThemedText type="small" accessibilityRole="alert">{tr(error)}</ThemedText>}
+    <MeetupFacts post={post} canEnterChat={canEnterChat} own={own} />
+    <MeetupInfoCells body={post.body} />
+    <MeetupPartnerLine partner={room.partner} onBeforeNavigate={onClose} />
+    {showWho && <MeetupWhoCard roster={who.roster} error={who.error} onRetry={who.reload} />}
+    {invite && (own ? availability === 'open' || availability === 'full' ? <MeetupInviteHost post={post} /> : null : <MeetupInviteNote />)}
+    {!!statusNote && <View style={[styles.statusNote, clayBox ? styles.clayCard : { backgroundColor: theme.backgroundSelected }]}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="small">{statusNote}</ThemedText></View>}
+    {!!statusError && <StateCard kind="error" title={tr('신청 상태를 불러오지 못했어요')} body={tr(statusError)} actionLabel={tr('다시 불러오기')} onAction={status.retry} />}
+    <MeetupRsvp postId={post.id} zone={meetupZone(post.room, post.cityId)} flush />
+    {canEnterChat && !own && <MeetupHostTransfer postId={post.id} side="receiver" />}
+    {(!!tools || canEnterChat) && <ListCard>
+      {!!tools && <ListRow analyticsId="meetup.detail.tools" title={tools} onPress={() => { onBeforeNavigate?.(); router.push({ pathname: '/meetup-tools', params: { postId: post.id, kind: room.eventKind ?? 'group', host: own ? '1' : '0' } }); }} />}
+      {canEnterChat && <ListRow analyticsId="meetup.detail.my-request" title={tr('내 신청 보기')} onPress={() => { onBeforeNavigate?.(); router.push({ pathname: '/meetup-join', params: { postId: post.id } }); }} />}
+    </ListCard>}
+    {menu && <MeetupManageSheet visible title={tr('모임 메뉴')} onClose={() => setMenu(false)} actions={meetupMenuActions({ tr, onHide: () => void hide(),
+      onReport: () => { if (isAuthed) setReport(true); else promptLogin(t.auth.reasonReport); } })} />}
+    {report && <ReportSheet visible title={tr('이 모임 신고하기')} targetType="post" targetId={post.id} reportedUserId={post.business ? undefined : post.author.id} reportedBusinessId={post.business?.id}
+      reportedNickname={post.business?.name ?? post.author.nickname} onClose={() => setReport(false)} />}
+  </View>;
+}
 
 // ponytail: 작성자 전용 리스팅 액션. 쿨다운·한도 판정은 서버가 하고 여기선 결과만 반영한다.
 // 저널 톤: 채운 버튼 대신 얇은 선 위의 텍스트 액션, 인주는 첫 번째 액션에만.

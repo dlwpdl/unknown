@@ -25,18 +25,20 @@ function screen(overrides = {}) {
     useEffect(fn, deps) { const slot = index++; if (!state[slot] || deps.some((value, i) => value !== state[slot][i])) { state[slot] = deps; const run = () => { if (state[slot] !== deps) return; cleanups[slot]?.(); cleanups[slot] = fn(); }; if (deferPassive) passive.push(run); else run(); } },
     useLayoutEffect(fn, deps) { const slot = index++; if (!state[slot] || deps.some((value, i) => value !== state[slot][i])) { cleanups[slot]?.(); state[slot] = deps; cleanups[slot] = fn(); } },
   };
-  const actions = { loadSavedItems: async () => page(), loadSavedFolders: async () => [folder], setSavedItem: async (_client, target, saved) => ({ target, saved, available: true, savedAt: item.savedAt, folderIds: [] }), createSavedFolder: async (_client, name) => ({ ...folder, name }), renameSavedFolder: async (_client, id, name) => ({ id, name }), deleteSavedFolder: async () => {}, setSavedItemFolders: async () => {}, ...overrides };
+  const actions = { loadSavedItems: async () => page(), loadSavedFolders: async () => [folder], setSavedItem: async (_client, target, saved) => ({ target, saved, available: true, savedAt: item.savedAt, folderIds: [] }), saveSavedFolder: async (_client, id, name, visibility) => ({ id: id ?? folder.id, name, visibility }), deleteSavedFolder: async () => {}, setSavedItemFolders: async () => {}, setSavedNote: async (_client, _target, note) => note, ...overrides };
   const api = Object.fromEntries(Object.entries(actions).map(([name, fn]) => [name, (...args) => { calls.push({ name, args: args.slice(1) }); return fn(...args); }]));
   const modules = {
     react: hooks, 'react/jsx-runtime': { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) },
     'react-native': { FlatList: 'FlatList', View: 'View', TextInput: 'TextInput', ScrollView: 'ScrollView', Pressable: 'Pressable', Platform: { OS: 'web' }, StyleSheet: { create: value => value } },
-    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' }, 'expo-symbols': { SymbolView: 'Symbol' },
-    'expo-router': { useRouter: () => ({ push: route => routes.push(JSON.parse(JSON.stringify(route))) }), useIsFocused: () => focused, useFocusEffect: fn => hooks.useEffect(() => focused ? fn() : undefined, [fn, focused]) },
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' }, 'expo-symbols': { SymbolView: 'Symbol' }, '@/components/symbol-view': { SymbolView: 'Symbol' },
+    'expo-router': { useRouter: () => ({ push: route => routes.push(JSON.parse(JSON.stringify(route))) }), useLocalSearchParams: () => ({}), useIsFocused: () => focused, useFocusEffect: fn => hooks.useEffect(() => focused ? fn() : undefined, [fn, focused]) },
     '@/components/analytics-controls': { Pressable: 'Pressable' }, '@/components/login-panel': { LoginPanel: 'Login' }, '@/components/gling-loader': { GlingLoader: 'Loader' }, '@/components/state-card': { StateCard: 'StateCard' }, '@/components/themed-text': { ThemedText: 'Text' }, '@/components/themed-view': { ThemedView: 'View' },
-    '@/components/saved-library': { SavedItemCard: 'SavedItemCard', SavedFolderSheet: 'SavedFolderSheet', SavedLibraryButton: 'SavedLibraryButton' },
-    '@/components/business-webshop': { WebshopComparisonSheet: 'WebshopComparisonSheet' },
-    '@/constants/theme': { Depth: {}, Spacing: { one: 4, two: 8, three: 16, four: 24, five: 32 }, MaxContentWidth: 800 }, '@/constants/design-system': { ControlStyles: { icon: {}, pill: {}, field: {} }, controlPresentation: () => ({ container: {}, text: {} }) },
-    '@/hooks/use-theme': { useTheme: () => ({}) }, '@/hooks/use-language': { useLanguage: () => ({ language: 'ko', locale: 'ko-KR', tr: x => x, t: { profile: { savedLoading: '불러오는 중' } } }) }, '@/hooks/use-content-visibility': { useContentVisibility: () => hidden },
+    '@/components/saved-library': { SavedItemCard: 'SavedItemCard', SavedFolderSheet: 'SavedFolderSheet', SavedNoteSheet: 'SavedNoteSheet', SavedLibraryButton: 'SavedLibraryButton' },
+    '@/components/business-webshop': { WebshopComparisonSheet: 'WebshopComparisonSheet' }, '@/components/folder-together': { SharedFolders: 'SharedFolders' },
+    '@/components/share-card': { ShareCardSheet: 'ShareCardSheet' }, '@/lib/city-places': { getCityPlaces: () => [] },
+    '@/lib/share-card': { savedListPlaces: rows => rows.filter(row => row.target.kind === 'place') },
+    '@/constants/theme': { Depth: {}, Spacing: { one: 4, two: 8, three: 16, four: 24, five: 32 }, MaxContentWidth: 800 }, '@/constants/design-system': { ControlStyles: { icon: {}, pill: {}, field: {} }, IconSize: { toolbar: 21, chevron: 14 }, controlPresentation: () => ({ container: {}, text: {} }) },
+    '@/hooks/use-theme': { useTheme: () => ({}) }, '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null }, '@/hooks/use-language': { useLanguage: () => ({ language: 'ko', locale: 'ko-KR', tr: x => x, t: { profile: { savedLoading: '불러오는 중' } } }) }, '@/hooks/use-content-visibility': { useContentVisibility: () => hidden },
     '@/lib/auth': { useAuth: () => ({ isAuthed: !!account, isAuthLoading: false, me: { id: account ?? 'guest' } }) }, '@/lib/saved-items': api,
     '@/lib/webshops': { loadPublicWebshop: async (...args) => { calls.push({ name: 'loadPublicWebshop', args: args.slice(1) }); return overrides.offer ? overrides.offer(...args) : { merchantId: id }; } },
     '@/lib/supabase': { supabase: {} }, '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
@@ -49,7 +51,26 @@ function screen(overrides = {}) {
 for (const [kind,route,target] of [['merchant','/company/[id]',{ kind:'merchant',id }],['post','/post/[id]',{ kind:'post',id }],['user','/user/[id]',{ kind:'user',id }],['place','/places/[id]',{ kind:'place',id:'osm:node:42',cityId:'vancouver' }]]) test(`saved ${kind} opens the exact public target`, async () => {
   const row={...item,target};const view=screen({loadSavedItems:async()=>page([row])});view.render();await settle();const root=view.render();
   assert.equal(view.calls[0].name,'loadSavedItems');assert.equal(view.calls[0].args[0].filter,'all');
-  list(root).props.renderItem({item:row}).props.onOpen();assert.equal(view.routes[0].pathname,route);assert.equal(view.routes[0].params.id,target.id);if(kind==='place')assert.equal(view.routes[0].params.cityId,'vancouver');view.unmount();
+  list(root).props.renderItem({item:row}).props.onOpen();
+  // A saved post opens through the PostZoomLink around the card's open row (checked below), so the screen pushes nothing.
+  if(kind==='post'){assert.equal(view.routes.length,0);view.unmount();return;}
+  assert.equal(view.routes[0].pathname,route);assert.equal(view.routes[0].params.id,target.id);if(kind==='place')assert.equal(view.routes[0].params.cityId,'vancouver');view.unmount();
+});
+
+test('a memo is written from the card menu and shows on that card only', async () => {
+  const other={...post,key:'post:other'};const view=screen({loadSavedItems:async()=>page([item,other])});view.render();await settle();
+  list(view.render()).props.renderItem({item}).props.onNote();let sheet=nodes(view.render()).find(x=>x.type==='SavedNoteSheet');
+  assert.equal(sheet.props.item.key,item.key);sheet.props.onSave('창가 자리가 좋아요');await settle();
+  assert.deepEqual(view.calls.find(call=>call.name==='setSavedNote').args,[item.target,'창가 자리가 좋아요']);
+  const rows=list(view.render()).props.data;assert.equal(rows[0].note,'창가 자리가 좋아요');assert.equal(rows[1].note,undefined);
+  assert.equal(nodes(view.render()).some(x=>x.type==='SavedNoteSheet'),false,'the sheet closes once the server keeps it');view.unmount();
+});
+
+test('a memo the server refused keeps the sheet open with the error', async () => {
+  const view=screen({setSavedNote:async()=>{throw Error('INVALID_SAVED_NOTE');}});view.render();await settle();
+  list(view.render()).props.renderItem({item}).props.onNote();nodes(view.render()).find(x=>x.type==='SavedNoteSheet').props.onSave('메모');await settle();
+  const sheet=nodes(view.render()).find(x=>x.type==='SavedNoteSheet');assert.match(sheet.props.error,/메모를 저장하지 못했어요/);
+  assert.equal(list(view.render()).props.data[0].note,undefined);assert.ok(view.feedback.includes('warning'));view.unmount();
 });
 
 test('filter, folder, account and lost-focus boundaries reject stale saved responses', async () => {
@@ -58,6 +79,19 @@ test('filter, folder, account and lost-focus boundaries reject stale saved respo
   pending[1].resolve(page([post]));await settle();assert.equal(list(view.render()).props.data[0].key,post.key);
   view.account('other');view.render();assert.equal(list(view.render()).props.data.length,0);pending[2].resolve(page([]));await settle();view.render();
   control(view.render(),`saved.folder.${folder.id}`).props.onPress();view.render();view.focus(false);view.render();pending[3].resolve(page([item]));await settle();assert.equal(list(view.render()).props.data.length,0);view.unmount();
+});
+
+test('a chosen folder offers a list share card only while the whole folder shows', async () => {
+  const view=screen();view.render();await settle();
+  assert.equal(control(view.render(),'saved.folder.share'),undefined,'no list to share without a folder');
+  control(view.render(),`saved.folder.${folder.id}`).props.onPress();view.render();await settle();
+  control(view.render(),'saved.folder.share').props.onPress();
+  const sheet=nodes(view.render()).find(node=>node.type==='ShareCardSheet');
+  assert.deepEqual({kind:sheet.props.target.kind,name:sheet.props.target.name,count:sheet.props.target.count},{kind:'list',name:folder.name,count:0});
+  sheet.props.onClose();assert.equal(nodes(view.render()).some(node=>node.type==='ShareCardSheet'),false);
+  control(view.render(),'saved.filter.jobs').props.onPress();view.render();await settle();
+  assert.equal(control(view.render(),'saved.folder.share'),undefined,'a filter that drops places hides it');
+  view.unmount();
 });
 
 test('query submit uses the current search and late old-query data remains hidden', async () => {
@@ -71,6 +105,11 @@ test('pagination is single flight, retries the same cursor and deduplicates cano
 
 test('failed refresh and unsave preserve the loaded card and do not show a success state', async () => {
   let reads=true;const view=screen({loadSavedItems:async()=>{if(!reads)throw Error('PRIVATE server failure');return page();},setSavedItem:async()=>{throw Error('PRIVATE mutation failure');}});view.render();await settle();let root=view.render();reads=false;list(root).props.onRefresh();view.render();await settle();root=view.render();assert.equal(list(root).props.data.length,1);assert.ok(control(root,'saved.retry'));reads=true;control(root,'saved.retry').props.onPress();view.render();await settle();root=view.render();list(root).props.renderItem({item}).props.onRemove();await settle();root=view.render();assert.equal(list(root).props.data.length,1);assert.doesNotMatch(text(root),/PRIVATE/);assert.equal(view.feedback.includes('success'),false);view.unmount();
+});
+
+test('a successful unsave drops the card without a success ring', async () => {
+  const view=screen({setSavedItem:async()=>({saved:false})});view.render();await settle();list(view.render()).props.renderItem({item}).props.onRemove();await settle();
+  assert.equal(list(view.render()).props.data.length,0);assert.equal(view.feedback.includes('success'),false);view.unmount();
 });
 
 test('folder deletion keeps saved items and failed assignment keeps its editor and prior membership', async () => {
@@ -110,13 +149,22 @@ function library(component, initialProps) {
     'react/jsx-runtime':{jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})},
     'react-native':{View:'View',TextInput:'TextInput',ScrollView:'ScrollView',Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',Platform:{OS:'web'},StyleSheet:{create:value=>value}},
     'expo-image':{Image:'Image'},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
-    '@/components/analytics-controls':{Pressable:'Pressable'},'@/components/business-webshop':{UberOrderNotice:'UberOrderNotice'},'@/components/themed-text':{ThemedText:'Text'},
-    '@/constants/design-system':{ControlStyles:{pill:{},field:{}},controlPresentation:()=>({container:{},text:{}})},'@/constants/theme':{Spacing:{one:4,two:8,three:16}},
-    '@/hooks/use-language':{useLanguage:()=>({language:'ko'})},'@/hooks/use-theme':{useTheme:()=>({})},'@/lib/interaction-feedback':{useInteractionFeedback:()=>({play:value=>feedback.push(value)})}};
+    '@/components/analytics-controls':{Pressable:'Pressable'},'@/components/business-webshop':{UberOrderNotice:'UberOrderNotice'},'@/components/post-zoom-link':{PostZoomLink:'PostZoomLink'},'@/components/themed-text':{ThemedText:'Text'},
+    '@/constants/design-system':{ControlMotion:{settleMs:180},ControlStyles:{pill:{},field:{},icon:{}},IconSize:{toolbar:21},controlPresentation:()=>({container:{},text:{}})},'@/constants/theme':{Spacing:{one:4,two:8,three:16}},
+    '@/hooks/use-language':{useLanguage:()=>({language:'ko'})},'@/hooks/use-theme':{useTheme:()=>({})},'@/components/clay':{ useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null },'@/lib/interaction-feedback':{useInteractionFeedback:()=>({play:value=>feedback.push(value)})}};
   const exported={},code=ts.transpileModule(readFileSync(new URL('../src/components/saved-library.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   vm.runInNewContext(code,{exports:exported,require:name=>modules[name]??{}});
   return{feedback,render(next){if(next)props={...props,...next};index=0;return exported[component](props);}};
 }
+test('folder and unsave sit behind the card menu and still reach the screen handlers',()=>{
+  const calls=[],view=library('SavedItemCard',{item,folders:[folder],onOpen(){},onRemove(){calls.push('remove')},onOrganize(){calls.push('organize')}});
+  assert.equal(nodes(view.render()).some(node=>Array.isArray(node.props?.actions)),false,'the menu stays closed until ··· is pressed');
+  control(view.render(),`saved.menu.${item.key}`).props.onPress();
+  const sheet=nodes(view.render()).find(node=>Array.isArray(node.props?.actions));
+  assert.deepEqual(Array.from(sheet.props.actions,action=>action.analyticsId),['saved.organize','saved.remove']);
+  sheet.props.actions.forEach(action=>action.onPress());assert.deepEqual(calls,['organize','remove']);
+  sheet.props.onClose();assert.equal(nodes(view.render()).some(node=>Array.isArray(node.props?.actions)),false);
+});
 const editorProps=()=>({folders:[folder],busy:false,error:null,onClose(){},onCreate(){},onRename(){},onDelete(){},onAssign(){},onCreateForItem(){},onRequestDelete(){}});
 
 test('folder form validates names and retains the draft after a rejected save',()=>{
@@ -150,13 +198,20 @@ test('a focused refresh that removes a target also removes its cached folder edi
   let available=true;const view=screen({loadSavedItems:async()=>page(available?[item]:[])});view.render();await settle();list(view.render()).props.renderItem({item}).props.onOrganize();view.focus(false);view.render();available=false;view.focus(true);view.render();await settle();assert.equal(nodes(view.render()).some(x=>x.type==='SavedFolderSheet'),false);view.unmount();
 });
 
+test('a saved post grows out of its open row; other saved kinds keep their plain open row',()=>{
+  const postRoot=library('SavedItemCard',{item:post,folders:[],onOpen(){},onRemove(){},onOrganize(){}}).render();
+  const link=nodes(postRoot).find(x=>x.type==='PostZoomLink');assert.equal(link.props.id,post.target.id);assert.equal(link.props.children.props.analyticsId,'saved.open.post');
+  assert.equal(typeof link.props.children.props.style,'object','the link Slot drops function styles');
+  const placeRoot=library('SavedItemCard',{item,folders:[],onOpen(){},onRemove(){},onOrganize(){}}).render();assert.equal(nodes(placeRoot).some(x=>x.type==='PostZoomLink'),false);
+});
+
 test('saved telemetry carries fixed action identifiers without target or folder identities',()=>{
   const root=library('SavedItemCard',{item,folders:[folder],onOpen(){},onRemove(){},onOrganize(){},onCompare(){}}).render();
-  const ids=nodes(root).map(node=>node.props?.analyticsId).filter(Boolean);assert.deepEqual(ids,['saved.open.merchant','saved.organize','saved.remove','saved.compare']);assert.equal(ids.some(value=>value.includes(item.target.id)),false);
+  const ids=nodes(root).map(node=>node.props?.analyticsId).filter(Boolean);assert.deepEqual(ids,['saved.open.merchant','saved.menu','saved.compare']);assert.equal(ids.some(value=>value.includes(item.target.id)),false);
   const sheet=library('SavedFolderSheet',{...editorProps(),editor:{kind:'item',item}}).render();assert.equal(control(sheet,`saved.editor.folder.${folder.id}`).props.analyticsId,'saved.editor.select');
 });
 
-const writeNames = new Set(['setSavedItem','createSavedFolder','renameSavedFolder','deleteSavedFolder','setSavedItemFolders']);
+const writeNames = new Set(['setSavedItem','saveSavedFolder','deleteSavedFolder','setSavedItemFolders','setSavedNote']);
 async function retainedActions(view) {
   view.render();await settle();control(view.render(),`saved.folder.${folder.id}`).props.onPress();view.render();await settle();
   const row=list(view.render()).props.renderItem({item});const retained={remove:row.props.onRemove,compare:row.props.onCompare};
@@ -171,7 +226,8 @@ for(const action of ['remove','create','assign','rename','delete'])test(`retaine
 for(const boundary of ['filter','folder','visibility','focus','pending-search'])test(`retained mutations reject the old ${boundary} scope before RPC dispatch`,async()=>{
   const view=screen();const retained=await retainedActions(view);
   if(boundary==='filter')control(view.render(),'saved.filter.jobs').props.onPress();
-  else if(boundary==='folder')control(view.render(),'saved.folder.all').props.onPress();
+  // Tapping the chosen folder again goes back to everything saved (QA A-saved-01).
+  else if(boundary==='folder')control(view.render(),`saved.folder.${folder.id}`).props.onPress();
   else if(boundary==='visibility')view.hide(post.target.id);
   else if(boundary==='focus'){view.focus(false);view.render();view.focus(true);}
   else nodes(view.render()).find(node=>node.type==='TextInput').props.onChangeText('다른 검색');
@@ -182,4 +238,16 @@ test('layout scope invalidates retained writes and reads before passive focus cl
   const view=screen();const retained=await retainedActions(view);view.account('other-account');view.render({deferEffects:true});
   for(const action of ['remove','create','assign','rename','delete','compare']){retained[action]();await settle();assert.equal(view.calls.some(call=>writeNames.has(call.name)||call.name==='loadPublicWebshop'),false,action);}
   view.flushPassive();await settle();view.render();assert.equal(view.feedback.includes('success'),false);view.unmount();
+});
+
+test('an empty kind names that kind and offers the whole list (QA A-saved-02)', async () => {
+  const view=screen({loadSavedItems:async()=>page([])});view.render();await settle();
+  control(view.render(),'saved.filter.users').props.onPress();view.render();await settle();
+  const empty=()=>nodes(view.render()).find(node=>node.type==='StateCard');
+  assert.equal(empty().props.title,'저장한 사람이 없어요');
+  assert.equal(empty().props.analyticsId,'saved.filter.all');
+  empty().props.onAction();view.render();await settle();
+  assert.equal(view.calls.filter(call=>call.name==='loadSavedItems').at(-1).args[0].filter,'all');
+  assert.equal(empty().props.title,'아직 저장한 항목이 없어요');
+  view.unmount();
 });

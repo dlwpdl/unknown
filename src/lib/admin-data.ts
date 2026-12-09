@@ -138,9 +138,21 @@ export type AdminSafetyAlert = {
 export type AdminSharedSessionUser = { id: string; nickname: string; account_type: string; last_seen: string; comments: number; posts: number };
 export type AdminSharedSessionGroup = { ip: string; user_agent: string | null; same_device: boolean; user_count: number; first_seen: string; last_seen: string; users: AdminSharedSessionUser[] };
 
+/** Numbers only, operated characters and staff/test accounts left out (get_admin_real_people). */
+export type AdminRealPeople = {
+  generatedAt: string;
+  members: number;
+  visitDays: { none: number; one: number; twoToThree: number; fourToSeven: number; eightToFourteen: number; fifteenPlus: number };
+  weekFour: { eligible: number; returned: number };
+  signups: { total: number; onTheirOwn: number };
+  replyWeeks: { week: string; posts: number; replied: number; medianMinutes: number | null; due: number; unanswered: number }[];
+};
+
 export type AdminDashboardData = {
   counts: AdminCounts;
   deltas?: AdminCountDeltas;
+  /** Missing when the server has not been updated yet; the overview says so instead of blocking the console. */
+  realPeople?: AdminRealPeople;
   sharedSessions: AdminSharedSessionGroup[];
   safetyAlerts: AdminSafetyAlert[];
   profiles: AdminProfile[];
@@ -283,6 +295,7 @@ export async function loadAdminSharedSessions(client: SupabaseClient, days = 30)
 export async function loadAdminDashboard(client: SupabaseClient): Promise<AdminDashboardData> {
   await logAdminAccess(client, 'dashboard');
   const sharedSessions = loadAdminSharedSessions(client).catch(() => [] as AdminSharedSessionGroup[]);
+  const realPeople = Promise.resolve(client.rpc('get_admin_real_people')).then(({ data, error }) => error ? undefined : data as AdminRealPeople, () => undefined);
 
   const [reports, profiles, posts, conversations, messages, actions, safety, reportCount, openCount, profileCount, postCount, messageCount, safetyPending, safetyHigh] =
     await Promise.all([
@@ -348,6 +361,7 @@ export async function loadAdminDashboard(client: SupabaseClient): Promise<AdminD
       safetyHigh: safetyHigh.count ?? 0,
     },
     deltas,
+    realPeople: await realPeople,
     sharedSessions: await sharedSessions,
     safetyAlerts: loadedAlerts,
     reports: loadedReports,
@@ -363,7 +377,7 @@ export async function loadAdminDashboard(client: SupabaseClient): Promise<AdminD
 
 export async function loadMoreAdminData(
   client: SupabaseClient,
-  section: Exclude<AdminSection, 'overview' | 'analytics' | 'webshops' | 'ticketmaster' | 'merchants' | 'creators' | 'campaigns' | 'benefits' | 'meetups' | 'trending' | 'errors'>,
+  section: Exclude<AdminSection, 'overview' | 'analytics' | 'webshops' | 'ticketmaster' | 'merchants' | 'creators' | 'campaigns' | 'benefits' | 'meetups' | 'quests' | 'trending' | 'errors'>,
   offset: number,
 ): Promise<AdminSectionPage> {
   await logAdminAccess(client, section);
@@ -464,6 +478,52 @@ export async function loadAdminMerchantReviewReplyContent(client: SupabaseClient
   if (result.error) throw result.error;
   return result.data;
 }
+// 렌트 신뢰: posts three people reported (held until an admin decides) and room check photos waiting for review.
+export type AdminHeldListing = {
+  id: string; title: string; body: string; category: 'housing' | 'jobs' | 'used'; cityId: string; price: number | null;
+  authorId: string; nickname: string; heldAt: string; authorFraudCount: number;
+  reports: { reason: string; details: string | null; createdAt: string }[];
+};
+export type AdminListingPhotoCheck = { postId: string; title: string; cityId: string; price: number | null; authorId: string; nickname: string; photoPath: string; submittedAt: string };
+export async function loadAdminHeldListings(client: SupabaseClient): Promise<AdminHeldListing[]> {
+  return dataOrThrow<AdminHeldListing[]>(await client.rpc('get_admin_held_listings'));
+}
+export async function resolveAdminHeldListing(client: SupabaseClient, postId: string, action: 'restore' | 'remove' | 'fraud') {
+  const result = await client.rpc('resolve_held_listing', { p_post_id: postId, p_action: action });
+  if (result.error) throw new Error(result.error.message);
+}
+export async function loadAdminListingPhotoChecks(client: SupabaseClient): Promise<AdminListingPhotoCheck[]> {
+  return dataOrThrow<AdminListingPhotoCheck[]>(await client.rpc('get_admin_listing_photo_checks'));
+}
+// Every open is logged on the server (storage policy), and the link lasts five minutes.
+export async function loadAdminListingCheckUrl(client: SupabaseClient, path: string): Promise<string> {
+  const result = await client.storage.from('listing-checks').createSignedUrl(path, 300);
+  if (result.error) throw result.error;
+  if (!result.data?.signedUrl) throw new Error('LISTING_CHECK_UNAVAILABLE');
+  return result.data.signedUrl;
+}
+export async function reviewAdminListingPhotoCheck(client: SupabaseClient, postId: string, verified: boolean) {
+  const result = await client.rpc('review_listing_photo_check', { p_post_id: postId, p_verified: verified });
+  if (result.error) throw new Error(result.error.message);
+}
+
+// 생활 서비스 가격 제보 (20261208120000_service_price_reports.sql): the sender stays hidden; every receipt open is logged.
+export type AdminServicePriceReport = { id: string; cityId: string; serviceId: string; serviceName: string | null; sub: string; item: string; unit: string;
+  price: number; tax: 'included' | 'extra'; paidOn: string; photoPath: string; createdAt: string; current: number | null; senderApproved: number };
+export async function loadAdminServicePriceReports(client: SupabaseClient): Promise<AdminServicePriceReport[]> {
+  return dataOrThrow<AdminServicePriceReport[]>(await client.rpc('get_admin_service_price_reports'));
+}
+export async function loadAdminServiceReceiptUrl(client: SupabaseClient, path: string): Promise<string> {
+  const result = await client.storage.from('service-price-receipts').createSignedUrl(path, 300);
+  if (result.error) throw result.error;
+  if (!result.data?.signedUrl) throw new Error('SERVICE_RECEIPT_UNAVAILABLE');
+  return result.data.signedUrl;
+}
+export async function reviewAdminServicePriceReport(client: SupabaseClient, id: string, approve: boolean, note?: string) {
+  const result = await client.rpc('review_admin_service_price_report', { p_id: id, p_approve: approve, p_note: note ?? null });
+  if (result.error) throw new Error(result.error.message);
+}
+
 export async function loadAdminMerchantReceiptUrl(client: SupabaseClient, path: string): Promise<string> {
   const result = await client.storage.from('merchant-review-receipts').createSignedUrl(path, 300);
   if (result.error) throw result.error;

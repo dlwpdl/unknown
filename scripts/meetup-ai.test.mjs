@@ -8,6 +8,11 @@ import { chillingProfilePreview } from '../src/lib/chilling-data.ts';
 import { meetupAllowed, isFestivalEvent, ticketmasterReference } from '../supabase/functions/_shared/ticketmaster.ts';
 import * as designSystem from '../src/constants/design-system.ts';
 import * as chilling from '../src/lib/chilling.ts';
+import * as chillingDate from '../src/lib/chilling-date.ts';
+import * as meetupDraft from '../src/lib/meetup-create-draft.ts';
+import * as infoCells from '../src/lib/meetup-info-cells.ts';
+import * as meetupTopics from '../src/lib/meetup-topics.ts';
+import * as meetupQuick from '../src/lib/meetup-quick.ts';
 import { translateUi, translationsFor } from '../src/i18n/index.ts';
 
 import { splitEventMeetupBody, visibleMeetupBody, meetupDestination } from './test-meetup-source-imports.mjs';
@@ -36,7 +41,10 @@ const generated = { categorySlug: 'meetup', title: '함께 산책해요', body: 
 export const nodes = tree => !tree || typeof tree !== 'object' ? [] : [tree, ...[tree.props?.children].flat(Infinity).flatMap(nodes)];
 
 export function form({ params = {}, sourceEvent, catalogReady = true, membership = {}, loadProfile, create, chooseKind = true, language = 'ko', themeOverride } = {}) {
+  // A generic entry now opens on the kind cards; flows that test the full steps arrive the way a requested kind does.
+  const effectiveParams = chooseKind && !params.kind && !params.placeId && !params.placeCityId && !params.ticketmasterEventId && !params.ticketmasterCityId ? { ...params, kind: 'once' } : params;
   const slots = [], requests = [], writes = [], feedback = [], layouts = [], effects = [], alerts = [], routes = [], profileReads = [], updates = [], events = [];
+  let guard;
   let at = 0, focused, focusCleanup;
   let catalog = catalogReady ? JSON.parse(readFileSync(new URL('../src/lib/city-places.catalog.json', import.meta.url), 'utf8')) : null;
   const destinations = {};
@@ -69,22 +77,26 @@ export function form({ params = {}, sourceEvent, catalogReady = true, membership
     },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'web' }, StyleSheet: { create: x => x, hairlineWidth: 1 }, Alert: { alert: (...args) => alerts.push(args) }, DeviceEventEmitter: { emit: value => events.push(value) } },
-    'expo-router': { useLocalSearchParams: () => params, useFocusEffect: callback => { focused = callback; }, usePreventRemove() {}, useRouter: () => ({ replace: path => routes.push(path), push: path => routes.push(path) }) },
+    'expo-router': { useLocalSearchParams: () => effectiveParams, useFocusEffect: callback => { focused = callback; }, usePreventRemove(when) { guard = when; }, useRouter: () => ({ replace: path => routes.push(path), push: path => routes.push(path) }) },
     'react-native-reanimated': { useReducedMotion: () => true },
     '@/hooks/use-language': { useLanguage: () => ({ language, tr: (s, ...args) => translateUi(language, s, ...args), t }) },
-    '@/hooks/use-theme': { useTheme: () => theme },
+    '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null }, '@/hooks/use-theme': { useTheme: () => theme },
     '@/lib/auth': { useAuth: () => ({ isAuthed: true, me: { id: 'host' }, isAdmin: false }) },
     '@/lib/community-city': { useCommunityCity: () => ({ city: { id: 'vancouver', name: '밴쿠버' } }) },
     '@/lib/membership-provider': { useMembership: () => ({ membership, refresh() {} }) },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
     '@/lib/supabase': { supabase: { functions: { invoke: (...args) => new Promise((resolve, reject) => requests.push({ args, resolve, reject })) } } },
+    '@/components/live-bubbles': { useNow: () => Date.now() },
     '@/lib/chilling-data': { chillingProfilePreview, getChillingError: error => error.message, getChillingErrorCode: error => error.message, loadChillingProfile: async (_client, preview) => { profileReads.push(preview); return loadProfile ? loadProfile(hostProfile) : hostProfile; }, createChillingEvent: async (_client, value) => { writes.push(value); return create ? create(value) : 'new-meetup'; } },
-    '@/lib/chilling': chilling,
+    '@/lib/chilling': chilling, '@/lib/chilling-date': chillingDate, '@/lib/meetup-info-cells': infoCells, '@/lib/meetup-topics': meetupTopics, '@/lib/meetup-quick': meetupQuick,
     '@/lib/community-data': { getCommunityActionError: () => null, MEETUPS_CHANGED_EVENT: 'meetups.changed' },
     '@/lib/behavior-analytics': { behavior() {} },
+    '@/lib/meetup-create-draft': meetupDraft,
+    '@react-native-async-storage/async-storage': { __esModule: true, default: { async getItem() { return null; }, async setItem() {}, async removeItem() {} } },
     '@/components/relationship-slot-card': { relationshipSlotData: () => ({ available: 3, active: 0, limit: 3 }) },
+    '@/components/disclosure': { Disclosure: 'Disclosure', animateLayout() {} },
     '@/lib/ai-draft': aiDraft, '@/lib/meetup-ai': { splitEventMeetupBody },
-    '@/lib/meetup-destination': destinations, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 },
+    '@/lib/meetup-destination': destinations, '@/lib/event-videos': { eventPhoto: event => event.image ?? null }, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 },
     '@/lib/mock': { CITIES: [{ id: 'vancouver', name: '밴쿠버', state: 'open' }, { id: 'toronto', name: '토론토', state: 'open' }] },
     '@/constants/theme': { Depth: { control: {} }, Spacing: { two: 8, three: 16, five: 32 } },
     '@/constants/design-system': designSystem,
@@ -103,9 +115,24 @@ export function form({ params = {}, sourceEvent, catalogReady = true, membership
   const find = key => nodes(render()).find(n => n.props?.analyticsId === key || n.props?.accessibilityLabel === key);
   const openAssistance = () => { const toggle = find('meetup-create.assistance'); if (toggle && !toggle.props.accessibilityState.expanded) toggle.props.onPress(); };
   const edit = (label, value) => { if (label === '모임 주제') openAssistance(); const input = find(label); assert.ok(input, label); input.props.onChangeText(value); };
+  // Opening goes through three steps; 다음 is pressed while it is lit, so a step that is not filled hands back its (disabled) 다음 button.
+  const submitButton = () => {
+    for (let i = 0; i < 3; i++) { const next = find('meetup.create.next'); if (!next || next.props.disabled) break; next.props.onPress(); }
+    return find('meetup.create.submit') ?? find('meetup.create.next');
+  };
+  const seats = target => {
+    for (let i = 0; i < 100; i++) {
+      const stepper = nodes(render()).find(n => n.props?.accessibilityRole === 'adjustable');
+      const now = stepper.props.accessibilityValue.now;
+      if (now === target) return;
+      const button = find(now < target ? '한 명 늘리기' : '한 명 줄이기');
+      if (button.props.disabled) return;
+      button.props.onPress();
+    }
+  };
   if (chooseKind) nodes(render()).find(node => node.type === 'MeetupKindSwitch')?.props.onChange('once');
   const flushEffects = () => effects.splice(0).forEach(effect => effect());
-  return { render, find, edit, openAssistance, requests, writes, feedback, alerts, routes, profileReads, updates, events, unmount: () => { focusCleanup?.(); unmount?.(); }, focus: () => { focusCleanup?.(); focusCleanup = focused?.(); }, blur: () => focusCleanup?.(), loadEvent: flushEffects, changeProfileRevision: revision => { hostProfile = { ...hostProfile, revision }; }, removeProfile: () => { hostProfile = null; },
+  return { guarded: () => guard, render, find, edit, submitButton, seats, openAssistance, requests, writes, feedback, alerts, routes, profileReads, updates, events, unmount: () => { focusCleanup?.(); unmount?.(); }, focus: () => { focusCleanup?.(); focusCleanup = focused?.(); }, blur: () => focusCleanup?.(), loadEvent: flushEffects, changeProfileRevision: revision => { hostProfile = { ...hostProfile, revision }; }, removeProfile: () => { hostProfile = null; },
     hydrateCatalog: () => { catalog = JSON.parse(readFileSync(new URL('../src/lib/city-places.catalog.json', import.meta.url), 'utf8')); render(); flushEffects(); },
     preview: () => nodes(render()).find(n => typeof n.type === 'string' && n.type === 'MeetupAiDraftPreview'),
     generate: () => { openAssistance(); find('app_meetup-create.ai-draft').props.onPress(); },
@@ -113,28 +140,85 @@ export function form({ params = {}, sourceEvent, catalogReady = true, membership
 }
 const settle = () => new Promise(setImmediate);
 
-test('generic creation requires an explicit type, while a valid type handoff initializes the form', async () => {
+test('generic creation opens on the kind cards, while a valid type handoff initializes the form', async () => {
   const app = form({ chooseKind: false });
-  assert.equal(nodes(app.render()).find(node => node.type === 'MeetupKindSwitch').props.value, null);
-  app.edit('모임 제목', '산책'); app.edit('모임 소개', '함께 걸어요');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
-  assert.equal(app.writes.length, 0); assert.equal(app.profileReads.length, 0);
-  assert.ok(nodes(app.render()).some(node => node.props?.accessibilityRole === 'alert'));
-  nodes(app.render()).find(node => node.type === 'MeetupKindSwitch').props.onChange('group');
+  const cards = () => nodes(app.render()).find(node => node.type === 'MeetupEntryCards');
+  assert.ok(cards() && !nodes(app.render()).some(node => node.type === 'MeetupQuickFields'));
+  cards().props.onChoose('group');
   assert.equal(nodes(app.render()).find(node => node.type === 'MeetupKindSwitch').props.value, 'group');
+  assert.ok(!cards());
   const handoff = form({ params: { kind: 'group' }, chooseKind: false });
   assert.equal(nodes(handoff.render()).find(node => node.type === 'MeetupKindSwitch').props.value, 'group');
   assert.ok(handoff.find('활동 주기'));
   const malformed = form({ params: { kind: ['once', 'group'] }, chooseKind: false });
-  assert.equal(nodes(malformed.render()).find(node => node.type === 'MeetupKindSwitch').props.value, null);
+  assert.ok(nodes(malformed.render()).some(node => node.type === 'MeetupEntryCards'));
 });
 
-test('host form starts with readable sections while optional help and advanced settings remain accessible', () => {
+test('the one-screen 칠링 opens a normal meetup with its defaults through the same create call', async () => {
+  const app = form({ chooseKind: false });
+  const quick = () => nodes(app.render()).find(node => node.type === 'MeetupQuickFields');
+  nodes(app.render()).find(node => node.type === 'MeetupEntryCards').props.onChoose('once');
+  assert.ok(quick() && !nodes(app.render()).some(node => node.type === 'MeetupEntryCards'));
+  const submit = () => app.find('meetup.create.quick.submit');
+  app.focus(); await settle();
+  assert.equal(submit().props.disabled, true);
+  quick().props.onTitle('퇴근하고 노을 보러 갈래요?');
+  await settle();
+  assert.equal(quick().props.profile.consent, false);
+  assert.equal(submit().props.disabled, true);
+  quick().props.profile.onConsent();
+  assert.equal(submit().props.disabled, false);
+  submit().props.onPress(); await settle();
+  assert.equal(app.writes.length, 1);
+  const { event, title, body, question, access } = app.writes[0];
+  assert.equal(title, '퇴근하고 노을 보러 갈래요?');
+  assert.match(body, /^퇴근하고 노을 보러 갈래요\? 내일 저녁 7시에 만나요\. 같이 하실 분은 신청해 주세요\.$/);
+  assert.equal(question, '어떤 분위기의 모임을 기대하세요?');
+  assert.equal(access, 'public');
+  assert.equal(event.kind, 'once');
+  assert.equal(event.capacity, 6);
+  assert.equal(Date.parse(event.endsAt) - Date.parse(event.startsAt), 2 * 3600000);
+});
+
+test('a topic fills the start template only into empty fields, asks before replacing typed text, and its info cells ride the intro', async () => {
+  const [sports, food] = meetupTopics.MEETUP_TOPICS;
+  const app = form();
+  const picker = () => nodes(app.render()).find(n => n.type === 'MeetupTopicStart');
+  const editor = () => nodes(app.render()).find(n => n.type === 'MeetupInfoCellsEditor');
+  picker().props.onPick(sports);
+  assert.equal(app.find('모임 제목').props.value, sports.title);
+  assert.equal(app.find('모임 소개').props.value, sports.intro);
+  assert.equal(picker().props.ask, null);
+  assert.deepEqual(editor().props.cells, [{ label: '수준', value: '누구나' }, { label: '준비물', value: '' }, { label: '1인 비용', value: '' }]);
+  // Picking again while the fields still hold the template replaces it silently; category follows only where one fits.
+  picker().props.onPick(food);
+  assert.equal(app.find('모임 제목').props.value, food.title); assert.equal(picker().props.ask, null);
+  app.edit('모임 제목', '내 제목');
+  picker().props.onPick(sports);
+  assert.equal(picker().props.ask, sports); assert.equal(app.find('모임 제목').props.value, '내 제목');
+  picker().props.onKeep();
+  assert.equal(picker().props.ask, null); assert.equal(app.find('모임 제목').props.value, '내 제목'); assert.equal(editor().props.cells[0].label, '수준');
+  picker().props.onPick(food); picker().props.onReplace();
+  assert.equal(app.find('모임 제목').props.value, food.title); assert.equal(picker().props.ask, null);
+  editor().props.onChange([{ label: '가게', value: '라멘집' }, { label: '1인 예상 비용', value: '' }, { label: '인원 확정 마감', value: '하루 전' }]);
+  app.focus(); await settle();
+  app.find('meetup-create.host-consent').props.onPress();
+  app.submitButton().props.onPress(); await settle();
+  assert.equal(app.writes.length, 1);
+  assert.equal(app.writes[0].body, `${food.intro}\n\n모임 정보\n가게: 라멘집\n인원 확정 마감: 하루 전`);
+});
+
+test('host form goes what → when and where → who, ending with the host intro, while optional help and advanced settings remain accessible', () => {
   const app = form(), tree = app.render();
-  const headings = nodes(tree).filter(node => node.props?.accessibilityRole === 'header');
-  assert.ok(headings.some(node => node.props.children === '01. 어떤 모임인가요?'));
-  assert.ok(headings.some(node => node.props.children === '02. 언제, 어디서 만나요?'));
-  assert.ok(headings.some(node => node.props.children === '내 모임 프로필'));
+  const headings = nodes(tree).filter(node => node.props?.accessibilityRole === 'header').map(node => node.props.children);
+  assert.ok(headings.includes('어떤 모임인가요?'));
+  assert.ok(headings.includes('언제, 어디서 만나요?'));
+  assert.ok(headings.includes('누구와 함께해요?'));
+  const order = nodes(tree).map(node => node.props?.analyticsId);
+  assert.ok(nodes(tree).findIndex(node => node.props?.accessibilityLabel === '신청할 때 물어볼 질문') < order.indexOf('meetup-create.profile-edit'), 'The host intro and consent sit last, right above the open button.');
+  assert.equal(nodes(tree).find(node => node.type === 'MerchantSteps').props.current, 0);
+  assert.equal(app.find('meetup.create.submit'), undefined, 'The first step shows 다음, not the open button.');
+  assert.ok(order.indexOf('meetup.create.category') < nodes(tree).findIndex(node => node.props?.accessibilityLabel === '모임 제목'), 'Category sits at the top of the first card.');
   assert.equal(app.find('app_meetup-create.ai-draft'), undefined);
   app.openAssistance(); assert.ok(app.find('app_meetup-create.ai-draft'));
   assert.equal(app.find('권장 최소 나이, 만 나이'), undefined);
@@ -156,26 +240,28 @@ test('returning from the shared meetup-profile editor refreshes consent without 
   assert.equal(app.find('meetup-create.host-consent').props.accessibilityState.checked, false);
   assert.equal(app.writes.length, 0, 'Returning or loading a profile must never publish it.');
   app.find('meetup-create.host-consent').props.onPress();
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes[0].hostProfileRevision, 'edited-revision');
   assert.ok(app.profileReads.every(preview => preview === 'hosting'));
 });
 
-test('invalid capacity is shown at the input and fixed CTA, focuses that input, and never opens profile setup', async () => {
+test('invalid capacity is shown at the stepper, scrolls there, and never opens profile setup', async () => {
   const app = form(), moves = [];
-  app.edit('모임 제목', '산책'); app.edit('모임 소개', '함께 산책해요'); app.edit('정원, 2명부터 10명', '11');
+  app.edit('모임 제목', '산책'); app.edit('모임 소개', '함께 산책해요'); app.seats(2);
+  nodes(app.render()).find(node => node.props?.analyticsId === 'meetup.create.category' && node.props.label === '언어교환').props.onPress();
+  assert.equal(app.submitButton().props.analyticsId, 'meetup.create.submit', 'Filled steps lead to the open button.');
   const tree = app.render();
-  const input = app.find('정원, 2명부터 10명');
-  input.props.ref?.({ focus: () => moves.push('focus') });
-  const field = nodes(tree).find(node => node.props?.onLayout && nodes(node).some(child => child.props?.accessibilityLabel === '정원, 2명부터 10명'));
-  field?.props.onLayout({ nativeEvent: { layout: { y: 640 } } });
-  const scroll = nodes(tree).find(node => node.props?.analyticsId === 'app_meetup-create.scrollview.1');
+  // The field's y is relative to its card, so the target is the card's y plus the field's.
+  const [card, field] = nodes(tree).filter(node => node.props?.onLayout && nodes(node).some(child => child.props?.accessibilityLabel === '정원, 2명부터 10명'));
+  card.props.onLayout({ nativeEvent: { layout: { y: 600 } } });
+  field.props.onLayout({ nativeEvent: { layout: { y: 40 } } });
+  const scroll = nodes(tree).find(node => node.props?.analyticsId === 'meetup.create.scroll');
   if (scroll.props.ref) scroll.props.ref.current = { scrollTo: value => moves.push(value.y) };
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
-  assert.deepEqual(moves, [640, 'focus']);
+  app.submitButton().props.onPress(); await settle();
+  assert.deepEqual(moves, [640]);
   const result = app.render();
   assert.equal(nodes(result).filter(node => node.props?.accessibilityRole === 'alert').length, 1, 'A field-owned error is announced once, at its field.');
-  const footer = nodes(result).find(node => node.type === 'View' && node.props?.children?.some?.(child => child?.props?.analyticsId === 'app_meetup-create.pressable.4'));
+  const footer = nodes(result).find(node => node.type === 'View' && node.props?.children?.some?.(child => child?.props?.analyticsId === 'meetup.create.submit'));
   assert.equal(nodes(footer).some(node => node.props?.accessibilityRole === 'alert'), false);
   assert.equal(app.alerts.length, 0); assert.equal(app.writes.length, 0);
 });
@@ -183,7 +269,7 @@ test('invalid capacity is shown at the input and fixed CTA, focuses that input, 
 test('postponing required one-account profile setup explicitly returns to the preserved draft', async () => {
   const app = form(); app.removeProfile();
   app.edit('모임 제목', '내 초안'); app.edit('모임 소개', '나중에 이어서 쓸 소개');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   const prompt = app.alerts.at(-1);
   assert.match(prompt[1], /한 번|하나/);
   const cancel = prompt[2].find(item => item.style === 'cancel');
@@ -208,13 +294,23 @@ test('profile preview reads resolving after blur or unmount cannot update the pr
   assert.equal(app.writes.length, 0); assert.equal(app.routes.length, 0);
 });
 
+test('a created meetup leaves for its post without asking to discard the form', async () => {
+  const app = form({ create: async () => 'created-server-post' });
+  app.focus(); await settle(); app.edit('모임 제목', '산책'); app.edit('모임 소개', '함께 걸어요');
+  app.find('meetup-create.host-consent').props.onPress();
+  app.render(); assert.equal(app.guarded(), true, 'The filled form is protected before it is sent.');
+  app.submitButton().props.onPress(); await settle(); app.render();
+  assert.equal(app.routes.length, 1);
+  assert.equal(app.guarded(), false, 'A guard back on would block the move and invite creating the meetup twice.');
+});
+
 test('a created meetup response cannot navigate or celebrate a form that blurred, refocused, or unmounted, but still refreshes lists', async () => {
   for (const leave of ['blur', 'refocus', 'unmount']) {
     let resolve;
     const app = form({ create: () => new Promise(done => { resolve = done; }) });
     app.focus(); await settle(); app.edit('모임 제목', '산책'); app.edit('모임 소개', '함께 걸어요');
     app.find('meetup-create.host-consent').props.onPress();
-    app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+    app.submitButton().props.onPress(); await settle();
     assert.equal(app.writes.length, 1);
     if (leave === 'unmount') app.unmount();
     else { app.blur(); if (leave === 'refocus') { app.focus(); await settle(); } }
@@ -229,7 +325,7 @@ test('a created meetup response cannot navigate or celebrate a form that blurred
 test('a retained profile-setup action cannot push a new screen after its request loses focus', async () => {
   const app = form(); app.removeProfile(); app.focus(); await settle();
   app.edit('모임 제목', '내 모임'); app.edit('모임 소개', '내 소개');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   const setup = app.alerts.at(-1)[2].find(item => item.style !== 'cancel').onPress;
   app.blur(); app.focus(); await settle(); setup();
   assert.deepEqual(app.routes, []);
@@ -237,15 +333,16 @@ test('a retained profile-setup action cannot push a new screen after its request
 
 test('capacity input and submitted draft use the actual unexpired personal membership limit', async () => {
   const app = form({ membership: { tier: 'plus', expiresAt: new Date(Date.now() + 3600000).toISOString() } });
-  assert.equal(app.find('정원, 2명부터 30명').props.maxLength, 2);
-  app.edit('모임 제목', '큰 모임'); app.edit('모임 소개', '함께 만나요'); app.edit('정원, 2명부터 30명', '30');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  assert.equal(app.find('정원, 2명부터 30명').props.accessibilityValue.max, 30);
+  app.edit('모임 제목', '큰 모임'); app.edit('모임 소개', '함께 만나요'); app.seats(31);
+  assert.equal(app.find('정원, 2명부터 30명').props.accessibilityValue.now, 30, 'The stepper stops at the membership limit.');
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 0, 'Paid capacity never bypasses the per-meetup profile consent.');
   app.find('meetup-create.host-consent').props.onPress();
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes[0].event.capacity, 30);
   const expired = form({ membership: { tier: 'premium', expiresAt: '2020-01-01T00:00:00Z', businessSubscription: { tier: 'premium' } } });
-  assert.equal(expired.find('정원, 2명부터 10명').props.maxLength, 2, 'Business membership and expired personal access do not raise the free limit.');
+  assert.equal(expired.find('정원, 2명부터 10명').props.accessibilityValue.max, 10, 'Business membership and expired personal access do not raise the free limit.');
 });
 
 test('a place invitation keeps its source city and immutable reference through AI and explicit host consent', async () => {
@@ -260,8 +357,8 @@ test('a place invitation keeps its source city and immutable reference through A
   assert.equal(app.requests[0].args[1].body.bodyHint, invitation);
   assert.equal(JSON.stringify(app.requests[0].args).includes(place.sourceUrl), false, 'source metadata stays outside the AI prose');
   app.requests[0].resolve({ data: { draft: generated } }); await settle(); app.preview().props.onApply();
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle(); assert.equal(app.writes.length, 0);
-  app.find('meetup-create.host-consent').props.onPress(); app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle(); assert.equal(app.writes.length, 0);
+  app.find('meetup-create.host-consent').props.onPress(); app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 1); assert.equal(app.writes[0].cityId, 'toronto');
   assert.ok(app.writes[0].body.endsWith(tail)); assert.equal(meetupDestination.splitPlaceMeetupBody(app.writes[0].body, 'toronto').place.id, place.id);
   assert.equal('placeId' in app.writes[0].event, false, 'the existing SQL event contract is unchanged');
@@ -269,7 +366,7 @@ test('a place invitation keeps its source city and immutable reference through A
 
 test('an invalid destination cannot silently create a meetup in the preferred city', async () => {
   const app = form({ params: { placeId: 'osm:node:999999999999999999', placeCityId: 'vancouver' } });
-  const submit = app.find('app_meetup-create.pressable.4'); assert.equal(submit.props.disabled, true);
+  const submit = app.submitButton(); assert.equal(submit.props.disabled, true);
   await submit.props.onPress(); assert.equal(app.writes.length, 0); assert.equal(app.requests.length, 0);
 });
 
@@ -278,10 +375,10 @@ test('a cold place link unlocks after catalog hydration and preserves edits thro
   const place = catalog.cities.toronto.places.find(item => item.category === 'cafe');
   const tail = `\n\n장소: ${place.name}\n장소 정보: ${place.sourceUrl}`;
   const app = form({ params: { placeId: place.id, placeCityId: 'toronto' }, catalogReady: false });
-  assert.equal(app.find('app_meetup-create.pressable.4').props.disabled, true);
+  assert.equal(app.submitButton().props.disabled, true);
   assert.equal(app.find('모임 소개').props.editable, false);
   app.hydrateCatalog();
-  assert.equal(app.find('app_meetup-create.pressable.4').props.disabled, false);
+  assert.equal(app.submitButton().props.disabled, false);
   assert.equal(app.find('모임 소개').props.editable, true);
   assert.ok(app.find('모임 제목').props.value.includes(place.name));
   assert.ok(app.find('모임 소개').props.value.includes(place.name));
@@ -289,10 +386,10 @@ test('a cold place link unlocks after catalog hydration and preserves edits thro
   app.hydrateCatalog();
   assert.equal(app.find('모임 제목').props.value, '직접 쓴 제목');
   assert.equal(app.find('모임 소개').props.value, '직접 쓴 소개');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 0);
   app.find('meetup-create.host-consent').props.onPress();
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 1);
   assert.equal(app.writes[0].cityId, 'toronto');
   assert.equal(app.writes[0].body, '직접 쓴 소개' + tail);
@@ -315,7 +412,7 @@ test('topic generation renders a preview without publishing or changing form fac
   assert.ok(app.find('모임 소개').props.value.includes(generated.purpose));
   assert.equal(app.find('신청할 때 물어볼 질문').props.value, generated.applicationQuestion);
   assert.deepEqual(nodes(app.render()).filter(n => n.type === 'ChillingDateInput').map(n => n.props.value), before);
-  assert.equal(app.find('정원, 2명부터 10명').props.value, '6');
+  assert.equal(app.find('정원, 2명부터 10명').props.accessibilityValue.now, 6);
   assert.equal(app.writes.length, 0);
 });
 
@@ -361,17 +458,17 @@ test('the schedule waits for a chosen kind and a loaded event, keeps its duratio
   const dates = app => nodes(app.render()).filter(n => n.type === 'ChillingDateInput');
   const generic = form({ chooseKind: false });
   assert.equal(dates(generic).length, 0); assert.equal(nodes(generic.render()).some(n => n.type === 'MeetupPolicyNotice'), false);
-  nodes(generic.render()).find(n => n.type === 'MeetupKindSwitch').props.onChange('once');
-  const [start, end] = dates(generic);
+  const full = form();
+  const [start, end] = dates(full);
   assert.ok([start, end].every(n => Math.abs(n.props.minimumDate.getTime() - Date.now()) < 60000), 'Pickers cannot offer past times.');
   const duration = Date.parse(end.props.value) - Date.parse(start.props.value);
   const later = new Date(Date.parse(start.props.value) + 3 * 86400000).toISOString();
   start.props.onChange(later);
-  assert.equal(Date.parse(dates(generic)[1].props.value) - Date.parse(later), duration);
-  dates(generic)[0].props.onChange(new Date(Date.now() - 3600000).toISOString());
-  generic.find('app_meetup-create.pressable.4').props.onPress(); await settle();
-  assert.equal(generic.writes.length, 0); assert.equal(generic.profileReads.length, 0);
-  assert.equal(nodes(generic.render()).filter(n => n.props?.accessibilityRole === 'alert').length, 1);
+  assert.equal(Date.parse(dates(full)[1].props.value) - Date.parse(later), duration);
+  dates(full)[0].props.onChange(new Date(Date.now() - 3600000).toISOString());
+  full.submitButton().props.onPress(); await settle();
+  assert.equal(full.writes.length, 0); assert.equal(full.profileReads.length, 0);
+  assert.equal(nodes(full.render()).filter(n => n.props?.accessibilityRole === 'alert').length, 1);
 
   const sourceEvent = { id: 'event-race', name: 'Race Festival', country: 'CA', status: 'onsale', startsAt: new Date(Date.now() + 7 * 86400000).toISOString(), ticketUrl: 'https://ticketmaster.ca/example', timeUnconfirmed: false };
   const event = form({ params: { ticketmasterEventId: sourceEvent.id, ticketmasterCityId: 'vancouver' }, sourceEvent });
@@ -380,6 +477,17 @@ test('the schedule waits for a chosen kind and a loaded event, keeps its duratio
   event.loadEvent(); await settle();
   assert.ok(dates(event).every(n => !n.props.disabled));
   assert.equal(dates(event)[0].props.value, sourceEvent.startsAt);
+});
+
+test('a one-time meetup opens at tomorrow 7 p.m. on its city clock and saves the city zone, not the device zone', async () => {
+  const app = form({ chooseKind: false });
+  nodes(app.render()).find(n => n.type === 'MeetupKindSwitch').props.onChange('once');
+  const [start, end] = nodes(app.render()).filter(n => n.type === 'ChillingDateInput');
+  assert.deepEqual([start.props.zone, end.props.zone], ['America/Vancouver', 'America/Vancouver']);
+  assert.equal(start.props.value, chillingDate.defaultMeetupStart('America/Vancouver'));
+  assert.equal(Date.parse(end.props.value) - Date.parse(start.props.value), 3600000);
+  // The old pre-save check against the device zone is gone, so a host in another zone is not sent back.
+  assert.equal(readFileSync(new URL('../src/app/meetup-create.tsx', import.meta.url), 'utf8').includes('resolvedOptions'), false);
 });
 
 test('English hosts get an English event invitation with the fixed reference tail', () => {
@@ -404,10 +512,10 @@ test('the event bridge preserves its seeded schedule and saved source when apply
   app.requests[0].resolve({ data: { draft: generated } }); await settle();
   app.preview().props.onApply();
   assert.deepEqual(nodes(app.render()).filter(n => n.type === 'ChillingDateInput').map(n => n.props.value), before);
-  nodes(app.render()).find(n => n.type === 'RaisedActionButton').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 0, 'first publish only reveals the public host profile');
   app.find('meetup-create.host-consent').props.onPress();
-  nodes(app.render()).find(n => n.type === 'RaisedActionButton').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 1);
   assert.ok(app.writes[0].body.endsWith('\n\n행사 ID: event-example'));
   assert.equal(app.writes[0].event.startsAt, sourceEvent.startsAt);
@@ -416,14 +524,14 @@ test('the event bridge preserves its seeded schedule and saved source when apply
 
 test('publishing requires consent to the current host profile revision', async () => {
   const app = form(); app.edit('모임 제목', '산책해요'); app.edit('모임 소개', '느긋하게 걸어요.');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 0);
   app.find('meetup-create.host-consent').props.onPress(); app.changeProfileRevision('revision-two');
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 0, 'a profile changed elsewhere needs a fresh preview');
   assert.equal(app.find('meetup-create.host-consent').props.accessibilityState.checked, false);
   app.find('meetup-create.host-consent').props.onPress();
-  app.find('app_meetup-create.pressable.4').props.onPress(); await settle();
+  app.submitButton().props.onPress(); await settle();
   assert.equal(app.writes.length, 1);
   assert.equal(app.writes[0].hostProfileRevision, 'revision-two');
 });
@@ -454,7 +562,7 @@ test('an imported event rejects an oversized template atomically and keeps the e
 
 test('a sports category and title chosen during generation are preserved and a result after unmount is ignored', async () => {
   const app = form(); app.edit('모임 주제', '운동'); app.generate(); app.find('meetup-create.advanced').props.onPress();
-  const sports = nodes(app.render()).find(n => n.props?.accessibilityRole === 'radio' && nodes(n).some(child => child.props?.children === '스포츠'));
+  const sports = nodes(app.render()).find(n => n.props?.accessibilityRole === 'radio' && n.props.label === '스포츠');
   sports.props.onPress(); assert.equal(app.find('app_meetup-create.sport'), undefined, 'Sport chips had no persisted effect and were removed.');
   app.edit('모임 제목', '테니스 같이해요');
   app.requests[0].resolve({ data: { draft: generated } }); await settle(); app.preview().props.onApply();
@@ -470,7 +578,7 @@ function previewControl(language, overrides = {}) {
   const exports = {};
   const imports = {
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View', StyleSheet: { create: x => x, hairlineWidth: 1 } },
-    '@/hooks/use-theme': { useTheme: () => ({}) }, '@/hooks/use-language': { useLanguage: () => ({ language }) },
+    '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null }, '@/hooks/use-theme': { useTheme: () => ({}) }, '@/hooks/use-language': { useLanguage: () => ({ language }) },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
     '@/constants/theme': { Depth: { control: {} }, Spacing: { two: 8, three: 16 } }, '@/lib/ai-draft': aiDraft,
   };

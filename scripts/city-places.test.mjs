@@ -1,5 +1,5 @@
 import { withLanguageImports } from './test-language-imports.mjs';
-import { discoveryPlace, placeMapRoute } from '../src/lib/discovery.ts';
+import { DISCOVERY_CATEGORIES, PLACE_SUBCATEGORIES, discoveryMatches, discoveryPlace, placeCategory, placeMapRoute, priceSymbol, webshopApplicable } from '../src/lib/discovery.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -9,11 +9,12 @@ import { createRequire } from 'node:module';
 import ts from 'typescript';
 import * as product from '../src/lib/product-analytics.ts';
 import * as distance from '../src/lib/discovery-sort.ts';
+import { publicPlaceId } from '../src/lib/public-seo.ts';
 
 const root = new URL('../', import.meta.url);
 const citySource = readFileSync(new URL('src/lib/mock.ts', root), 'utf8').split('export const TAGS')[0];
 const cities = [...citySource.matchAll(/id: '([^']+)', name: '([^']+)', englishName: '([^']+)'[^\n]*?province: '([^']+)'/g)]
-  .map(([, id, name, englishName, province]) => ({ id, name, englishName, province }));
+  .map(([, id, name, englishName, province]) => ({ id, name, englishName, province })).filter(city => city.id !== 'seoul');
 const nodes = v => !v || typeof v !== 'object' ? [] : [v, ...Object.values(v).flatMap(nodes)];
 const catalog = () => JSON.parse(readFileSync(new URL('src/lib/city-places.catalog.json', root), 'utf8'));
 const fixtureTime = Math.max(Date.parse(catalog().collectedAt), ...Object.values(catalog().cities)
@@ -50,6 +51,25 @@ function regionalFixture() {
   city.regionalPhotos = [{ ...photos().cities.vancouver[0], placeId: place.id }, { ...photos().cities.vancouver[0], artist: 'Ignored replacement' }];
   return { seed, city, place };
 }
+
+test('Seoul reads as an empty city and the unchanged 11-city server catalog still applies', () => {
+  const seoul = { id: 'seoul', name: '서울', englishName: 'Seoul', province: 'KR' };
+  const api = module('src/lib/city-places.ts', { '@/lib/mock': { CITIES: [...cities, seoul] }, './place-external-ratings': externalRatings() });
+  const empty = () => {
+    for (const read of [api.getCityPlaces, api.getCityRecommendations, api.getCityDiscoveryPlaces, api.getCityBrowsePlaces]) assert.equal(read('seoul').length, 0);
+    assert.equal(api.getCityPlacesCoverage('seoul'), '도심 주변의 장소');
+  };
+  empty();
+  const next = catalog();
+  next.collectedAt = new Date(fixtureTime).toISOString();
+  assert.equal(api.replaceCityPlacesCatalog(next, fixtureNow), true);
+  empty();
+  assert.ok(api.getCityPlaces('toronto').length > 0);
+  const withSeoul = catalog();
+  withSeoul.collectedAt = new Date(fixtureTime + 1000).toISOString();
+  withSeoul.cities.seoul = { coverage: 'city-center', places: [] };
+  assert.throws(() => api.replaceCityPlacesCatalog(withSeoul, fixtureNow), /INVALID_PLACE_CATALOG/);
+});
 
 test('optional regional facts join discovery once without changing legacy base arrays or visited status', () => {
   const { seed, city, place } = regionalFixture(), original = JSON.stringify(city.places), api = data(seed);
@@ -138,6 +158,64 @@ test('invalid extra places cannot change the last valid catalog', () => {
   }
 });
 
+function moreFixture() {
+  const { seed, city, bar } = extraFixture();
+  const more = { ...bar, id: 'osm:node:999999999997', name: 'More fixture cafe', category: 'cafe', sourceUrl: 'https://www.openstreetmap.org/node/999999999997' };
+  delete more.nightlife;
+  city.morePlaces = [more];
+  city.moreRecommendations = [{ placeId: more.id, reason: '창가 자리', sourceUrl: 'https://example.org/cafe', verifiedAt: new Date(fixtureTime - 86_400_000).toISOString() }];
+  city.morePhotos = [{ ...city.extraPhotos[0], placeId: more.id, imageSha256: 'c'.repeat(64) }];
+  return { seed, city, bar, more };
+}
+
+test('more places past the 500 that 1.5.1 accepts join the map, search and detail like extra places', () => {
+  const { seed, bar, more } = moreFixture(), api = data();
+  assert.equal(api.replaceCityPlacesCatalog(seed, fixtureNow), true);
+  const found = api.getCityPlaces('vancouver').find(row => row.id === more.id);
+  assert.equal(found.diningRecommendation.reason, '창가 자리');
+  assert.equal(found.photo.imageSha256, 'c'.repeat(64));
+  assert.ok(api.getCityPlaces('vancouver', 'cafe').some(row => row.id === more.id));
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(row => row.id === more.id));
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(row => row.id === bar.id));
+});
+
+test('invalid more places cannot change the last valid catalog', () => {
+  for (const mutate of [
+    city => { city.morePlaces = null; },
+    city => { city.morePlaces.push({ ...city.places[0] }); },
+    city => { city.morePlaces.push({ ...city.extraPlaces[0] }); },
+    city => { city.morePlaces = Array.from({ length: 4501 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` })); city.moreRecommendations = []; city.morePhotos = []; },
+    city => { city.moreRecommendations[0].placeId = city.extraPlaces[0].id; },
+    city => { city.morePhotos[0].placeId = city.places[0].id; },
+    city => { city.morePhotos[0].license = 'Unknown'; },
+  ]) {
+    const { seed, city } = moreFixture(), api = data(), before = api.cityPlacesRevision();
+    mutate(city);
+    assert.throws(() => api.replaceCityPlacesCatalog(seed, fixtureNow), /INVALID_PLACE_CATALOG/);
+    assert.equal(api.cityPlacesRevision(), before);
+  }
+  const { seed, city } = moreFixture();
+  // 200 + 300 extra + 4,500 more: 5,000 places a city (owner 2026-12-06).
+  city.morePlaces = Array.from({ length: 4500 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
+  city.moreRecommendations = []; city.morePhotos = [];
+  assert.equal(data().replaceCityPlacesCatalog(seed, fixtureNow), true);
+});
+
+test('installed 1.5.1 apps accept a catalog with more places and simply leave them out', () => {
+  // The released 1.5.1 validator, byte for byte (git show v1.5.1:src/lib/city-places.ts); 1.4.4-1.5.0 read cities the same way.
+  const released = () => module('scripts/fixtures/city-places-v1.5.1.ts.txt', { '@/lib/mock': { CITIES: cities }, './place-external-ratings': externalRatings() });
+  const { seed, city, bar, more } = moreFixture();
+  city.morePlaces = Array.from({ length: 500 }, (_, index) => ({ ...more, id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
+  city.morePlaces[0] = more;
+  const old = released();
+  assert.equal(old.replaceCityPlacesCatalog(seed, fixtureNow), true);
+  assert.ok(old.getCityPlaces('vancouver').some(row => row.id === bar.id));
+  assert.ok(!old.getCityPlaces('vancouver').some(row => row.id === more.id));
+  // Even a malformed new field cannot make an installed app drop the whole catalog.
+  Object.assign(city, { morePlaces: 'not a list', moreRecommendations: [{}], morePhotos: null });
+  assert.equal(released().replaceCityPlacesCatalog(seed, fixtureNow), true);
+});
+
 test('regional Openverse photos reuse the existing exact Flickr identity and licence rules', () => {
   const seed = catalog(), city = seed.cities.vancouver;
   const place = { ...city.places[0], id: 'osm:node:9381204484', name: 'Port Coquitlam Cenotaph', address: '2580 Shaughnessy Street, Port Coquitlam, BC', sourceUrl: 'https://www.openstreetmap.org/node/9381204484' };
@@ -148,6 +226,39 @@ test('regional Openverse photos reuse the existing exact Flickr identity and lic
   for (const [field, value] of [['uri','https://live.staticflickr.com/5488/9577330886_201ecb9d5a_b.jpg'], ['licenseUrl','https://creativecommons.org/licenses/by/2.0/'], ['sourceUrl','https://example.org/photos/38601566@N00/9577330885'], ['uri',city.regionalPhotos[0].uri+'?token=untrusted']]) {
     const bad = structuredClone(seed); bad.collectedAt = new Date(fixtureTime + 1000).toISOString(); bad.cities.vancouver.regionalPhotos[0][field] = value;
     assert.throws(() => api.replaceCityPlacesCatalog(bad, fixtureNow), /INVALID_PLACE_CATALOG/);
+  }
+});
+
+test('optional price level and sub-filter values download with the catalog while malformed ones are rejected', () => {
+  const api = data();
+  const next = (patch, time) => { const value = catalog(); value.collectedAt = new Date(time).toISOString(); Object.assign(value.cities.vancouver.places[0], patch); return value; };
+  assert.equal(api.replaceCityPlacesCatalog(next({ priceLevel: 2, subcategories: ['lunch', 'a-later-value'] }, fixtureTime), fixtureNow), true);
+  const place = api.getCityPlaces('vancouver').find(row => row.id === catalog().cities.vancouver.places[0].id);
+  assert.equal(place.priceLevel, 2);
+  assert.deepEqual(Array.from(place.subcategories), ['lunch', 'a-later-value'], 'a later sub-filter name does not reject the catalog');
+  let time = fixtureTime;
+  for (const bad of [{ priceLevel: 0 }, { priceLevel: 5 }, { priceLevel: '2' }, { priceLevel: 1.5 }, { priceLevel: true }, { subcategories: 'lunch' }, { subcategories: [''] },
+    { subcategories: ['x'.repeat(41)] }, { subcategories: Array(13).fill('lunch') }, { subcategories: ['bad\u0000value'] }]) {
+    time += 1000;
+    assert.throws(() => api.replaceCityPlacesCatalog(next(bad, time), fixtureNow), /INVALID_PLACE_CATALOG/, JSON.stringify(bad));
+  }
+});
+
+test('optional opening and outside-trending dates download with their source while malformed ones reject the catalog (owner 2026-11-13)', () => {
+  const api = data();
+  const next = (patch, time) => { const value = catalog(); value.collectedAt = new Date(time).toISOString(); Object.assign(value.cities.vancouver.places[0], patch); return value; };
+  const opened = { on: '2026-11-01', sourceUrl: 'https://example.com/opening' }, hot = { since: '2026-11-05', sourceUrl: 'https://example.com/hot', sourceName: 'Fixture Daily' };
+  assert.equal(api.replaceCityPlacesCatalog(next({ opened, hot }, fixtureTime), fixtureNow), true);
+  const place = api.getCityPlaces('vancouver').find(row => row.id === catalog().cities.vancouver.places[0].id);
+  assert.deepEqual({ ...place.opened }, opened);
+  assert.deepEqual({ ...place.hot }, hot);
+  assert.equal(api.getCityPlaces('vancouver').find(row => row.id === catalog().cities.vancouver.places[1].id).opened, undefined, 'a place without the field has none');
+  let time = fixtureTime;
+  for (const bad of [{ opened: '2026-11-01' }, { opened: { on: '2026-11-31', sourceUrl: opened.sourceUrl } }, { opened: { on: '2026/11/01', sourceUrl: opened.sourceUrl } }, { opened: { on: opened.on } },
+    { opened: { ...opened, sourceUrl: 'http://example.com/opening' } }, { opened: { ...opened, note: 'x' } }, { hot: { ...hot, sourceName: '' } }, { hot: { ...hot, sourceName: 'x'.repeat(81) } },
+    { hot: { ...hot, since: 'soon' } }, { hot: { since: hot.since, sourceUrl: hot.sourceUrl } }, { hot: [] }]) {
+    time += 1000;
+    assert.throws(() => api.replaceCityPlacesCatalog(next(bad, time), fixtureNow), /INVALID_PLACE_CATALOG/, JSON.stringify(bad));
   }
 });
 
@@ -207,6 +318,15 @@ test('a newer daily payload cannot restore selections from an older editorial re
     assert.equal(api.replaceCityPlacesCatalog(old, fixtureNow), false);
     assert.deepEqual(Array.from(api.getCityRecommendations('vancouver'), place => place.id), Array.from(before));
   }
+});
+
+test('a catalog that would not replace the current one skips per-city validation; a newer one is still fully validated', () => {
+  const api = data(), current = catalog();
+  // The same saved/server snapshot again: not newer, so its places are never walked.
+  const same = structuredClone(current); same.cities.vancouver.places[0].sourceUrl = 'http://not-checked.example';
+  assert.equal(api.replaceCityPlacesCatalog(same, fixtureNow), false);
+  const newer = dailyCatalog(); newer.selectionRevision = current.selectionRevision; newer.cities.vancouver.places[0].sourceUrl = 'http://invalid.example';
+  assert.throws(() => api.replaceCityPlacesCatalog(newer, fixtureNow), /INVALID_PLACE_CATALOG/);
 });
 
 test('a newer revision-4 server or cached catalog cannot shrink the shipped Vancouver 50 back to 17', () => {
@@ -389,27 +509,30 @@ function screen(file, params = { cityId: 'toronto' }, dev = true, placeData = da
   let cursor = 0;
   const jsx = (type, props) => ({ type, props });
   const exports = module(file, {
-    react: { useRef: current => ({ current }), useEffect() {}, useLayoutEffect() {}, useCallback: fn => fn,
+    react: { useRef: current => ({ current }), useEffect() {}, useLayoutEffect() {}, useCallback: fn => fn, useMemo: fn => fn(),
       useState(v) { const i = cursor++; if (!(i in states)) states[i] = v; return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next; }]; } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'expo-router': { useIsFocused: () => true, useRouter: () => ({ push: p => routes.push(p), navigate: p => routes.push(p), canGoBack: () => true, back: () => routes.push('back') }), useLocalSearchParams: () => params },
     'react-native': { useWindowDimensions: () => ({ width: 390, fontScale: 1 }), StyleSheet: { create: v => v }, View: 'View', TextInput: 'TextInput', Linking: { openURL: async value => { opened.push(value); } }, Alert: { alert() {} } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    'react-native-reanimated': { __esModule: true, default: { View: 'ReanimatedView' }, FadeIn: { duration: () => 'fade' }, SlideInDown: { duration: () => 'slide' }, useReducedMotion: () => true },
     '@/lib/mock': { CITIES: cities },
     '@/lib/community-city': { useCommunityCity: () => ({ city: cities[0] }) },
     '@/lib/auth': { useAuth: () => ({ isAuthed: false, me: { id: 'anonymous' } }) },
     '@/lib/product-analytics': product,
-    '@/hooks/use-theme': { useTheme: () => ({}) },
+    '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null }, '@/hooks/use-theme': { useTheme: () => ({}) },
     '@/hooks/use-content-visibility': { useContentVisibility: () => hidden },
-    '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: () => ({ error: '' }) },
+    '@/components/place-saves': { PlaceSavedBy: 'PlaceSavedBy', PlaceRelated: 'PlaceRelated', usePlaceSaves: () => null }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: () => ({ error: '' }) }, '@/components/page-header': { PageHeader: 'PageHeader' },
     '@/hooks/use-current-location': { useCurrentLocation: () => currentLocation }, '@/lib/discovery-sort': distance, '@/constants/design-system': { ControlStyles: { pill: {} } }, '@/components/city-popular-places': { NearbyPlacesLocation: 'NearbyPlacesLocation' },
     '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 },
+    '@/hooks/use-place-compose': { usePlaceCompose: () => null },
     '@/hooks/use-place-review-summaries': { usePlaceReviewSummaries: (cityId, ids) => { ratingScopes.push({ cityId, ids }); return {}; } },
     '@/components/place-review-summary': { PlaceReviewSummary: 'PlaceReviewSummary',
       getPlaceReviewRating: (cityId, placeId) => ({ cityId, placeId, score: null, source: null, count: null, externalScore: null }) },
     '@/constants/theme': { Spacing: { one: 4, two: 8, three: 16, four: 24 }, MaxContentWidth: 920 },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: v => feedback.push(v) }) },
-    '@/lib/city-places': placeData, '@/lib/discovery': { placeMapRoute }, '@/lib/post-maps': module('src/lib/post-maps.ts'),
+    '@/lib/city-places': placeData, '@/lib/discovery': { DISCOVERY_CATEGORIES, PLACE_SUBCATEGORIES, placeCategory, placeMapRoute, priceSymbol, webshopApplicable }, '@/lib/post-maps': module('src/lib/post-maps.ts'),
+    '@/lib/public-seo': { publicPlaceId },
     '@/lib/merchant-source': module('src/lib/merchant-source.ts', {
       '../../supabase/functions/_shared/post-links.ts': { safePostLink: value => value },
     }),
@@ -438,6 +561,16 @@ test('the city places entry gives each preview card its own compact rating scope
   cards[0].props.onPress();
   assert.equal(ui.routes.at(-1).pathname, '/map');
   assert.equal(ui.opened.length, 0, 'review entry stays inside Gling');
+});
+test('a later place row between Today posts shows the next three places without the location prompt, and none past the list (owner 2026-11-04)', () => {
+  const ui = screen('src/components/city-popular-places.tsx'), all = data().getCityDiscoveryPlaces('vancouver');
+  const ids = tree => nodes(tree).filter(node => node.props?.analyticsId === 'today.places.place-open').map(card => nodes(card).find(node => node.type === 'PlaceReviewSummary').props.rating.placeId);
+  const first = ui.render({ cityId: 'vancouver' }), second = ui.render({ cityId: 'vancouver', page: 1 });
+  assert.deepEqual(Array.from(ids(second)), Array.from(all.slice(3, 6), place => place.id));
+  assert.equal(ids(first).some(id => ids(second).includes(id)), false, 'no place repeats between rows');
+  assert.ok(nodes(first).some(node => node.props?.analyticsId === 'today.places.locate'));
+  assert.equal(nodes(second).some(node => node.props?.analyticsId === 'today.places.locate'), false, 'the location prompt stays on the first row');
+  assert.equal(ui.render({ cityId: 'vancouver', page: Math.ceil(all.length / 3) }), null, 'a turn past the list is skipped');
 });
 test('real OSM data covers every city with canonical IDs, coordinates and extraction provenance', () => {
   assert.equal(typeof data().getCityPlaces, 'function', 'actual data loader is missing');
@@ -557,8 +690,25 @@ test('native detail searches Google maps by name, available address and Canadian
   assert.notEqual(query, p.latitude + ',' + p.longitude);
   assert.equal(url.searchParams.get('api'), '1');
   assert.equal(url.searchParams.has('query_place_id'), false);
-  nodes(tree).find(n => n.props?.analyticsId === 'places.detail.back').props.onPress();
-  assert.equal(ui.routes.at(-1), 'back'); assert.equal(ui.feedback.at(-1), 'selection');
+  // The back button lives in the shared PageHeader (its press is covered in navigation-back.test.mjs); this screen names it and its fallback.
+  const header = nodes(tree).find(n => n.type === 'PageHeader');
+  assert.equal(header.props.analyticsId, 'places.detail.back');
+  assert.deepEqual(JSON.parse(JSON.stringify(header.props.fallback)), { pathname: '/places', params: { cityId: 'toronto' } });
+});
+test('a place photo opens full screen with its credit and closes again; a guest gets no 정보가 달라요 row', () => {
+  const p = data().getCityPlaces('toronto').find(place => place.photo);
+  const ui = screen('src/app/places/[id].tsx', { cityId: 'toronto', id: p.id });
+  const viewer = tree => nodes(tree).find(n => n.type === 'CityPlacePhoto' && n.props?.contentFit === 'contain');
+  let tree = ui.render();
+  assert.equal(viewer(tree), undefined);
+  assert.equal(nodes(tree).some(n => n.type === 'PlaceCorrection'), false, 'only signed-in members can send corrections');
+  nodes(tree).find(n => n.props?.analyticsId === 'post.photo.open').props.onPress();
+  tree = ui.render();
+  assert.ok(viewer(tree), 'the tapped photo shows whole on the full-screen stage');
+  assert.ok(nodes(tree).filter(n => n.type === 'PostPhotoCredits').length >= 2, 'the credit stays reachable full screen');
+  nodes(tree).find(n => n.props?.analyticsId === 'post.photo.close').props.onPress();
+  assert.equal(viewer(ui.render()), undefined);
+  assert.deepEqual(ui.feedback.slice(-2), ['selection', 'selection']);
 });
 test('places without street addresses still search their names in the correct city, including French and Saint John NB', () => {
   for (const cityId of ['toronto', 'montreal', 'saint-john']) {
@@ -654,7 +804,9 @@ test('list uses each actual place photo and detail retains its credit and named 
   const place = data().getCityPlaces('toronto').find(p => p.photo);
   assert.ok(place);
   const detail = nodes(screen('src/app/places/[id].tsx', { cityId: 'toronto', id: place.id }).render());
-  assert.ok(detail.some(n => n.type === 'CityPlacePhoto' && n.props.place.id === place.id));
+  const hero = detail.find(n => n.type === 'CityPlacePhoto' && n.props.place.id === place.id);
+  assert.ok(hero);
+  assert.equal(hero.props.contentFit, undefined, 'the detail photo fills its frame with the default cover fit (QA Q18)');
   const credit = detail.find(n => n.type === 'PostPhotoCredits');
   assert.ok(credit);
   for (const value of [place.photo.artist, place.photo.sourceUrl, place.photo.license, place.photo.licenseUrl]) {
@@ -683,8 +835,8 @@ function photoModule(imports = {}) {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { useWindowDimensions: () => ({ width: 390, fontScale: 1 }), StyleSheet: { create: v => v, absoluteFill: {} }, View: 'View' },
     'expo-image': { Image: 'Image' },
-    'expo-symbols': { SymbolView: 'SymbolView' },
-    '@/hooks/use-theme': { useTheme: () => ({}) },
+    'expo-symbols': { SymbolView: 'SymbolView' }, '@/components/symbol-view': { SymbolView: 'SymbolView' },
+    '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null }, '@/hooks/use-theme': { useTheme: () => ({}) },
     ...imports,
   });
 }
@@ -907,6 +1059,66 @@ test('saved DB photo and rating metadata is applied together on the next catalog
   assert.equal(ratingsApi.getPlaceExternalRatings(rating.cityId, rating.placeId)[0].count, rating.count + 12);
 });
 
+// What get_city_place_catalog_city returns: the catalog's top-level fields with only that city's rows.
+function citySlice(full, cityId) {
+  const one = group => group && { ...group, cities: Object.hasOwn(group.cities, cityId) ? { [cityId]: group.cities[cityId] } : {} };
+  const out = { ...structuredClone(full), cities: { [cityId]: structuredClone(full.cities[cityId]) } };
+  if (full.externalRatings) out.externalRatings = full.externalRatings.filter(row => row.cityId === cityId);
+  if (full.photoCatalog) out.photoCatalog = { ...one(full.photoCatalog), ...(full.photoCatalog.additionalCatalog && { additionalCatalog: one(full.photoCatalog.additionalCatalog) }),
+    ...(full.photoCatalog.flickrCatalog && { flickrCatalog: one(full.photoCatalog.flickrCatalog) }) };
+  return out;
+}
+
+test('one city downloaded on its own replaces only that city', () => {
+  const ratings = JSON.parse(readFileSync(new URL('src/lib/place-external-ratings.json', root), 'utf8'));
+  const full = dailyCatalog(); full.photoCatalog = structuredClone(photos());
+  const row = full.photoCatalog.cities.toronto[0];
+  full.photoCatalog.cities.toronto = full.photoCatalog.cities.toronto.map(photo => photo.placeId === row.placeId ? { ...photo, imageSha256: 'e'.repeat(64) } : photo);
+  const rating = ratings.find(r => r.cityId === 'toronto'), other = ratings.find(r => r.cityId === 'vancouver');
+  full.externalRatings = [{ ...rating, count: rating.count + 7 }, other];
+  const { seed, city: vancouver, more } = moreFixture();
+  // Toronto's slice is a day newer and carries a 4,500-place tail (5,000 a city).
+  full.cities.toronto.morePlaces = [{ ...more, cityId: 'toronto', id: 'osm:node:999999999996', sourceUrl: 'https://www.openstreetmap.org/node/999999999996' }];
+  const ratingsApi = externalRatings(), api = module('src/lib/city-places.ts', { '@/lib/mock': { CITIES: cities }, './place-external-ratings': ratingsApi });
+  const vancouverBefore = JSON.stringify(api.getCityPlaces('vancouver')), revision = api.cityPlacesRevision();
+  const otherCount = ratingsApi.getPlaceExternalRatings(other.cityId, other.placeId)[0].count;
+  const toronto = citySlice(full, 'toronto');
+  assert.deepEqual(Object.keys(toronto.cities), ['toronto']);
+  assert.equal(api.replaceCityPlacesCatalog(toronto, fixtureNow), true);
+  assert.equal(api.cityPlacesRevision(), revision + 1);
+  assert.ok(api.getCityDiscoveryPlaces('toronto').some(place => place.id === 'osm:node:999999999996'));
+  assert.equal(api.getCityPlaces('toronto').find(p => p.id === row.placeId).photo.imageSha256, 'e'.repeat(64));
+  assert.equal(ratingsApi.getPlaceExternalRatings(rating.cityId, rating.placeId)[0].count, rating.count + 7);
+  // Vancouver keeps its own places and ratings until its own slice arrives.
+  assert.equal(JSON.stringify(api.getCityPlaces('vancouver')), vancouverBefore);
+  assert.equal(ratingsApi.getPlaceExternalRatings(other.cityId, other.placeId)[0].count, otherCount);
+  // The same slice again is not newer; an older Vancouver slice is still newer than Vancouver's bundled copy.
+  assert.equal(api.replaceCityPlacesCatalog(citySlice(full, 'toronto'), fixtureNow), false);
+  seed.collectedAt = new Date(fixtureTime - 1000).toISOString();
+  assert.equal(api.replaceCityPlacesCatalog(citySlice(seed, 'vancouver'), fixtureNow), true);
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(place => place.id === more.id));
+  assert.ok(api.getCityDiscoveryPlaces('toronto').some(place => place.id === 'osm:node:999999999996'));
+  assert.equal(vancouver.morePlaces.length, 1);
+  // A whole catalog no newer than a city already applied is not taken over it.
+  assert.equal(api.replaceCityPlacesCatalog(dailyCatalog(), fixtureNow), false);
+});
+
+test('a city slice with wrong rows leaves every city unchanged', () => {
+  const ratings = JSON.parse(readFileSync(new URL('src/lib/place-external-ratings.json', root), 'utf8'));
+  for (const bad of ['unknownCity', 'otherCityRating', 'photoForOtherCity', 'tooManyMore']) {
+    const full = dailyCatalog(); full.photoCatalog = structuredClone(photos());
+    const toronto = citySlice(full, 'toronto');
+    if (bad === 'unknownCity') toronto.cities = { atlantis: toronto.cities.toronto };
+    if (bad === 'otherCityRating') toronto.externalRatings = [ratings.find(r => r.cityId === 'vancouver')];
+    if (bad === 'photoForOtherCity') toronto.photoCatalog.cities.vancouver = full.photoCatalog.cities.vancouver;
+    if (bad === 'tooManyMore') toronto.cities.toronto.morePlaces = Array.from({ length: 4501 }, (_, index) => ({ ...toronto.cities.toronto.places[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
+    const api = data(), before = api.cityPlacesRevision(), places = JSON.stringify(api.getCityPlaces('toronto'));
+    assert.throws(() => api.replaceCityPlacesCatalog(toronto, fixtureNow), /INVALID_PLACE_CATALOG/, bad);
+    assert.equal(api.cityPlacesRevision(), before, bad);
+    assert.equal(JSON.stringify(api.getCityPlaces('toronto')), places, bad);
+  }
+});
+
 test('unsafe DB photo paths, wrong identities and invalid ratings leave the whole catalog unchanged', () => {
   for (const bad of ['imageHost', 'artistControl', 'photoIdentity', 'duplicatePhoto', 'ratingCount', 'ratingIdentity']) {
     const next = dailyCatalog(), oldPhotos = photos(); next.photoCatalog = structuredClone(oldPhotos);
@@ -944,9 +1156,10 @@ test('a verified optional Flickr catalog fills only missing photos and preserves
   assert.equal(api.getCityPlaces('toronto').find(p => p.id === supplementary.placeId).photo?.uri, supplementary.uri);
   assert.equal(api.getCityPlaces('toronto').find(p => p.id === original.placeId).photo.uri, original.uri);
   const detail = nodes(screen('src/app/places/[id].tsx', { cityId: 'toronto', id: supplementary.placeId }, false, api).render());
-  assert.ok(detail.find(node => node.type === 'PostPhotoCredits').props.credits.includes(supplementary.title));
-  assert.ok(detail.some(node => node.type === 'ThemedText' && typeof node.props.children === 'string'
-    && node.props.children.includes('Openverse로 찾은 사진') && node.props.children.includes('인증하거나 보증하지 않아요')));
+  const credits = detail.find(node => node.type === 'PostPhotoCredits').props.credits;
+  assert.ok(credits.includes(supplementary.title));
+  // 장소 상세 A안 (owner 2026-11-11): the Openverse note sits with the photo's other credits.
+  assert.ok(credits.includes('Openverse로 찾은 사진') && credits.includes('인증하거나 보증하지 않아요'));
 });
 
 
@@ -973,7 +1186,7 @@ test('direct Flickr photos keep their provenance and preserve both legacy photo 
   assert.equal(places.find(place => place.id === original.placeId).photo?.uri, original.uri);
   const detail = nodes(screen('src/app/places/[id].tsx', { cityId: 'toronto', id: direct.placeId }, false, api).render());
   const credits = detail.find(node => node.type === 'PostPhotoCredits').props.credits;
-  for (const value of [direct.title, direct.artist, direct.sourceUrl, direct.licenseUrl, '사진은 촬영 시점의 모습']) assert.ok(credits.includes(value));
+  for (const value of [direct.title, direct.artist, direct.sourceUrl, direct.licenseUrl, '사진은 찍은 때의 모습']) assert.ok(credits.includes(value));
   assert.equal(detail.some(node => node.type === 'ThemedText' && typeof node.props.children === 'string'
     && node.props.children.includes('Openverse로 찾은 사진')), false);
 });
@@ -1095,13 +1308,14 @@ test('actual Expo production compiled PlacesList updates on a catalog-only revis
   'react/jsx-runtime':{jsx,jsxs:jsx},
   'expo-router':{useLocalSearchParams:()=>params,useRouter:()=>router},
   'react-native':{View:'View',TextInput:'TextInput',StyleSheet:{create:v=>v}},
+  'react-native-reanimated':{__esModule:true,default:{View:'ReanimatedView'},useReducedMotion:()=>true},
   '@/hooks/use-language':{useLanguage:()=>({tr:(s,...v)=>s.replace(/\{(\d+)\}/g,(_,i)=>v[i]),language:'en',locale:'en-CA'})},
   '@/hooks/use-theme':{useTheme:()=>theme},
   '@/hooks/use-city-places':{useCityPlacesRevision(){subscribers.add(current);return revision;}},
   '@/lib/community-city':{useCommunityCity:()=>({city})},'@/lib/mock':{CITIES:[city]},
   '@/hooks/use-current-location':{useCurrentLocation:()=>({fix:null,status:'permission',busy:false,canAskAgain:true,request:async()=>{}})},
   '@/lib/discovery-sort':distance,
-  '@/lib/city-places':{getCityDiscoveryPlaces:()=>catalog,getCityBrowsePlaces:()=>catalog,getCityPlacesCoverage:()=>'',CITY_PLACES_COLLECTED_AT:'2026-10-23'},
+  '@/lib/city-places':{getCityDiscoveryPlaces:()=>catalog,getCityBrowsePlaces:()=>catalog,getCityPlacesCoverage:()=>'',placeMatchesQuery:(place,query)=>`${place.name} ${place.address}`.toLowerCase().includes(query.trim().toLowerCase()),CITY_PLACES_COLLECTED_AT:'2026-10-23'},
   '@/hooks/use-place-review-summaries':{usePlaceReviewSummaries:()=>ratings},
   '@/components/place-review-summary':{getPlaceReviewRating:()=>({score:null}),PlaceReviewSummary:'PlaceReviewSummary'},
   '@/lib/interaction-feedback':{useInteractionFeedback:()=>({play(){}})},
@@ -1117,4 +1331,206 @@ test('actual Expo production compiled PlacesList updates on a catalog-only revis
  // Match React's cached-element bailout, while external-store subscribers update independently.
  for(const fn of [...subscribers]){if(fn===exports.default)rootRender();else if(fn===childElement.type)tree=render(fn,childElement.props);}
  assert.deepEqual(ids(),['replacement-first','newly-added'],'catalog-only refresh must reach rows without city, fix, query or category changes');
+});
+
+test('G2 place intro: a sourced intro reaches the place, a bad one rejects the whole catalog', () => {
+  const api = data(), next = dailyCatalog(), id = next.cities.toronto.places[0].id;
+  next.cities.toronto.places[0].intro = { vibe: '조용한 동네 카페', order: '라테', sourceUrl: 'https://example.ca/menu' };
+  assert.equal(api.replaceCityPlacesCatalog(next, fixtureNow), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.getCityPlaces('toronto').find(place => place.id === id).intro)), next.cities.toronto.places[0].intro);
+  for (const intro of [{ vibe: 'x', sourceUrl: 'http://example.ca/' }, { sourceUrl: 'https://example.ca/' }, { vibe: 'x'.repeat(161), sourceUrl: 'https://example.ca/' }, { vibe: 'a\u0000b', sourceUrl: 'https://example.ca/' }, null]) {
+    const fresh = data(), original = JSON.stringify(fresh.getCityPlaces('toronto')), bad = dailyCatalog(); bad.cities.toronto.places[0].intro = intro;
+    assert.throws(() => fresh.replaceCityPlacesCatalog(bad, fixtureNow), /INVALID_PLACE_CATALOG/, JSON.stringify(intro));
+    assert.equal(JSON.stringify(fresh.getCityPlaces('toronto')), original);
+  }
+});
+
+test('G2 place saves: friends by name, similar places named from the catalog, lists open the map filter', () => {
+  const routes = [], feedback = [], opened = [];
+  const jsx = (type, props, key) => ({ type, props, key });
+  const tr = (text, ...args) => args.reduce((value, arg, index) => value.replace(`{${index}}`, arg), text);
+  const catalogPlaces = [{ id: 'osm:node:2', name: 'Second Cafe' }, { id: 'osm:node:3', name: 'Third Bar' }];
+  const ui = module('src/components/place-saves.tsx', {
+    react: { useState: v => [v, () => {}], useEffect() {} }, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'expo-router': { useRouter: () => ({ push: p => routes.push(p), navigate: p => routes.push(p) }) },
+    'react-native': { StyleSheet: { create: v => v }, View: 'View', Linking: { openURL: async url => { opened.push(url); } } },
+    '@/components/analytics-controls': { Pressable: 'Pressable' }, '@/components/themed-text': { ThemedText: 'ThemedText' },
+    '@/constants/design-system': { ControlStyles: { pill: {} }, controlPresentation: () => ({ container: {} }) },
+    '@/hooks/use-language': { useLanguage: () => ({ tr, language: 'ko', locale: 'ko-KR' }) }, '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null }, '@/hooks/use-theme': { useTheme: () => ({}) },
+    '@/lib/city-places': { getCityPlaces: () => catalogPlaces }, '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: v => feedback.push(v) }) },
+    '@/lib/profile-friends': { loadPlaceSaves: async () => null }, '@/lib/supabase': { supabase: {} },
+    '@/lib/feed-data': { relativeTime: (value, _now, locale) => `${value.slice(0, 10)}:${locale}` }, '@/lib/discovery': { placeCategory: () => 'cafe' },
+  });
+  const nodes = tree => { const out = []; const walk = n => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { out.push(n); walk(n.props?.children); } }; walk(tree); return out; };
+  const text = tree => nodes(tree).filter(n => n.type === 'ThemedText').map(n => [n.props.children].flat().join('')).join(' | ');
+  const place = { id: 'osm:node:1', cityId: 'vancouver', name: 'First', category: 'food', recommendation: { placeId: 'osm:node:1' }, glingVisited: { sourceUrl: 'https://gling.ca' },
+    intro: { vibe: '조용해요', when: '평일 저녁', sourceUrl: 'https://example.ca/menu' } };
+  const saves = { saverCount: 12, weekCount: 2, firstIsMe: true, friends: [{ id: 'u1', nickname: '민지', savedAt: '2026-11-04T00:00:00Z', first: true }],
+    similar: [{ placeKey: 'osm:node:9', saverCount: 9, weekCount: 0 }, { placeKey: 'osm:node:2', saverCount: 5, weekCount: 1 }, { placeKey: 'osm:node:3', saverCount: 3, weekCount: 0 }],
+    kinds: { beenCount: 4, wantCount: 8 }, rank: null };
+  const top = ui.PlaceSavedBy({ place, saves }), top_text = text(top);
+  assert.match(top_text, /저장한 사람 12명 · 이번 주 \+2/);
+  assert.match(top_text, /가 봤어요 4명 · 가 보고 싶어요 8명/, 'the savers split into been and want to go');
+  assert.match(top_text, /민지님이 처음 저장 · 2026-11-04:ko-KR/, 'G5: a sharing friend who saved it first is marked, with when they saved it');
+  assert.ok(!text(ui.PlaceSavedBy({ place, saves: { ...saves, kinds: null } })).includes('가 봤어요'), 'an older server shows the total only');
+  assert.match(top_text, /내가 처음 저장했어요/);
+  assert.match(top_text, /분위기 \| 조용해요 \| 언제 갈까 \| 평일 저녁/, 'a missing line is left out, never guessed');
+  assert.ok(!top_text.includes('뭘 시킬까'));
+  nodes(top).find(n => n.props?.analyticsId === 'places.saves.friend').props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(routes.pop())), { pathname: '/user/[id]', params: { id: 'u1', nickname: '민지' } });
+  nodes(top).find(n => n.props?.analyticsId === 'places.intro.source').props.onPress();
+  assert.deepEqual([...opened], ['https://example.ca/menu']);
+  const bottom = ui.PlaceRelated({ place, saves }), bottom_text = text(bottom);
+  assert.match(bottom_text, /1 \| Second Cafe \| 저장 5 · 이번 주 \+1/, 'an unknown key is dropped and the rest renumber');
+  assert.match(bottom_text, /2 \| Third Bar \| 저장 3/);
+  nodes(bottom).find(n => n.props?.analyticsId === 'places.similar').props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(routes.pop())), { pathname: '/places/[id]', params: { id: 'osm:node:2', cityId: 'vancouver' } });
+  const lists = nodes(bottom).filter(n => n.props?.analyticsId === 'places.list');
+  assert.deepEqual(lists.map(n => n.props.accessibilityLabel), ['TOP 50 목록을 지도에서 보기', 'gling Visited 목록을 지도에서 보기']);
+  lists[1].props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(routes.pop())), { pathname: '/map', params: { cityId: 'vancouver', category: 'visited' } });
+  assert.ok(feedback.length >= 4 && feedback.every(v => v === 'selection'));
+  const empty = [ui.PlaceSavedBy({ place: { ...place, intro: undefined }, saves: null }), ui.PlaceRelated({ place: { ...place, recommendation: undefined, glingVisited: undefined }, saves: { ...saves, similar: [] } })];
+  assert.equal(text(empty), '', 'no saves, intro or lists shows nothing');
+});
+
+test('compose place search lists our map places before the phone address search (owner 2026-11-08)', () => {
+  const read = file => readFileSync(new URL(file, root), 'utf8'), src = read('src/components/post-location-picker.tsx');
+  // Same place set as the main map (map.tsx catalogPlaces), matched by name, address or Korean search name.
+  assert.match(src, /getCityDiscoveryPlaces\(cityId\)\.filter\(place => placeMatchesQuery\(place, needle\)\)/);
+  assert.match(read('src/app/map.tsx'), /const catalogPlaces = getCityDiscoveryPlaces\(city\.id\)/);
+  const first = src.indexOf('if (search && ours.length) { pick(ours[0]); return; }');
+  assert.ok(first > 0 && first < src.indexOf("search && Platform.OS === 'web'") && first < src.indexOf('Location.geocodeAsync'));
+  // The picker finds its city from the English name every editor passes in.
+  assert.match(src, /CITIES\.find\(city => city\.englishName === cityName\)\?\.id/);
+  for (const [file, pass] of [['src/components/feed-screen.tsx', 'cityName={draftCity.englishName}'], ['src/components/merchant-workspace.tsx', 'cityName={CITIES.find(city => city.id === data.merchant.city_id)?.englishName}'], ['src/components/post-detail.tsx', 'cityName={CITIES.find(city => city.id === post.cityId)?.englishName}']]) assert.ok(read(file).includes(pass), file);
+  const api = data(catalog()), top = catalog().cities.montreal.recommendations[0].placeId, place = api.getCityDiscoveryPlaces('montreal').find(row => row.id === top);
+  assert.ok(place && cities.find(city => city.englishName === 'Montréal')?.id === 'montreal');
+});
+
+test('Korean search names find English places in every place search, and the shown name stays English (owner 2026-11-08)', () => {
+  const seed = catalog(), place = seed.cities.montreal.places[0];
+  const api = module('src/lib/city-places.ts', { '@/lib/mock': { CITIES: cities }, './city-places.catalog.json': seed, './place-external-ratings': externalRatings(), './city-places.ko.json': { [place.id]: ['크루 콜렉티브 카페'] } });
+  const found = api.getCityPlaces('montreal').find(row => row.id === place.id), other = api.getCityPlaces('montreal').find(row => row.id !== place.id);
+  assert.equal(found.name, place.name, 'the Korean name is never shown');
+  assert.deepEqual([...found.searchNames], ['크루 콜렉티브 카페']); assert.equal(other.searchNames, undefined);
+  for (const query of ['크루', ' 콜렉티브카페 ', '크루 콜렉티브']) assert.ok(api.placeMatchesQuery(found, query), query);
+  assert.ok(api.placeMatchesQuery(found, place.name.toUpperCase()), 'the English name still matches');
+  assert.ok(!api.placeMatchesQuery(found, '토론토') && !api.koreanNameMatches(found.searchNames, '  '));
+  const item = discoveryPlace(found);
+  assert.ok(discoveryMatches(item, 'all', '크루') && discoveryMatches(item, 'all', '콜렉티브 카페') && !discoveryMatches(item, 'all', '토론토'), 'main map search');
+  for (const file of ['src/components/post-location-picker.tsx', 'src/app/places/index.tsx']) assert.match(readFileSync(new URL(file, root), 'utf8'), /placeMatchesQuery\(place, /, file);
+  assert.match(readFileSync(new URL('src/lib/unified-search.ts', root), 'utf8'), /korean: koreanNameMatches\(place\.searchNames, query\)/);
+});
+
+test('bundled Korean search names cover real places with Hangul only', () => {
+  const names = JSON.parse(readFileSync(new URL('src/lib/city-places.ko.json', root), 'utf8')), seed = catalog();
+  const known = new Set(Object.values(seed.cities).flatMap(city => [...(city.places ?? []), ...(city.regionalPlaces ?? []), ...(city.extraPlaces ?? []), ...(city.morePlaces ?? [])].map(place => place.id)));
+  for (const [id, list] of Object.entries(names)) {
+    assert.match(id, /^(osm:(node|way|relation):[1-9]\d*|[a-z0-9:-]+)$/, id);
+    assert.ok(Array.isArray(list) && list.length >= 1 && list.length <= 3 && list.every(name => /^[가-힣0-9 ]{1,60}$/.test(name)), id);
+  }
+  const crew = Object.values(seed.cities.montreal.places).find(place => place.name === 'Crew Collective & Café');
+  if (crew) assert.ok(names[crew.id]?.some(name => name.includes('크루')), 'the owner\'s own test: 크루 finds Crew in Montréal');
+  assert.ok(Object.keys(names).filter(id => known.has(id)).length >= Math.min(known.size, 1) || !Object.keys(names).length);
+});
+
+// 생활 서비스 (1.8.1): businesses and their own-page prices ride in cities[id].services.
+const servicesApi = () => module('src/lib/city-services.ts');
+const plain = value => JSON.parse(JSON.stringify(value));
+const serviceFixture = () => [
+  { id: 'svc:wax-a', name: 'Wax A', mid: 'beauty', subs: ['waxing'], address: '1 Main St, Vancouver', website: 'https://wax-a.example', checkedAt: '2026-12-07T00:00:00Z', korean: true,
+    prices: [{ item: 'Underarm', itemKo: '겨드랑이', price: 25, type: 'fixed', unit: 'per_service', tax: 'extra', sourceUrl: 'https://wax-a.example/prices', observedAt: '2026-12-07T00:00:00Z' },
+      { item: 'Brazilian', itemKo: '브라질리언', price: 70, type: 'from', unit: 'per_service', sourceUrl: 'https://wax-a.example/prices', observedAt: '2026-12-07T00:00:00Z' }] },
+  { id: 'svc:wax-b', name: 'Wax B', mid: 'beauty', subs: ['waxing', 'lash'], checkedAt: '2026-12-07T00:00:00Z',
+    prices: [{ item: 'Underarm', itemKo: '겨드랑이', price: 25, type: 'from', unit: 'per_service', sourceUrl: 'https://wax-b.example', observedAt: '2026-12-07T00:00:00Z' },
+      { item: 'Underarm', itemKo: '겨드랑이', price: 15, type: 'fixed', unit: 'per_half_hour', sourceUrl: 'https://wax-b.example', observedAt: '2026-12-07T00:00:00Z' }] },
+  { id: 'svc:wax-c', name: 'Wax C', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-09-01T00:00:00Z',
+    prices: [{ item: 'Underarm', itemKo: '겨드랑이', price: 10, type: 'fixed', unit: 'per_service', sourceUrl: 'https://wax-c.example', observedAt: '2026-09-01T00:00:00Z' }] },
+  { id: 'svc:wax-d', name: 'Wax D', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-12-07T00:00:00Z', quoteOnly: true, prices: [] },
+  { id: 'svc:wax-e', name: 'Wax E', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-12-07T00:00:00Z',
+    prices: [{ item: 'Full leg', itemKo: '다리 전체', price: 60, type: 'fixed', unit: 'per_service', sourceUrl: 'https://wax-e.example', observedAt: '2026-12-07T00:00:00Z' }] },
+];
+
+test('released apps (1.6.0–1.8.0) take a catalog carrying services and keep their places', async () => {
+  const { execFileSync } = await import('node:child_process'), { mkdtempSync, writeFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'gling-services-')), sources = [['current', 'src/lib/city-places.ts']];
+  for (const tag of ['v1.6.0', 'v1.7.0', 'v1.8.0']) {
+    try {
+      const file = join(dir, `${tag}.ts`);
+      writeFileSync(file, execFileSync('git', ['show', `${tag}:src/lib/city-places.ts`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50_000_000 }));
+      sources.push([tag, new URL(`file://${file}`).href]);
+    } catch { /* A shallow checkout without release tags still checks the current validator, which this change leaves as it was. */ }
+  }
+  for (const [name, file] of sources) {
+    const load = () => module(file, { '@/lib/mock': { CITIES: cities }, './place-external-ratings': externalRatings(), './city-services': servicesApi() });
+    const full = dailyCatalog(); full.cities.vancouver.services = serviceFixture();
+    const api = load();
+    const places = api.getCityPlaces('vancouver').length;
+    assert.equal(api.replaceCityPlacesCatalog(full, fixtureNow), true, name);
+    assert.ok(api.getCityPlaces('vancouver').length >= places, name);
+    // 1.8.0 and later download one city's slice (get_city_place_catalog_city); earlier apps take the whole catalog.
+    if (name === 'current' || name === 'v1.8.0') assert.equal(load().replaceCityPlacesCatalog(citySlice(full, 'vancouver'), fixtureNow), true, name);
+    // A service row is never a place: one dropped into places is still refused.
+    const bad = dailyCatalog(); bad.cities.vancouver.places.push(serviceFixture()[0]);
+    assert.throws(() => load().replaceCityPlacesCatalog(bad, fixtureNow), /INVALID_PLACE_CATALOG/, name);
+  }
+});
+
+test('1.8.1 reads services from the applied catalog and drops bad rows without losing the places', () => {
+  const api = module('src/lib/city-places.ts', { '@/lib/mock': { CITIES: cities }, './place-external-ratings': externalRatings(), './city-services': servicesApi() });
+  assert.deepEqual(plain(api.getCityServices('vancouver')), []);
+  const full = dailyCatalog();
+  full.cities.vancouver.services = [...serviceFixture(), null, { id: 'svc:x', name: 'No sub', mid: 'beauty', subs: ['plumbing'], checkedAt: '2026-12-07' },
+    { ...serviceFixture()[0], id: 'svc:wax-a' }, { ...serviceFixture()[1], id: 'svc:bad-link', website: 'javascript:alert(1)', prices: [{ item: 'x', price: -1 }] }];
+  full.cities.toronto.services = { not: 'a list' };
+  assert.equal(api.replaceCityPlacesCatalog(full, fixtureNow), true);
+  const rows = api.getCityServices('vancouver');
+  assert.deepEqual(plain(rows.map(row => row.id)), ['svc:wax-a', 'svc:wax-b', 'svc:wax-c', 'svc:wax-d', 'svc:wax-e', 'svc:bad-link']);
+  assert.equal(rows.at(-1).website, undefined);
+  assert.deepEqual(plain(rows.at(-1).prices), []);
+  assert.deepEqual(plain(rows[1].subs), ['waxing', 'lash']);
+  assert.deepEqual(plain(api.getCityServices('toronto')), []);
+  assert.ok(api.getCityPlaces('vancouver').length > 0);
+});
+
+test('a service price compares only with the same item in the same unit, fresh and cheapest first', () => {
+  const s = servicesApi(), rows = s.readCityServices(serviceFixture()), now = Date.parse('2026-12-08T00:00:00Z');
+  const items = s.serviceItems(rows, 'waxing');
+  assert.deepEqual(plain(items.map(item => [item.label, item.unit, item.shops])), [['겨드랑이', 'per_service', 3], ['겨드랑이', 'per_half_hour', 1], ['다리 전체', 'per_service', 1], ['브라질리언', 'per_service', 1]]);
+  const byPrice = s.compareServices(rows, 'waxing', items[0].key, 'price', now);
+  // Same $25: the fixed price before the starting price; the 97-day-old $10 sinks to the bottom.
+  assert.deepEqual(plain(byPrice.priced.map(row => [row.service.id, row.stale])), [['svc:wax-a', false], ['svc:wax-b', false], ['svc:wax-c', true]]);
+  assert.deepEqual(plain(byPrice.quotes.map(row => row.id)), ['svc:wax-d']);
+  assert.deepEqual(plain(byPrice.none.map(row => row.id)), ['svc:wax-e']);
+  assert.deepEqual(plain([byPrice.low, byPrice.median, byPrice.high]), [25, 25, 25]);
+  assert.deepEqual(plain(s.compareServices(rows, 'waxing', items[0].key, 'recommended', now).priced.map(row => row.service.id)), ['svc:wax-a', 'svc:wax-b', 'svc:wax-c']);
+  assert.equal(s.compareServices(rows, 'lash', null, 'price', now).none.map(row => row.id).join(), 'svc:wax-b');
+  assert.equal(s.serviceCounts(rows).get('beauty'), 5);
+  assert.equal(s.unitLabel('per_hour (2 movers + truck)', 'ko'), '시간당 · 2 movers + truck');
+  assert.equal(s.unitLabel('per_whatever', 'en'), 'per_whatever');
+  assert.equal(s.priceLabel({ price: 89.99, type: 'from' }), '$89.99\u00a0~');
+  assert.equal(s.priceLabel({ price: 1200, type: 'fixed' }), '$1,200');
+  assert.equal(s.priceLabel({ price: 1234.5, type: 'from' }), '$1,234.50\u00a0~');
+  assert.equal(s.priceLabel({ price: 999, type: 'range', max: 1500 }), '$999–1,500');
+  assert.equal(s.priceLabel({ price: 189, max: 209, type: 'range' }), '$189–209');
+});
+
+
+test('city place reads are built once per catalog revision and a new catalog replaces them', () => {
+  const { seed, place } = regionalFixture(), api = data(seed);
+  const first = api.getCityDiscoveryPlaces('vancouver');
+  assert.ok(first.some(row => row.id === place.id));
+  // Each read is its own array, so one screen sorting or trimming its copy leaves the next read whole.
+  first.length = 0;
+  api.getCityPlaces('vancouver').reverse();
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(row => row.id === place.id));
+  assert.equal(api.getCityPlaces('vancouver').map(row => row.id).join(), data(seed).getCityPlaces('vancouver').map(row => row.id).join());
+  assert.equal(api.getCityPlaces('vancouver')[0], api.getCityPlaces('vancouver')[0]);
+  const removed = structuredClone(seed);
+  removed.cities.vancouver.regionalPlaces = []; removed.cities.vancouver.regionalPhotos = [];
+  removed.collectedAt = new Date(fixtureTime).toISOString();
+  assert.equal(api.replaceCityPlacesCatalog(removed, fixtureNow), true);
+  assert.ok(!api.getCityDiscoveryPlaces('vancouver').some(row => row.id === place.id));
+  assert.ok(!api.getCityPlaces('vancouver').some(row => row.id === place.id));
 });

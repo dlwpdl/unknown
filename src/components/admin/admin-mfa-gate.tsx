@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image } from 'expo-image';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing } from '@/constants/theme';
@@ -59,7 +59,7 @@ export function AdminMfaGate({ children }: { children: ReactNode }) {
     });
   };
   return <ThemeOverrideProvider scheme="dark"><View style={styles.screen}>
-    <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.fill} behavior="padding">
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.brand}>
       <Image source={require('@/assets/brand/gling-night-wordmark.png')} style={styles.logo} contentFit="contain" accessibilityLabel="글링" />
@@ -102,7 +102,7 @@ export function AdminMfaGate({ children }: { children: ReactNode }) {
     </>}
     {!!error && <Pressable disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={() => { play('selection'); setError(''); setRevision((v) => v + 1); }}><ThemedText type="small" themeColor="textSecondary">다시 확인</ThemedText></Pressable>}
     </View></View><View style={styles.footer}>
-    <Pressable disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={() => { play('selection'); void signOut(); }}><ThemedText type="small" themeColor="textSecondary">로그아웃</ThemedText></Pressable>
+    <Pressable disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.secondary, pressed && styles.pressed]} onPress={() => { play('selection'); void signOut('global'); }}><ThemedText type="small" themeColor="textSecondary">로그아웃</ThemedText></Pressable>
     </View></ScrollView></KeyboardAvoidingView>
   </View></ThemeOverrideProvider>;
 }

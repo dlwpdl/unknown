@@ -69,13 +69,13 @@ export function ContentTranslationProvider({ children }: PropsWithChildren) {
           ? 'Gling uses AI to translate Korean posts and comments into English. Translations can have mistakes, and you can always tap to see the original.'
           : '글링이 AI로 영어 글과 댓글을 한국어로 번역해요. 번역이 틀릴 수 있으니 언제든 원문을 눌러 확인할 수 있어요.',
         [
-          { text: language === 'en' ? 'Not now' : '나중에', style: 'cancel', onPress: () => { answered = true; play('selection'); resolve(false); } },
+          { text: language === 'en' ? 'Not now' : '나중에', style: 'cancel', onPress: () => { answered = true; play('selection'); void save('off').then(() => resolve(false)); } },
           { text: language === 'en' ? 'Translate' : '번역하기', onPress: () => {
             answered = true; play('selection');
             if (current.current !== scope) { resolve(false); return; }
             void save(next).then(resolve);
           } },
-        ], { cancelable: true, onDismiss: () => { if (!answered) resolve(false); } });
+        ], { cancelable: true, onDismiss: () => { if (!answered) void save('off').then(() => resolve(false)); } });
     });
   }, [scope, ready, mode, save, language, play]);
 
@@ -92,6 +92,20 @@ export function useTranslationPreference() {
   const context = useContext(PreferenceContext);
   if (!context) return { mode: 'off' as const, ready: false, saving: false, requestMode: async () => false };
   return context;
+}
+
+/** On-screen ids for automatic translation. Other modes never read them, so scrolling skips the list-wide re-render. */
+export function useTranslationVisibleIds() {
+  const auto = useTranslationPreference().mode === 'auto';
+  const latest = useRef(new Set<string>());
+  const [visible, setVisible] = useState(() => new Set<string>());
+  // Turning auto on (or its saved preference loading after the list) starts from what is on screen now.
+  useEffect(() => { if (auto) setVisible(previous => previous.size || latest.current.size ? latest.current : previous); }, [auto]);
+  const track = useCallback((ids: string[]) => {
+    latest.current = new Set(ids);
+    if (auto) setVisible(latest.current);
+  }, [auto]);
+  return [visible, track] as const;
 }
 
 type State = { key: string; status: 'idle' | 'loading' | 'ready' | 'error'; translation?: TranslationSource; error?: string; original?: boolean };

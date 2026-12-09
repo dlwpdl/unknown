@@ -3,19 +3,21 @@
 import type { City, Post, Tag } from '@/lib/types';
 
 // 큰 도시 = 상단 지역 선택. 소도시·동네는 프로필의 neighborhood로 구조화한다.
-// 밀도 전략: 밴쿠버·토론토·몬트리올·에드먼튼만 열고 나머지는 대기열('soon').
+// 밀도 전략: 밴쿠버·토론토·몬트리올만 열고 나머지는 대기열('soon'). 캘거리·에드먼튼은 실제 사용자가 거의 없어 2026-10-29에 닫음.
 export const CITIES: City[] = [
   { id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver', province: 'BC', state: 'open' },
   { id: 'toronto', name: '토론토', englishName: 'Toronto', province: 'ON', state: 'open' },
   { id: 'montreal', name: '몬트리올', englishName: 'Montréal', province: 'QC', state: 'open' },
-  { id: 'calgary', name: '캘거리', englishName: 'Calgary', province: 'AB', state: 'open' },
+  { id: 'calgary', name: '캘거리', englishName: 'Calgary', province: 'AB', state: 'soon' },
   { id: 'winnipeg', name: '위니펙', englishName: 'Winnipeg', province: 'MB', state: 'soon' },
   { id: 'saskatoon', name: '사스카툰', englishName: 'Saskatoon', province: 'SK', state: 'soon' },
   { id: 'ottawa', name: '오타와', englishName: 'Ottawa', province: 'ON', state: 'soon' },
-  { id: 'edmonton', name: '에드먼튼', englishName: 'Edmonton', aliases: ['에드먼턴'], province: 'AB', state: 'open' },
+  { id: 'edmonton', name: '에드먼튼', englishName: 'Edmonton', aliases: ['에드먼턴'], province: 'AB', state: 'soon' },
   { id: 'regina', name: '리자이나', englishName: 'Regina', province: 'SK', state: 'soon' },
   { id: 'saint-john', name: '세인트존', englishName: 'Saint John', aliases: ['세인트존스', 'St John'], province: 'NB', state: 'soon' },
   { id: 'halifax', name: '할리팩스', englishName: 'Halifax', aliases: ['핼리팩스'], province: 'NS', state: 'soon' },
+  // 2026-11-06 준비중으로만 보여 준다. 고를 수 없어 서버 도시 표에는 없고, 장소 카탈로그도 비어 있다.
+  { id: 'seoul', name: '서울', englishName: 'Seoul', province: 'KR', state: 'soon' },
 ];
 
 export const TAGS: Tag[] = [
@@ -26,7 +28,6 @@ export const TAGS: Tag[] = [
   { id: 10, slug: 'travel', label: '여행', kind: 'post' },
   { id: 11, slug: 'shopping', label: '쇼핑', kind: 'post' },
   { id: 12, slug: 'settlement', label: '정착', kind: 'post' },
-  { id: 13, slug: 'transport', label: '이동', kind: 'post' },
   { id: 14, slug: 'housing', label: '부동산', kind: 'post' },
   { id: 15, slug: 'education', label: '교육', kind: 'post' },
   { id: 5, slug: 'meetup', label: '모임', kind: 'meetup' },
@@ -60,7 +61,7 @@ export const MOCK_POSTS: Post[] = [
     id: 'p2',
     cityId: 'vancouver',
     author: { id: 'u2', nickname: '면라이더', neighborhood: '리치몬드', verified: false },
-    tag: TAGS[10],
+    tag: TAGS[9],
     title: '이번 주 토요일, 라멘 원정대 4인',
     body: '리치몬드 쪽에 새로 생긴 집 도장깨기 하실 분. 맵기 단계별로 시켜서 나눠 먹어요.',
     hashtags: ['2030', '맛집', '주말'],
@@ -79,7 +80,7 @@ export const MOCK_POSTS: Post[] = [
     id: 'p3',
     cityId: 'vancouver',
     author: { id: 'u3', nickname: '메이플시럽', neighborhood: '버나비', verified: true },
-    tag: TAGS[7],
+    tag: TAGS[0],
     title: '겨울 타이어 언제 갈아요?',
     body: '첫 겨울인데 다들 몇 월에 갈아 끼우시는지. 스탠리파크 쪽 출퇴근이라 눈 오면 무서울 것 같아서요.',
     hashtags: ['운전', '겨울', '첫정착'],
@@ -116,7 +117,7 @@ export const MOCK_POSTS: Post[] = [
     id: 'p5',
     cityId: 'vancouver',
     author: { id: 'u5', nickname: '비오는날세차', neighborhood: '써리', verified: true },
-    tag: TAGS[7],
+    tag: TAGS[0],
     title: '운전면허 교환, 서류 하나 빼먹지 마세요',
     body: '한국 면허 교환하러 ICBC 갔다가 아포스티유 때문에 두 번 걸음 했습니다. 필요한 서류 정리해둘게요.',
     hashtags: ['ICBC', '운전면허', '첫정착'],
@@ -131,7 +132,7 @@ export const MOCK_POSTS: Post[] = [
     id: 'p6',
     cityId: 'vancouver',
     author: { id: 'u6', nickname: '랭리댁', neighborhood: '랭리', verified: false },
-    tag: TAGS[10],
+    tag: TAGS[9],
     title: '주말 등산 같이 가실 2030 구해요',
     body: '초보라 빡센 코스는 못 가고, 그롯 마운틴 정도 천천히 걸으실 분. 끝나고 국밥은 필수.',
     hashtags: ['2030', '등산', '주말'],
@@ -147,7 +148,7 @@ export const MOCK_POSTS: Post[] = [
     id: 'p7',
     cityId: 'vancouver',
     author: { id: 'u7', nickname: '코퀴틀람터줏대감', neighborhood: '코퀴틀람', verified: true },
-    tag: TAGS[8], // 주거
+    tag: TAGS[7], // 주거
     title: '9월부터 룸메 구해요 (여성)',
     body: '2베드 콘도 마스터룸 셰어. 조용하고 깔끔한 분이면 좋겠어요. 자세한 건 대화로!',
     hashtags: ['2030', '여성', '9월입주'],
@@ -194,7 +195,7 @@ export const MOCK_POSTS: Post[] = [
     id: 'p10',
     cityId: 'vancouver',
     author: { id: 'u15', nickname: '주말배드민턴', neighborhood: '버나비', verified: true },
-    tag: TAGS[10],
+    tag: TAGS[9],
     title: '일요일 아침 배드민턴, 4050 환영',
     body: '본소 체육관에서 매주 일요일 오전에 쳐요. 실력 무관, 라켓 여분 있습니다. 끝나고 커피 한잔.',
     hashtags: ['4050', '배드민턴', '일요일'],
@@ -229,7 +230,7 @@ export const MOCK_POSTS: Post[] = [
     id: 't2',
     cityId: 'toronto',
     author: { id: 'u9', nickname: '미시사가주민', neighborhood: '미시사가', verified: false },
-    tag: TAGS[10],
+    tag: TAGS[9],
     title: '금요일 저녁 보드게임 하실 분',
     body: '한인타운 근처 카페에서 가볍게. 룰 설명해드릴 테니 처음이셔도 환영이에요.',
     hashtags: ['2030', '보드게임', '불금'],
@@ -245,7 +246,7 @@ export const MOCK_POSTS: Post[] = [
     id: 't3',
     cityId: 'toronto',
     author: { id: 'u12', nickname: '영앤블루어', neighborhood: '영앤블루어', verified: true },
-    tag: TAGS[7],
+    tag: TAGS[0],
     title: 'TTC 월패스 vs 프레스토, 계산해봤어요',
     body: '주 5일 출퇴근 기준으로 한 달 비용 비교해봤습니다. 재택 이틀 이상이면 패스가 손해예요. 표로 정리해둠.',
     hashtags: ['TTC', '교통', '절약'],
@@ -263,7 +264,7 @@ export const MOCK_POSTS: Post[] = [
     id: 't4',
     cityId: 'toronto',
     author: { id: 'u13', nickname: '콘도헌터', neighborhood: '리버티빌리지', verified: true },
-    tag: TAGS[8], // 주거
+    tag: TAGS[7], // 주거
     title: '리버티빌리지 1+den, 12월 입주',
     body: '콘도 리스 넘깁니다. 12월 1일 입주 가능, 주차 포함. 조건은 대화로 자세히 알려드릴게요.',
     hashtags: ['1베드', '12월입주', '주차포함'],

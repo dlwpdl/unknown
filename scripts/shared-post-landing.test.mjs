@@ -6,10 +6,12 @@ import ts from 'typescript';
 import { toQR } from 'toqr';
 import { sharedLinkTarget, SHARED_POST_RETURN_KEY } from '../src/lib/sharing.ts';
 import { publicWebTarget } from '../src/lib/public-web.ts';
-import { publicSiteName } from '../src/lib/public-seo.ts';
+import { publicPostDescription, publicPostSchema, publicSiteName } from '../src/lib/public-seo.ts';
+import { CITIES, TAGS } from '../src/lib/mock.ts';
 
 const id='c8f9cd5e-b0a8-46e3-a9d5-462f0c3a24b8',other='70000000-0000-4000-8000-000000000001';
 const canonical=`https://gling.ej-entertainment.com/post?id=${id}`;
+const postUrl=`https://gling.ej-entertainment.com/posts/${id}`;
 const preview={id,title:'공유한 공개 제목',teaser:'서버가 허용한 짧은 소개',kind:'post',city:'밴쿠버',label:'비즈니스',schedule:null,imagePath:null,closed:false};
 const nodes=root=>!root||typeof root!=='object'?[]:[root,...Object.values(root).flatMap(value=>Array.isArray(value)?value.flatMap(nodes):nodes(value))];
 const text=root=>root==null||typeof root==='boolean'?'':typeof root==='string'||typeof root==='number'?String(root):Array.isArray(root)?root.map(text).join(' '):text(root.props?.children);
@@ -29,12 +31,12 @@ function mount({href=canonical,load=async()=>preview,language='ko',copy=async()=
   const modules={react:hooks,'react/jsx-runtime':{jsx:(type,props,key)=>({type,props,key}),jsxs:(type,props,key)=>({type,props,key})},
     'expo-router':{usePathname:()=>location.pathname,useLocalSearchParams:()=>Object.fromEntries(location.searchParams)},'expo-router/head':{default:'Head'},
     'expo-asset':{Asset:{fromModule:()=>({uri:'local-brand.png'})}},toqr:{toQR:input=>{encoded.push(input);return toQR(input);}},
-    '@/constants/theme':{Colors:{dark:{}},Spacing:{three:16,four:24,five:32}},'@/constants/design-system':{ControlMetrics:{touch:44,action:48},Typography:{body:{fontSize:15,lineHeight:22},sheetTitle:{fontSize:24,lineHeight:32},menu:{fontSize:16,lineHeight:24},supporting:{fontSize:13,lineHeight:19}}},
+    '@/constants/theme':{Spacing:{two:8,three:16,four:24,five:32}},'@/constants/design-system':{ControlMetrics:{touch:44,action:48},Typography:{body:{fontSize:15,lineHeight:22},sheetTitle:{fontSize:24,lineHeight:32},menu:{fontSize:16,lineHeight:24},supporting:{fontSize:13,lineHeight:19}}},
     '@/hooks/use-theme':{useTheme:()=>({background:'#0B0B12',card:'#171722',text:'#F6F3F0',textSecondary:'#B7B4C3',line:'#343443',accent:'#CBB9FF',accentInk:'#171123',backgroundSelected:'#343443'})},
-    '@/hooks/use-language':{useLanguage:()=>({language})},'@/lib/interaction-feedback':{useInteractionFeedback:()=>({play:kind=>feedback.push(kind)})},
+    '@/hooks/use-language':{useLanguage:()=>({language,tr:value=>language==='en'?({'밴쿠버':'Vancouver','비즈니스':'Business'}[value]??value):value})},'@/lib/interaction-feedback':{useInteractionFeedback:()=>({play:kind=>feedback.push(kind)})},
     '@/lib/shared-link-preview':{loadSharedLinkPost:(client,postId)=>{calls.push(['post',client,postId,auth.me.id]);return loadPost(postId);},loadSharedLinkPreview:(client,postId)=>{calls.push(['preview',client,postId]);return load(postId);}},
-    '@/lib/public-web-client':{publicWebClient:'ANON_ONLY'},'@/lib/public-seo':{publicSiteName,jsonLd:JSON.stringify,PUBLIC_SITE:'https://gling.ej-entertainment.com'},
-    '@/lib/auth':{useAuth:()=>({...auth,promptLogin:reason=>calls.push(['login',reason])})},'@/hooks/use-content-visibility':{useContentVisibility:()=>hidden},'@/lib/supabase':{supabase:'AUTHENTICATED'},'./shared-post-article':{SharedPostArticle:'SharedPostArticle'},'@/lib/sharing':{sharedLinkTarget,SHARED_POST_RETURN_KEY},'@/lib/public-web':{publicWebTarget},'./analytics':{useReaderAnalytics(){}}};
+    '@/lib/public-web-client':{publicWebClient:'ANON_ONLY'},'@/lib/public-seo':{publicSiteName,publicPostDescription,publicPostSchema,jsonLd:JSON.stringify,PUBLIC_SITE:'https://gling.ej-entertainment.com'},'@/lib/mock':{CITIES,TAGS},'./static-slot':{adoptStatic:()=>()=>{}},
+    '@/lib/auth':{useAuth:()=>({...auth,promptLogin:reason=>calls.push(['login',reason])})},'@/hooks/use-content-visibility':{useContentVisibility:()=>hidden},'@/lib/supabase':{supabase:'AUTHENTICATED'},'./shared-post-article':{SharedPostArticle:'SharedPostArticle'},'./app-store-choices':{appStoreUrl:source=>`https://apps.apple.com/app/apple-store/id6809273242?pt=129396942&ct=${source}&mt=8`},'./meetup-list':{MeetupDetails:'MeetupDetails'},'./meetup-invite':{MeetupInvite:'MeetupInvite'},'./public-header':{PublicHeader:'PublicHeader',PublicFooter:'PublicFooter',readerPalette:{}},'@/lib/sharing':{sharedLinkTarget,SHARED_POST_RETURN_KEY},'@/lib/public-web':{publicWebTarget},'./analytics':{useReaderAnalytics(){}}};
   const exported={},source=ts.transpileModule(readFileSync(new URL('../src/components/public-web/shared-post-landing.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   vm.runInNewContext(source,{exports:exported,require:name=>{if(name.includes('assets/brand/'))return'brand';assert.ok(name in modules,`Known preview-only import: ${name}`);return modules[name];},window:{location,addEventListener(){},removeEventListener(){},sessionStorage:{setItem:(key,value)=>{if(storageFailure)throw Error('PRIVATE_STORAGE_ERROR');stored.set(key,value);}}},document:{visibilityState:'visible',addEventListener(){},removeEventListener(){}},navigator:{clipboard:{writeText:value=>{calls.push(['copy',value]);return copy(value);}}},URL,URLSearchParams,Math,Map});
   return{calls,feedback,encoded,stored,location,flushPassive(){pendingEffects.splice(0).forEach(fn=>fn());},render(name='default',props){index=0;return exported[name](props);},unmount(){cleanups.forEach(fn=>fn?.());}};
@@ -54,9 +56,9 @@ test('route changes and unmount reject late preview responses, while errors offe
 });
 test('preview copy and explicit app link preserve the exact post before any store choice',async()=>{
   const app=mount();let tree=app.render('SharedPostLandingContent',{postId:id,preview,status:'ready',onRetry(){}});
-  assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);assert.equal(action(tree,'shared.web.same_post').props.href,canonical);assert.deepEqual(app.encoded,[]);
+  assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);assert.equal(action(tree,'shared.web.same_post').props.href,postUrl);assert.deepEqual(app.encoded,[]);
   assert.equal(nodes(tree).some(node=>node.type==='svg'),false,'A store QR appears only after an explicit choice');
-  await action(tree,'shared.web.copy_link').props.onClick();await settle();tree=app.render('SharedPostLandingContent',{postId:id,preview,status:'ready',onRetry(){}});assert.deepEqual(app.calls,[['copy',canonical]]);assert.match(text(tree),/복사했어요/);assert.ok(app.feedback.includes('selection'));app.unmount();
+  await action(tree,'shared.web.copy_link').props.onClick();await settle();tree=app.render('SharedPostLandingContent',{postId:id,preview,status:'ready',onRetry(){}});assert.deepEqual(app.calls,[['copy',postUrl]]);assert.match(text(tree),/복사했어요/);assert.ok(app.feedback.includes('selection'));app.unmount();
 });
 test('guest preview offers normal web login while full body and comments stay private',()=>{
   const app=mount();const tree=app.render('SharedPostLandingContent',{postId:id,preview:{...preview,body:'PRIVATE_FULL_BODY',comments:['PRIVATE_COMMENT']},status:'ready',onRetry(){}});
@@ -67,7 +69,7 @@ test('meetup teasers stay hidden and nonready previews preserve handoff without 
   for(const status of ['unavailable','error','loading']){tree=app.render('SharedPostLandingContent',{postId:id,preview,status,onRetry(){}});assert.doesNotMatch(text(tree),new RegExp(preview.title));assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);assert.equal(nodes(tree).some(node=>node.type==='svg'),false);}app.unmount();
 });
 test('copy failures stay honest and English content preserves destination',async()=>{
-  const app=mount({language:'en',copy:async()=>{throw Error('PRIVATE clipboard');}});const props={postId:id,preview,status:'ready',onRetry(){}};let tree=app.render('SharedPostLandingContent',props);await action(tree,'shared.web.copy_link').props.onClick();await settle();tree=app.render('SharedPostLandingContent',props);assert.match(text(tree),/copy/i);assert.doesNotMatch(text(tree),/PRIVATE/);action(tree,'shared.web.store.android').props.onClick();tree=app.render('SharedPostLandingContent',props);assert.match(text(tree),/Android.*public release on the way/i);assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);app.unmount();
+  const app=mount({language:'en',copy:async()=>{throw Error('PRIVATE clipboard');}});const props={postId:id,preview,status:'ready',onRetry(){}};let tree=app.render('SharedPostLandingContent',props);await action(tree,'shared.web.copy_link').props.onClick();await settle();tree=app.render('SharedPostLandingContent',props);assert.match(text(tree),/copy/i);assert.doesNotMatch(text(tree),/PRIVATE/);action(tree,'shared.web.store.android').props.onClick();tree=app.render('SharedPostLandingContent',props);assert.match(text(tree),/Get it on Google Play/);assert.doesNotMatch(text(tree),/private testing/i);assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);app.unmount();
 });
 
 test('public providers retain normal login, signup and profile onboarding gates on shared routes',()=>{
@@ -84,7 +86,7 @@ test('public providers retain normal login, signup and profile onboarding gates 
 test('valid private or failed previews retain exact app destination and explicit web access gate',async()=>{
   for(const load of [async()=>null,async()=>{throw Error('PRIVATE preview error');}]){
     const route=mount({load});route.render();await settle();const props=route.render().props;const app=mount();const tree=app.render('SharedPostLandingContent',props);
-    assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);assert.equal(action(tree,'shared.web.same_post').props.href,canonical);assert.deepEqual(app.encoded,[]);assert.doesNotMatch(text(tree),/PRIVATE|공유한 공개 제목/);assert.match(text(tree),/로그인|권한/);assert.match(text(tree),/삭제/);route.unmount();app.unmount();
+    assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);assert.equal(action(tree,'shared.web.same_post').props.href,postUrl);assert.deepEqual(app.encoded,[]);assert.doesNotMatch(text(tree),/PRIVATE|공유한 공개 제목/);assert.match(text(tree),/로그인|권한/);assert.match(text(tree),/삭제/);route.unmount();app.unmount();
   }
 });
 test('invalid or missing destinations have invalid-link copy and never create a QR or app handoff',()=>{
@@ -92,6 +94,19 @@ test('invalid or missing destinations have invalid-link copy and never create a 
 });
 
 
+test('a meetup invitation link opens the web invitation with the sharer code and reads nothing itself', async () => {
+  const app=mount({href:canonical+'&invite=1&code=HJKM2345'});
+  const tree=app.render();await settle();
+  assert.equal(tree.type,'MeetupInvite');assert.deepEqual([tree.props.postId,tree.props.code],[id,'HJKM2345']);
+  assert.deepEqual(app.calls,[],'the invitation loads its own narrow card');
+  tree.props.onMissing(id);
+  assert.equal(app.render().type.name,'SharedPostLandingContent','a link that is not a meetup falls back to this landing');
+  app.unmount();
+  const sent=mount({href:canonical+'&shared=1&invite=1'});
+  assert.equal(sent.render().type,'MeetupInvite','a link sent through the share gateway opens it without a code too');sent.unmount();
+  const listed=mount({href:canonical+'&invite=1'});
+  assert.equal(listed.render().type.name,'SharedPostLandingContent','the public city list keeps the plain landing (link-only invitation)');listed.unmount();
+});
 test('web login preserves the exact shared post before opening the normal signup/login panel', () => {
   const app=mount({href:canonical+'&invite=1'});
   let props=app.render().props;
@@ -138,14 +153,14 @@ test('store picker creates only the selected store QR while the explicit post ap
   let tree=app.render('SharedPostLandingContent',props);
   assert.equal(nodes(tree).filter(node=>node.type==='svg').length,0,'No store is guessed');
   action(tree,'shared.web.store.ios').props.onClick();tree=app.render('SharedPostLandingContent',props);
-  assert.deepEqual(app.encoded,['https://apps.apple.com/ca/app/id6809273242']);
+  assert.deepEqual(app.encoded,['https://apps.apple.com/app/apple-store/id6809273242?pt=129396942&ct=share&mt=8'],'Shared-post installs are counted as share');
   assert.equal(nodes(tree).filter(node=>node.type==='svg').length,1);
-  assert.equal(action(tree,'shared.web.ios_store').props.href,'https://apps.apple.com/ca/app/id6809273242');
+  assert.equal(action(tree,'shared.web.ios_store').props.href,'https://apps.apple.com/app/apple-store/id6809273242?pt=129396942&ct=share&mt=8');
   action(tree,'shared.web.store.android').props.onClick();tree=app.render('SharedPostLandingContent',props);
-  assert.equal(app.encoded.at(-1),'https://play.google.com/store/apps/details?id=com.dlwpdl.gling');
+  assert.equal(app.encoded.at(-1),'https://play.google.com/store/apps/details?id=com.dlwpdl.gling&referrer=utm_source%3Dshare%26utm_campaign%3Dshared-post');
   assert.equal(nodes(tree).filter(node=>node.type==='svg').length,1);
   assert.equal(action(tree,'shared.web.ios_store'),undefined);
-  assert.match(text(tree),/비공개 테스트|private testing/);assert.match(text(tree),/공개 출시.*준비|public release on the way/);
+  assert.match(text(tree),/Google Play에서 받기|Get it on Google Play/);assert.doesNotMatch(text(tree),/비공개 테스트|private testing|테스트 참여/);
   assert.equal(action(tree,'shared.web.open_app').props.href,`gling://post/${id}`);
   assert.ok(app.feedback.includes('selection'));app.unmount();
 });
@@ -183,4 +198,54 @@ test('a selected meetup invites signup and app participation while ordinary shar
   tree = app.render('SharedPostLandingContent',{...props,invite:false,preview});
   assert.match(text(tree),/로그인·가입하고 읽기/);
   app.unmount();
+});
+
+test('loading and fetch errors never flip a prerendered post to noindex; removed posts and meetups do', () => {
+  const app = mount({ href: `https://gling.ej-entertainment.com/posts/${id}` });
+  const robots = props => nodes(app.render('SharedPostLandingContent', { postId: id, onRetry() {}, ...props })).find(node => node.type === 'meta' && node.props?.name === 'robots')?.props.content;
+  assert.equal(robots({ preview: null, status: 'loading' }), undefined);
+  assert.equal(robots({ preview: null, status: 'error' }), undefined);
+  assert.equal(robots({ preview, status: 'ready' }), 'index, follow, max-image-preview:large');
+  assert.equal(robots({ preview: null, status: 'unavailable' }), 'noindex, follow');
+  assert.equal(robots({ preview: { ...preview, kind: 'meetup' }, status: 'ready' }), 'noindex, follow');
+  app.unmount();
+  const shell = mount({ href: canonical });
+  assert.equal(nodes(shell.render('SharedPostLandingContent', { postId: id, preview: null, status: 'loading', onRetry() {} })).find(node => node.type === 'meta' && node.props?.name === 'robots')?.props.content, 'noindex, follow', 'the /post?id= app shell stays noindex');
+  shell.unmount();
+});
+
+test('a guest meetup shows its schedule, city and the public member count, and the posting date reads as the posting day', async () => {
+  const schedule = { eventKind:'once', startsAt:'2026-11-20T02:00:00Z', timezone:'America/Vancouver' };
+  const meetup = { ...preview, kind:'meetup', schedule, createdAt:'2026-10-25T18:00:00Z' };
+  const app = mount({ loadPost: async () => ({ id, room: { memberCount:3, capacity:8, eventKind:'once' } }) });
+  const props = { postId:id, preview:meetup, status:'ready', onRetry(){}, onLogin(){} };
+  let details = nodes(app.render('SharedPostLandingContent', props)).find(node => node.type === 'MeetupDetails');
+  assert.equal(JSON.stringify(details.props), JSON.stringify({ room: schedule, city: '밴쿠버' }));
+  assert.deepEqual(app.calls.filter(call => call[0] === 'post'), [['post','ANON_ONLY',id,'guest']], 'Member counts come from the anonymous public row');
+  await settle();
+  const tree = app.render('SharedPostLandingContent', props);
+  details = nodes(tree).find(node => node.type === 'MeetupDetails');
+  assert.equal(details.props.room.memberCount, 3); assert.equal(details.props.room.capacity, 8); assert.equal(details.props.room.startsAt, schedule.startsAt);
+  assert.match(text(tree), /올린 날/);
+  assert.equal(nodes(tree).find(node => node.type === 'PublicHeader').props.current, 'meetups');
+  const story = mount();
+  const storyTree = story.render('SharedPostLandingContent', { ...props, preview:{ ...preview, createdAt:'2026-10-25T18:00:00Z' } });
+  assert.equal(nodes(storyTree).some(node => node.type === 'MeetupDetails'), false); assert.doesNotMatch(text(storyTree), /올린 날/);
+  assert.equal(story.calls.length, 0, 'Ordinary stories read nothing beyond the vetted preview');
+  app.unmount(); story.unmount();
+});
+
+test('the shared landing carries the public footer, and an English visit shows English city and topic names', () => {
+  const ko = mount();
+  assert.ok(nodes(ko.render('SharedPostLandingContent', { postId:id, preview, status:'ready', onRetry(){} })).some(node => node.type === 'PublicFooter'));
+  ko.unmount();
+  const en = mount({ language:'en' });
+  const tree = en.render('SharedPostLandingContent', { postId:id, preview:{ ...preview, kind:'meetup', label:'모임' }, status:'ready', onRetry(){} });
+  const crumbs = nodes(tree).find(node => node.props?.className === 'shared-crumbs'), kicker = nodes(tree).find(node => node.props?.className === 'shared-kicker');
+  assert.match(text(crumbs), /Vancouver.*Meetups/); assert.match(text(kicker), /Vancouver · Meetups/);
+  assert.equal(nodes(tree).find(node => node.type === 'MeetupDetails').props.city, 'Vancouver');
+  assert.doesNotMatch(text(crumbs) + text(kicker), /밴쿠버|모임/);
+  const story = en.render('SharedPostLandingContent', { postId:id, preview, status:'ready', onRetry(){} });
+  assert.match(text(nodes(story).find(node => node.props?.className === 'shared-kicker')), /Vancouver · Business/, 'other topics use their English label');
+  en.unmount();
 });

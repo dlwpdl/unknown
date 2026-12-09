@@ -1,7 +1,7 @@
 {
   "name": "gling",
   "main": "expo-router/entry",
-  "version": "1.4.5",
+  "version": "1.8.1",
   "dependencies": {
     "@expo/ui": "~58.0.22",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -14,6 +14,8 @@
     "expo-audio": "~58.0.10",
     "expo-constants": "~58.0.13",
     "expo-device": "~58.0.5",
+    "expo-document-picker": "~58.0.4",
+    "expo-file-system": "~58.0.10",
     "expo-font": "~58.0.9",
     "expo-glass-effect": "~58.0.4",
     "expo-haptics": "~58.0.7",
@@ -24,8 +26,12 @@
     "expo-location": "~58.0.18",
     "expo-notifications": "~58.1.6",
     "expo-router": "~58.0.25",
+    "expo-secure-store": "~58.0.2",
+    "expo-share-intent": "^9.0.0",
+    "expo-sharing": "~58.0.20",
     "expo-splash-screen": "~58.0.11",
     "expo-status-bar": "~58.0.4",
+    "expo-store-review": "~58.0.2",
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.6",
     "expo-tracking-transparency": "~58.0.2",
@@ -39,9 +45,11 @@
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.10.1",
     "react-native-screens": "~4.30.0",
+    "react-native-view-shot": "6.1.1",
     "react-native-web": "^0.21.4",
     "react-native-webview": "14.0.1",
-    "react-native-worklets": "0.13.0"
+    "react-native-worklets": "0.13.0",
+    "toqr": "0.1.1"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
@@ -71,7 +79,7 @@
     "test:quota": "node --experimental-strip-types --test scripts/membership-screen.test.mjs scripts/membership.test.mjs",
     "test:web-home": "node --experimental-strip-types --test scripts/web-home.test.mjs",
     "typecheck": "tsc --noEmit",
-    "export:web": "GLING_LOCAL_ADMIN=0 GLING_MERCHANT_WEB=0 GLING_PUBLIC_WEB=1 expo export --platform web --clear && node scripts/finish-public-web.mjs && npm run export:merchant-web",
+    "export:web": "GLING_LOCAL_ADMIN=0 GLING_MERCHANT_WEB=0 GLING_PUBLIC_WEB=1 EXPO_PUBLIC_APP_STORE_RATING=\"$(node scripts/app-store-rating.mjs)\" expo export --platform web --clear && node scripts/finish-public-web.mjs && npm run export:merchant-web",
     "export:merchant-web": "GLING_PUBLIC_WEB=0 GLING_LOCAL_ADMIN=0 GLING_MERCHANT_WEB=1 GLING_WEB_BASE_URL=/merchant expo export --platform web --output-dir .merchant-dist && node scripts/finish-merchant-web.mjs",
     "check:merchant-web": "node scripts/check-merchant-web.mjs"
   },

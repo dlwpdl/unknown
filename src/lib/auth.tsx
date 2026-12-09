@@ -2,25 +2,28 @@ import { t as sourceCopy } from '@/i18n/ko';
 import { useLanguage } from '@/hooks/use-language';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Session } from '@supabase/supabase-js';
+import { isAuthApiError, isAuthSessionMissingError, type AuthError, type Session } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, DeviceEventEmitter, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, DeviceEventEmitter, Modal, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { LoginPanel } from '@/components/login-panel';
-import { ProfileOnboarding, type CompletedProfile } from '@/components/profile-onboarding';
+import { FlatPressable } from '@/components/flat-pressable';
+import { LoginPanel, ProfileOnboarding } from '@/components/auth-panels';
+import type { CompletedProfile } from '@/components/profile-onboarding';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isAdminRole } from '@/lib/admin';
 import { registerSecurityDevice } from '@/lib/account-security-device';
+import { claimRememberedInvite } from '@/lib/invites';
+import { clearLinkedSessions } from '@/lib/linked-accounts';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { canUseDevPasswordLogin, getKakaoAuthSessionUrl, getOAuthCallbackPath, getOAuthCode } from '@/lib/kakao-auth';
-import { CONTACT_EMAIL } from '@/lib/legal-documents';
+import { CONTACT_EMAIL } from '@/lib/contact';
 import { CommunityLocationProvider } from '@/lib/location-provider';
 import { CITIES } from '@/lib/mock';
 import { AUTH_EXPIRED_EVENT, signInAdminAccount, signInReviewAccount, supabase } from '@/lib/supabase';
@@ -58,7 +61,8 @@ type AuthValue = {
   signInDev: (email: string, password: string) => Promise<void>;
   signInReview: (email: string, password: string) => Promise<void>;
   signInAdmin: (email: string, password: string) => Promise<void>;
-  signOut: () => Promise<void>;
+  signOut: (scope?: 'local' | 'global') => Promise<boolean>; // 기본은 이 기기만, 'global'은 계정의 모든 기기. 실패하면 false
+  expectSignOut: (expected: boolean) => void; // 탈퇴처럼 곧 스스로 나가는 동안: 실패한 요청을 세션 끊김으로 안내하지 않는다
   setProfilePhoto: (uri: string | null, base64?: string) => Promise<void>;
   setProfileCity: (cityId: string) => Promise<void>;
   setProfileNickname: (nickname: string, expectedNickname: string) => Promise<void>;
@@ -83,6 +87,12 @@ export function useAuth(): AuthValue {
   return ctx;
 }
 
+// Only the auth server rejecting the refresh token (or the session already being gone) ends a login. Network drops
+// (AuthRetryableFetchError), rate limits, non-JSON replies and a refresh raced by another sign-in/out (AuthRefreshDiscardedError) keep it.
+export function isDeadSession(error: AuthError) {
+  return isAuthSessionMissingError(error) || (isAuthApiError(error) && [400, 401, 403].includes(error.status ?? 0));
+}
+
 export function AuthProvider({ children, publicPage = false }: { children: ReactNode; publicPage?: boolean }) {
   const { tr } = useLanguage();
   const { play } = useInteractionFeedback();
@@ -93,8 +103,12 @@ export function AuthProvider({ children, publicPage = false }: { children: React
   const [signingIn, setSigningIn] = useState(false);
   const signInInFlight = useRef(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  // A failed sign-in is felt as well as read on the login panel.
+  useEffect(() => { if (authError) play('warning'); }, [authError, play]);
   const [reason, setReason] = useState<string | undefined>();
   const [visible, setVisible] = useState(false);
+  // True only while a member's session could be lost without them asking: guests and people who just signed out never see "로그인이 풀렸어요".
+  const memberSession = useRef(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | null>(null);
   const [profile, setProfile] = useState<ProfileRecord | null>(null);
   const [missingProfileUserId, setMissingProfileUserId] = useState<string | null>(null);
@@ -143,6 +157,8 @@ export function AuthProvider({ children, publicPage = false }: { children: React
     void AsyncStorage.getItem(LAST_ACTIVE_KEY).then(async (raw) => {
       const lastActive = raw ? Number(raw) : null;
       const expired = lastActive != null && Date.now() - lastActive > SESSION_INACTIVITY_MS;
+      // shortcut: a stored session whose refresh also fails here gets the normal login instead of the notice; rare, and the login still opens on the next request.
+      const lapsed = expired && (await supabase.auth.getSession()).data.session != null;
       if (expired) await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
       await AsyncStorage.setItem(LAST_ACTIVE_KEY, String(Date.now()));
       const { data } = await supabase.auth.getSession();
@@ -150,7 +166,8 @@ export function AuthProvider({ children, publicPage = false }: { children: React
       setBusinessImageSession(data.session?.user.id ?? null, data.session?.access_token ?? null);
       setSession(data.session);
       setSessionReady(true);
-      if (expired && lastActive != null) { setReason(sourceCopy.auth.sessionExpired); setVisible(true); }
+      if (data.session) memberSession.current = true;
+      if (lapsed) { setReason(sourceCopy.auth.sessionExpired); setVisible(true); }
     });
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -163,9 +180,11 @@ export function AuthProvider({ children, publicPage = false }: { children: React
     supabase.auth.startAutoRefresh();
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
+      if (nextSession && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) memberSession.current = true;
       const nextLogin = nextSession?.user.last_sign_in_at ?? null;
       if (event === 'SIGNED_IN' && nextLogin && nextLogin !== observedLogin.current) setLoginKey(nextLogin);
-      if (!nextSession) { setLoginKey(null); setProfileCheckedUserId(null); }
+      // Any sign-out (button, expiry, inactivity) drops kept linked-account logins so the next person cannot use them.
+      if (!nextSession) { setLoginKey(null); setProfileCheckedUserId(null); void clearLinkedSessions().catch(() => {}); }
       observedLogin.current = nextLogin;
       setBusinessImageSession(nextSession?.user.id ?? null, nextSession?.access_token ?? null);
       setSession(nextSession);
@@ -180,14 +199,28 @@ export function AuthProvider({ children, publicPage = false }: { children: React
     };
   }, []);
 
-  // A request that came back unauthenticated means the stored session is dead: clear it locally
-  // and open the login sheet immediately instead of showing a generic failure.
+  // A request that came back unauthenticated may only carry a stale token, e.g. when the app returns from the background
+  // on a flaky network and the token refresh has not gone through yet. Refresh once before treating the session as dead:
+  // a new token or a network failure keeps the login; only a rejected refresh token clears it and opens the login sheet.
+  const authCheck = useRef(false);
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(AUTH_EXPIRED_EVENT, () => {
-      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-      setAuthError(null);
-      setReason(sourceCopy.auth.sessionExpired);
-      setVisible(true);
+      // Several failed requests can land together; one check answers them all.
+      if (authCheck.current) return;
+      authCheck.current = true;
+      void (async () => {
+        if ((await supabase.auth.getSession()).data.session) {
+          const { error } = await supabase.auth.refreshSession();
+          if (!error || !isDeadSession(error)) return;
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
+        setAuthError(null);
+        // A guest just gets the login; only a session that really dropped says so. Keep the notice once it is up.
+        if (memberSession.current) setReason(sourceCopy.auth.sessionExpired);
+        else setReason(current => current === sourceCopy.auth.sessionExpired ? current : undefined);
+        memberSession.current = false;
+        setVisible(true);
+      })().catch(() => {}).finally(() => { authCheck.current = false; });
     });
     return () => listener.remove();
   }, []);
@@ -322,26 +355,34 @@ export function AuthProvider({ children, publicPage = false }: { children: React
       setSigningIn(false);
     }
   }, [beginSignIn]);
-  const signOut = useCallback(async () => {
+  const expectSignOut = useCallback((expected: boolean) => { memberSession.current = !expected; }, []);
+  const signOut = useCallback(async (scope: 'local' | 'global' = 'local') => {
     setAuthError(null);
+    setReason(undefined);
+    const wasMember = memberSession.current;
+    memberSession.current = false;
     const { data: { session: currentSession } } = await supabase.auth.getSession();
     // Supabase may clear the local session even when remote logout fails.
     // Revoke push first so an offline logout cannot leave an active device binding.
     try {
       if (currentSession) await unregisterPushDevice(supabase, currentSession.user.id);
     } catch {
+      memberSession.current = wasMember;
       setAuthError(sourceCopy.auth.signOutError);
-      return;
+      return false;
     }
-    const { error } = await supabase.auth.signOut();
+    // Members sign out this device only; admin, business web and "sign out everywhere" revoke every session.
+    const { error } = await supabase.auth.signOut({ scope });
     if (error) {
+      memberSession.current = wasMember;
       setAuthError(sourceCopy.auth.signOutError);
-      return;
+      return false;
     }
     setProfilePhotoUri(null);
     setProfile(null);
     setMissingProfileUserId(null);
     setProfileCheckedUserId(null);
+    return true;
   }, []);
   const signInAdmin = useCallback(async (email: string, password: string) => {
     if (!beginSignIn()) return;
@@ -432,7 +473,10 @@ export function AuthProvider({ children, publicPage = false }: { children: React
     void registerSecurityDevice(supabase, activeProfile.id, AsyncStorage).catch(() => {
       if (registeredSecurityLogin.current === securityLogin) registeredSecurityLogin.current = null;
     });
-  }, [activeProfile?.id, securityLogin]);
+    // An invite code kept from a deep link links once the member has signed up; network errors keep it for next time.
+    // 'linked' comes back once per account (the server refuses a second invite), so the celebration shows once.
+    void claimRememberedInvite(supabase, AsyncStorage).then(result => { if (result === 'linked') play('inviteConnected'); }).catch(() => {});
+  }, [activeProfile?.id, play, securityLogin]);
 
   useEffect(() => {
     if (!activeProfile?.id || level === 0) return;
@@ -451,7 +495,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
   const value = useMemo<AuthValue>(
     () => ({
       level,
-      me: { id: session?.user.id ?? 'me', nickname: activeProfile?.nickname ?? socialNickname ?? tr('밴쿠버뉴비'), photoUri: activeProfile ? profilePhotoUri ?? socialPhoto : socialPhoto, cityId: activeProfile?.city_id },
+      me: { id: session?.user.id ?? 'me', nickname: activeProfile?.nickname ?? socialNickname ?? tr('밴쿠버뉴비'), photoUri: activeProfile ? profilePhotoUri : socialPhoto, cityId: activeProfile?.city_id },
       isAuthed: level >= 1,
       isVerified: trustLevel >= 2,
       trustLevel,
@@ -468,6 +512,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
       signInReview,
       signInAdmin,
       signOut,
+      expectSignOut,
       setProfilePhoto,
       setProfileCity,
       setProfileNickname,
@@ -496,6 +541,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
       signInReview,
       signInAdmin,
       signOut,
+      expectSignOut,
       setProfilePhoto,
       setProfileCity,
       setProfileNickname,
@@ -507,7 +553,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
     <AuthContext.Provider value={value}>
       <CommunityLocationProvider userId={!publicPage && level === 1 ? session?.user.id ?? null : null} loginKey={loginKey}>
       {children}
-      <Modal visible={!publicPage && visible} animationType="slide" onRequestClose={() => setVisible(false)}>
+      <Modal visible={!publicPage && visible} animationType="slide" onRequestClose={() => { play('selection'); setVisible(false); }}>
         <SafeAreaProvider>
         {visible && <LoginPanel
           reason={reason}
@@ -526,7 +572,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
           <AccountLockedPanel
             status={lockedStatus}
             note={activeProfile?.account_status_note}
-            onSignOut={signOut}
+            onSignOut={async () => { await signOut(); }}
           />
         )}
       </Modal>
@@ -563,6 +609,7 @@ function AccountLockedPanel({
 }) {
   const { t } = useLanguage();
   const theme = useTheme();
+  const { play } = useInteractionFeedback();
   const supportEmail = process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? CONTACT_EMAIL;
   return (
     <ThemedView style={styles.lockedScreen}>
@@ -573,13 +620,13 @@ function AccountLockedPanel({
         </ThemedText>
         {!!note && <ThemedText type="small" themeColor="textSecondary">{note}</ThemedText>}
         {supportEmail && (
-          <Pressable onPress={() => void Linking.openURL(`mailto:${supportEmail}`)} accessibilityRole="link" style={[styles.lockedButton, { borderColor: theme.line }]}>
+          <FlatPressable onPress={() => { play('selection'); void Linking.openURL(`mailto:${supportEmail}`); }} accessibilityRole="link" style={[styles.lockedButton, { borderColor: theme.line }]}>
             <ThemedText type="smallBold">{t.profile.support}</ThemedText>
-          </Pressable>
+          </FlatPressable>
         )}
-        <Pressable onPress={() => void onSignOut()} accessibilityRole="button" style={[styles.lockedButton, { borderColor: theme.line }]}>
+        <FlatPressable onPress={() => { play('selection'); void onSignOut(); }} accessibilityRole="button" style={[styles.lockedButton, { borderColor: theme.line }]}>
           <ThemedText type="smallBold" style={{ color: theme.accent }}>{t.profile.signOut}</ThemedText>
-        </Pressable>
+        </FlatPressable>
       </View>
     </ThemedView>
   );

@@ -4,7 +4,8 @@ import { GlingLoader } from '@/components/gling-loader';
 import { Pressable, FlatList } from '@/components/analytics-controls';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
+import { ClayPhoto } from '@/components/clay';
+import { SymbolView } from '@/components/symbol-view';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Animated, AppState, DeviceEventEmitter, Keyboard, LayoutAnimation, Modal, Platform, StyleSheet, UIManager, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -18,21 +19,27 @@ import { loadMyMerchantConnections } from '@/lib/merchant-connections';
 import { ChatRoom } from '@/components/chat-room';
 import { MeetupHistoryChoice } from '@/components/meetup-room-summary';
 import { GlassSurface } from '@/components/glass-surface';
+import { InitialAvatar, ListCard, ListRow, SectionLabel } from '@/components/list-card';
 import { ProfileAvatarButton } from '@/components/profile-avatar-button';
 import { RaisedActionButton } from '@/components/raised-action-button';
+import { SelectionChip } from '@/components/selection-chip';
 import { LoginPanel } from '@/components/login-panel';
 import { relationshipSlotData } from '@/components/relationship-slot-card';
 import { StateCard } from '@/components/state-card';
 import { ThemedText } from '@/components/themed-text';
-import { chatListTime, meetupChatIcon } from '@/lib/chat-details';
+import { chatListTime, chatMessageText, meetupChatIcon } from '@/lib/chat-details';
+import { useScreenGlow } from '@/components/screen-glow';
 import { TabContent } from '@/components/tab-content';
 import { TrustBadge } from '@/components/trust-badge';
-import { Depth, MaxContentWidth, Spacing, TabBarHeight } from '@/constants/theme';
+import { ControlMotion, IconSize } from '@/constants/design-system';
+import { MaxContentWidth, Spacing, TabBarHeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { getCommunityActionError, loadConversations, loadPendingMeetupRequests, MEETUPS_CHANGED_EVENT, type ConversationPage, type ConversationFilter, type MeetupRequest } from '@/lib/community-data';
 import { meetupRestrictionError } from '@/lib/meetup-policy';
 import { getChillingError, respondMeetupRequestV2 } from '@/lib/chilling-data';
+import { parseLanguageExchange } from '@/lib/meetup-language';
+import { MeetupLanguageCounts } from '@/components/meetup-language';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { useMembership } from '@/lib/membership-provider';
 import { supabase } from '@/lib/supabase';
@@ -47,14 +54,16 @@ const MEETUP_CHAT_ICONS = {
   popcorn: require('@/assets/brand/chat-3d/popcorn.png'),
   beer: require('@/assets/brand/chat-3d/beer.png'),
 } as const;
-// Server-written list previews (attachments, deletions); every other preview is message content and stays as sent.
+// Server-written list previews (attachments, deletions); every other preview is message content and stays as sent, apart from the host-notice label.
 const SERVER_PREVIEWS = new Set(['📷 사진', '📷 사진 1장', '📍 위치', '삭제된 메시지입니다.']);
 function listPreview(body: string, translate: (text: string, ...values: unknown[]) => string) {
   const photos = /^📷 사진 ([2-9]|[1-9]\d+)장$/.exec(body);
-  return photos ? translate('📷 사진 {0}장', photos[1]) : SERVER_PREVIEWS.has(body) ? translate(body) : body;
+  return photos ? translate('📷 사진 {0}장', photos[1]) : SERVER_PREVIEWS.has(body) ? translate(body) : chatMessageText(body, translate);
 }
 
 export default function ChatScreen() {
+  // 오늘 탭과 같은 배경 빛(사장님 2026-11-04 '빛 넣을 탭: 지도 빼고 다'). 제목 줄은 투명이라 빛이 비친다.
+  const glow = useScreenGlow(), screenGlow = glow.image();
   const { tr, t, locale: appLocale } = useLanguage();
   // Pushing a tab route from a stack screen can mount the tabs twice; keep channel names unique per mount.
   const channelId = useId();
@@ -102,9 +111,10 @@ export default function ChatScreen() {
     setPresentationOwner(scopeKey); setSelection(null); setModalConversation(undefined);
   }
   const presentation = useRef(modalConversation);
+  const focusedRef = useRef(false);
   useFocusEffect(useCallback(() => {
-    setFocused(true);
-    return () => { setFocused(false); presentation.current = undefined; setModalConversation(undefined); setSelection(null); };
+    setFocused(true); focusedRef.current = true;
+    return () => { setFocused(false); focusedRef.current = false; presentation.current = undefined; setModalConversation(undefined); setSelection(null); };
   }, []));
   const presentConversation = useCallback((conversation: NonNullable<typeof openConversation>) => {
     const next = { userId: scopeKey!, conversation, key: ++presentationSequence.current };
@@ -132,6 +142,9 @@ export default function ChatScreen() {
   }, [reducedMotion]);
   const pendingCount = (inbox?.userId === scopeKey ? inbox.pendingCount : 0) + requests.length;
   const displayed = conversations;
+  // A failed read with nothing to show is one error card with a retry, never an error line over an empty-state card (QA A-chat-01).
+  const failed = error?.userId === scopeKey ? error : null;
+  const failedEmpty = !!failed && !loading && !displayed.length && !(filter === 'requests' && requests.length);
   const initialLoading = loading && (inbox?.userId !== scopeKey || inbox.filter !== filter);
 
   const refresh = useCallback(async () => {
@@ -184,14 +197,16 @@ export default function ChatScreen() {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let revision = 0;
+    // Native tabs keep this screen mounted; while hidden, skip reloads because focusing it reloads everything.
+    // Realtime changes reload only the list; membership is refreshed on focus, pull and approval.
     const schedule = () => {
-      if (!active || currentUser.current !== scopeKey || activeFilter.current !== filter) return;
+      if (!active || !focusedRef.current || currentUser.current !== scopeKey || activeFilter.current !== filter) return;
       const next = ++revision;
       clearTimeout(timer);
       timer = setTimeout(() => {
         void (async () => {
           await inFlight.current?.promise;
-          if (active && currentUser.current === scopeKey && activeFilter.current === filter && revision === next) await changed();
+          if (active && focusedRef.current && currentUser.current === scopeKey && activeFilter.current === filter && revision === next) await refresh();
         })();
       }, 150);
     };
@@ -200,6 +215,8 @@ export default function ChatScreen() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'conversations' }, schedule)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, ({ new: message }) => {
         if (!active) return;
+        // A room re-sorting to the top glides there; skipped while a room is open so its own bubbles keep their animation.
+        if (!presentation.current) animateList();
         // The event already passed message RLS. Update visible previews without refetching history.
         setInbox((current) => {
           if (!current || current.userId !== scopeKey) return current;
@@ -218,7 +235,7 @@ export default function ChatScreen() {
     const listener = DeviceEventEmitter.addListener(MEETUPS_CHANGED_EVENT, schedule);
     const appState = AppState.addEventListener('change', (next) => { if (next === 'active') schedule(); });
     return () => { active = false; clearTimeout(timer); listener.remove(); appState.remove(); stopBusiness(); if (channel) void supabase.removeChannel(channel); };
-  }, [changed, userId, channelId, asBusinessId, scopeKey, filter]);
+  }, [refresh, animateList, userId, channelId, asBusinessId, scopeKey, filter]);
 
   const loadMore = async () => {
     if (!userId || pageBusy.current || loading || !inbox?.cursor || inbox.userId !== scopeKey || inbox.filter !== filter) return;
@@ -281,20 +298,21 @@ export default function ChatScreen() {
   const confirmReject = (request: MeetupRequest) => {
     play('selection');
     if (Platform.OS === 'web') { if (globalThis.confirm(tr("이 참여 신청을 거절할까요?"))) void handleRequest(request, 'rejected'); }
-    else Alert.alert(tr("참여 신청 거절"), tr("이 참여 신청을 거절할까요?"), [{ text: tr("돌아가기"), style: 'cancel' }, { text: tr("거절하기"), style: 'destructive', onPress: () => void handleRequest(request, 'rejected') }]);
+    else Alert.alert(tr("참여 신청 거절"), tr("이 참여 신청을 거절할까요?"), [{ text: tr("돌아가기"), style: 'cancel', onPress: () => play('selection') }, { text: tr("거절하기"), style: 'destructive', onPress: () => void handleRequest(request, 'rejected') }]);
   };
 
-  if (!auth.isAuthed) return <LoginPanel reason={t.auth.reasonChat} onApple={auth.signInApple} onKakao={auth.signInKakao} onGoogle={auth.signInGoogle} onDevLogin={auth.signInDev} loading={auth.isAuthLoading} error={auth.authError} />;
-  return <TabContent style={styles.container}><SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}><View style={styles.safeArea}>
+  if (!auth.isAuthed) return <TabContent style={styles.fill}><LoginPanel reason={t.auth.reasonChat} onApple={auth.signInApple} onKakao={auth.signInKakao} onGoogle={auth.signInGoogle} onDevLogin={auth.signInDev} loading={auth.isAuthLoading} error={auth.authError} /></TabContent>;
+  return <TabContent style={[styles.container, screenGlow != null && { backgroundImage: screenGlow }]} onLayout={glow.onLayout}><SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}><View style={styles.safeArea}>
     {/* 홈·모임과 같게 제목 줄은 고정한다. 필터와 안내는 목록과 함께 스크롤된다. */}
-    <View style={[styles.headRow, styles.headFixed, { backgroundColor: theme.background }]}>
+    <View style={[styles.headRow, styles.headFixed]}>
       <ThemedText accessibilityRole="header" style={styles.heading}>{t.tabs.chat}</ThemedText>
-      <GlassSurface tone="control" interactive style={styles.refreshGlass}><Pressable analyticsId="chat.discovery.open" accessibilityRole="button" accessibilityLabel={tr('부동산·중고거래·장소·행사 통합 지도')}
+      <GlassSurface tone="control" clay="white" interactive style={styles.refreshGlass}><Pressable analyticsId="chat.discovery.open" accessibilityRole="button" accessibilityLabel={tr('부동산·중고거래·장소·행사 통합 지도')}
         onPress={() => { play('reaction'); router.push('/map'); }} style={({ pressed }) => [styles.refreshAction, { backgroundColor: pressed ? 'rgba(255,255,255,0.12)' : 'transparent' }]}>
         <SymbolView name={{ ios: 'map', android: 'map', web: 'map' }} size={21} tintColor={theme.text} />
       </Pressable></GlassSurface>
-      <ProfileAvatarButton />
-      <GlassSurface tone="control" interactive style={styles.refreshGlass}><Pressable analyticsId="app_tabs_chat.pressable.1" onPress={() => { play('selection'); void changed(); }} accessibilityRole="button" accessibilityLabel={t.chat.refresh} disabled={loading} accessibilityState={{ disabled: loading }} style={({ pressed }) => [styles.refreshAction, { backgroundColor: pressed ? 'rgba(255,255,255,0.12)' : 'transparent', opacity: loading ? 0.45 : 1 }]}><SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={19} tintColor={theme.accent} /></Pressable></GlassSurface>
+      {/* The identity card below already switches inboxes, so the header keeps only the name (QA A-chat-01). */}
+      <ProfileAvatarButton enableBusinessSwitch={false} />
+      <GlassSurface tone="control" clay="white" interactive style={styles.refreshGlass}><Pressable analyticsId="app_tabs_chat.pressable.1" onPress={() => { play('selection'); void changed(); }} accessibilityRole="button" accessibilityLabel={t.chat.refresh} disabled={loading} accessibilityState={{ disabled: loading }} style={({ pressed }) => [styles.refreshAction, { backgroundColor: pressed ? 'rgba(255,255,255,0.12)' : 'transparent', opacity: loading ? 0.45 : 1 }]}><SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={19} tintColor={theme.accent} /></Pressable></GlassSurface>
     </View>
     <ChatIdentitySwitcher onChanged={() => { setSelection(null); setModalConversation(undefined); router.setParams({ conversationId: undefined, businessId: undefined }); setFilter('direct'); }} />
     <FlatList analyticsId="app_tabs_chat.flatlist.1" data={displayed} keyExtractor={(item) => item.id} contentContainerStyle={[styles.list, initialLoading && styles.loadingList]}
@@ -302,43 +320,53 @@ export default function ChatScreen() {
       ListFooterComponent={!initialLoading && loadingMore ? <GlingLoader color={theme.accent} accessibilityLabel={t.chat.loading} /> : undefined}
       refreshing={pullRefreshing} onRefresh={() => void pullRefresh()}
       ListHeaderComponent={<View style={styles.header}>
-        {!asBusinessId && <View style={[styles.safety, { backgroundColor: theme.backgroundElement, borderColor: theme.line }]}><ThemedText type="smallBold" themeColor="accent">{t.safety.meetTitle}</ThemedText><ThemedText type="small" themeColor="textSecondary">{t.safety.meetBody}</ThemedText></View>}
+        {!asBusinessId && <ListCard><ListRow leading={<SymbolView name={{ ios: 'shield', android: 'shield', web: 'shield' }} size={IconSize.toolbar} tintColor={theme.accent} />} title={t.safety.meetTitle} detail={t.safety.meetBody} /></ListCard>}
         {/* 자리(슬롯)는 상태라 칩 안의 숫자와 한 줄 안내로만 보여준다. 큰 카드는 대화 목록을 밀어냈다. */}
         <View style={styles.filters}>{([['all', t.chat.all],
           // 관리자에게는 자리 한도가 적용되지 않으므로 숫자 대신 제한 없음을 알린다.
-          ['group', auth.isAdmin ? tr("{0} 제한 없음", (t.chat.groups)) : `${t.chat.groups}${meetupSlots ? ` ${meetupSlots.active}/${meetupSlots.limit}` : ''}`],
+          ['group', auth.isAdmin ? tr("{0} 제한 없음", (t.chat.groups)) : meetupSlots ? tr('모임 {0}/{1}', String(meetupSlots.active), String(meetupSlots.limit)) : t.chat.groups],
           ['direct', t.chat.direct],
-          ['requests', `${t.chat.requestTab} ${pendingCount}${moreRequests ? '+' : ''}`]] as const).filter(([key]) => !asBusinessId || key === 'all' || key === 'direct').map(([key, label]) => <Pressable analyticsId="app_tabs_chat.pressable.2" key={key} onPress={() => { play('selection'); if (key !== filter) { animateList(); setLoading(true); setFilter(key); } }} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} style={({ pressed }) => [styles.filter, Depth.control, { backgroundColor: filter === key ? theme.accent : theme.backgroundElement, borderBottomColor: filter === key ? theme.accentDepth : theme.backgroundSelected, }]}><ThemedText type="smallBold" style={{ color: filter === key ? theme.accentInk : theme.text }}>{label}</ThemedText></Pressable>)}</View>
+          ['requests', `${t.chat.requestTab} ${pendingCount}${moreRequests ? '+' : ''}`]] as const).filter(([key]) => !asBusinessId || key === 'all' || key === 'direct').map(([key, label]) => <SelectionChip analyticsId="app_tabs_chat.pressable.2" key={key} label={label} selected={filter === key} onPress={() => { play('selection'); if (key !== filter) { animateList(); setLoading(true); setFilter(key); } }} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} />)}</View>
         {filter === 'requests' && <>
-          {requests.length > 0 && <ThemedText type="smallBold">{t.chat.requestsTitle}</ThemedText>}
-          {requests.map((request) => <View key={request.id} style={[styles.request, Depth.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
-            <View style={styles.requestIdentity}><View style={[styles.requestAvatar, { backgroundColor: theme.backgroundElement }]}><ThemedText type="subtitle" themeColor="accent">{(request.requester?.nickname || t.chat.member).slice(0, 1)}</ThemedText></View>
-              <View style={styles.roomBody}><ThemedText style={styles.requestName}>{request.requester?.nickname || t.chat.member}</ThemedText><ThemedText type="small" themeColor="textSecondary">{request.post?.title}</ThemedText><ThemedText type="small" themeColor="accent">{tr("승인 대기")}</ThemedText></View>
-            </View>
-            <ThemedText type="small" themeColor="textSecondary">{request.post?.room?.eventKind ? tr("모임 프로필과 질문 답변이 도착했어요.") : request.message || t.chat.requestMessageEmpty}</ThemedText>
-            {request.post?.room?.eventKind ? <Pressable analyticsId="app_tabs_chat.pressable.4" onPress={() => { play('selection'); router.push({ pathname: '/meetup-application', params: { requestId: request.id } }); }} accessibilityRole="button" accessibilityLabel={tr("{0}님의 프로필과 신청 답변 검토", (request.requester?.nickname || t.chat.member))} style={styles.action}><ThemedText type="smallBold" themeColor="accent">{tr("프로필과 답변 검토하기 ›")}</ThemedText></Pressable> : <>
-            {approveId === request.id && <><ThemedText type="small" themeColor="textSecondary">{tr("승인하면 신청자의 모임 자리 1개를 사용하고 모임 대화에 참여해요. 기존 멤버의 자리는 추가로 사용하지 않아요.")}</ThemedText>
-              <MeetupHistoryChoice value={shareHistory} onChange={setShareHistory} disabled={requestBusy !== null} /></>}
-            <View style={styles.requestActions}><Pressable analyticsId="app_tabs_chat.pressable.5" onPress={() => confirmReject(request)} disabled={requestBusy !== null} accessibilityRole="button" accessibilityState={{ disabled: requestBusy !== null }} style={({ pressed }) => [styles.requestButton, Depth.control, { borderColor: theme.line, backgroundColor: theme.card, }]}><ThemedText type="smallBold">{t.chat.reject}</ThemedText></Pressable>
-              {approveId === request.id
-                ? <RaisedActionButton compact analyticsId="app_tabs_chat.pressable.6" onPress={() => { play('selection'); void handleRequest(request, 'approved'); }} disabled={requestBusy !== null} busy={requestBusy === request.id} label={tr("확인하고 승인")} />
-                : <Pressable analyticsId="app_tabs_chat.pressable.6" onPress={() => { play('selection'); setShareHistory(false); setApproveId(request.id); }} disabled={requestBusy !== null} accessibilityRole="button" accessibilityState={{ disabled: requestBusy !== null }} style={({ pressed }) => [styles.requestButton, Depth.control, { borderColor: theme.accentDepth, backgroundColor: theme.accent, borderBottomWidth: 3, }]}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{t.chat.approve}</ThemedText></Pressable>}</View></>}
-          </View>)}
-          {moreRequests && <Pressable analyticsId="meetup.requests.more" accessibilityRole="button" disabled={loadingMore} style={styles.requestButton} onPress={() => { play('selection'); void loadOlderRequests(); }}><ThemedText type="smallBold" themeColor="accent">{loadingMore ? tr('신청 불러오는 중…') : tr('이전 모임 신청 더 보기')}</ThemedText></Pressable>}
+          {requests.length > 0 && <View><SectionLabel>{t.chat.requestsTitle}</SectionLabel><ListCard>{requests.map((request) => {
+            const name = request.requester?.nickname || t.chat.member, summary = [request.post?.title, tr("승인 대기")].filter(Boolean).join(' · ');
+            const languageCounts = parseLanguageExchange(request.post?.room) && <MeetupLanguageCounts postId={request.post_id} requestId={request.id} />;
+            if (request.post?.room?.eventKind) return <View key={request.id}>
+              <ListRow analyticsId="app_tabs_chat.pressable.4" leading={<InitialAvatar name={name} />} title={name} detail={`${summary}\n${tr("모임 프로필과 질문 답변이 도착했어요.")}`} label={tr("{0}님의 프로필과 신청 답변 검토", name)} onPress={() => router.push({ pathname: '/meetup-application', params: { requestId: request.id } })} />
+              {languageCounts && <View style={styles.requestBody}>{languageCounts}</View>}
+            </View>;
+            const approving = approveId === request.id;
+            return <View key={request.id}>
+              <ListRow leading={<InitialAvatar name={name} />} title={name} detail={summary} />
+              <View style={styles.requestBody}>
+                <ThemedText type="small" themeColor="textSecondary">{request.message || t.chat.requestMessageEmpty}</ThemedText>
+                {languageCounts}
+                {approving && <><ThemedText type="small" themeColor="textSecondary">{tr("승인하면 신청자의 모임 자리 1개를 사용하고 모임 대화에 참여해요. 기존 멤버의 자리는 추가로 사용하지 않아요.")}</ThemedText>
+                  <MeetupHistoryChoice value={shareHistory} onChange={setShareHistory} disabled={requestBusy !== null} /></>}
+                <View style={styles.requestActions}>
+                  <RaisedActionButton compact tone="secondary" analyticsId="app_tabs_chat.pressable.5" onPress={() => confirmReject(request)} disabled={requestBusy !== null} label={t.chat.reject} />
+                  <RaisedActionButton compact analyticsId="app_tabs_chat.pressable.6" onPress={() => { play('selection'); if (approving) void handleRequest(request, 'approved'); else { setShareHistory(false); setApproveId(request.id); } }} disabled={requestBusy !== null} busy={requestBusy === request.id} label={approving ? tr("확인하고 승인") : t.chat.approve} />
+                </View>
+              </View>
+            </View>;
+          })}</ListCard></View>}
+          {moreRequests && <RaisedActionButton compact tone="secondary" analyticsId="meetup.requests.more" disabled={loadingMore} onPress={() => { play('selection'); void loadOlderRequests(); }} label={loadingMore ? tr('신청 불러오는 중…') : tr('이전 참여 신청 더 보기')} />}
         </>}
-        {error?.userId === scopeKey && <ThemedText type="small" themeColor="accent" accessibilityRole="alert">{tr(error.text)}</ThemedText>}
+        {failed && !failedEmpty && <ThemedText type="small" themeColor="accent" accessibilityRole="alert">{tr(failed.text)}</ThemedText>}
       </View>}
       ListEmptyComponent={initialLoading ? <GlingLoader color={theme.accent} accessibilityLabel={t.chat.loading} />
         : loading ? undefined
-        : filter === 'requests' ? (requests.length ? undefined : <StateCard title={tr("대기 중인 모임 신청이 없어요")} body={tr("모임에 신청이 들어오면 여기서 수락하거나 거절할 수 있어요.")} />)
+        : failedEmpty && failed ? <StateCard kind="error" analyticsId="app_tabs_chat.pressable.1" title={tr('대화를 불러오지 못했어요')} body={failed.text === sourceCopy.chat.loadError || failed.text === t.chat.loadError ? tr('잠시 후 다시 시도해 주세요.') : tr(failed.text)} actionLabel={tr('다시 시도')} onAction={() => { void changed(); }} />
+        : filter === 'requests' ? (requests.length ? undefined : <StateCard title={tr("대기 중인 참여 신청이 없어요")} body={tr("모임에 신청이 들어오면 여기서 승인하거나 거절할 수 있어요.")} />)
+          : asBusinessId ? <StateCard title={tr('아직 손님 문의가 없어요')} body={tr('손님이 비즈니스 페이지에서 문의하기를 누르면 대화가 여기로 와요.')} />
           : <StateCard title={t.chat.emptyTitle} body={t.chat.emptyBody} />}
-      renderItem={({ item, index }) => <Pressable analyticsId="app_tabs_chat.pressable.7" onPress={() => { play('selection'); presentConversation(item); }} accessibilityRole="button" style={({ pressed }) => [styles.room, { borderBottomColor: theme.line, backgroundColor: pressed ? theme.backgroundElement : 'transparent', transform: [{ scale: pressed && !reducedMotion ? 0.985 : 1 }] }]}>
+      renderItem={({ item, index }) => <Pressable analyticsId="app_tabs_chat.pressable.7" onPress={() => { play('selection'); presentConversation(item); }} accessibilityRole="button" style={({ pressed }) => [styles.room, { borderBottomColor: theme.line, backgroundColor: pressed ? theme.backgroundElement : 'transparent' }]}>
         <ChatAvatar kind={item.kind} title={item.title} meetupCategory={item.meetupCategory} initial={item.kind !== 'group' ? item.otherUser.nickname[0] : ''} avatarUri={item.otherIdentity?.avatarUri} active={focused && !shownConversation && index < 8} delay={index * 260} />
         <View style={styles.roomBody}><View style={styles.nickRow}><ThemedText style={[styles.flex, styles.roomName]} numberOfLines={1}>{item.kind === 'group' ? item.title : item.otherUser.nickname}</ThemedText>{item.kind === 'business' && <ThemedText type="small" themeColor="accent">{tr('비즈니스')}</ThemedText>}{item.kind === 'direct' && <TrustBadge verified={item.otherUser.verificationLevel >= 2} trustLevel={item.otherUser.verificationLevel === 3 ? 3 : item.otherUser.verificationLevel === 2 ? 2 : undefined} />}</View>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{item.status === 'pending' ? tr("대화 상태 확인 중") : item.status === 'ended' ? t.chat.ended : item.latestBody != null ? listPreview(item.latestBody, tr) : t.chat.newConversation}</ThemedText></View>
         <View style={styles.roomTime}><ThemedText type="small" themeColor="textSecondary">{chatListTime(item.latestAt, undefined, appLocale)}</ThemedText></View>
       </Pressable>} />
-  </View></SafeAreaView><Modal key={modalConversation?.key ?? 'closed'} visible={focused && !!modalConversation && !!openConversation && routeMatches} animationType={reducedMotion ? 'none' : 'slide'} presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={closeConversation} onDismiss={() => {
+  </View></SafeAreaView><Modal key={modalConversation?.key ?? 'closed'} visible={focused && !!modalConversation && !!openConversation && routeMatches} animationType={reducedMotion ? 'none' : 'slide'} presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={() => { play('selection'); closeConversation(); }} onDismiss={() => {
     if (presentation.current !== modalConversation) return;
     presentation.current = undefined;
     setModalConversation(undefined);
@@ -377,11 +405,12 @@ function ChatAvatar({ kind, title, meetupCategory, initial, avatarUri, active, d
       {icon === 'beer' && !reducedMotion && <Animated.View pointerEvents="none" style={[styles.iconOverlay, { opacity: pulse }]}><Image source={require('@/assets/brand/chat-3d/beer-full.png')} style={styles.partyIcon} contentFit="contain" accessible={false} /></Animated.View>}
       {icon === 'disco-ball' && !reducedMotion && <Animated.View pointerEvents="none" style={[styles.glint, { opacity: pulse.interpolate({ inputRange: [0, 0.3, 0.7, 1], outputRange: [0, 0, 1, 0] }), transform: [{ rotate: '45deg' }, { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.4] }) }] }]} />}
     </>
-      : avatarUri ? <Image source={{ uri: avatarUri }} style={[styles.partyIcon, { borderRadius: 26 }]} contentFit="cover" accessible={false} /> : <ThemedText type="subtitle" themeColor="accent">{initial}</ThemedText>}
+      : avatarUri ? <ClayPhoto uri={avatarUri} size={52} transition={ControlMotion.settleMs} /> : <ThemedText type="subtitle" themeColor="accent">{initial}</ThemedText>}
   </Animated.View>;
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   container: { flex: 1, flexDirection: 'row', justifyContent: 'center' },
   safeArea: { flex: 1, width: '100%', alignSelf: 'center', maxWidth: MaxContentWidth, paddingHorizontal: Spacing.three },
   list: { gap: Spacing.two, paddingBottom: TabBarHeight + Spacing.three },
@@ -391,16 +420,11 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   headFixed: { paddingBottom: Spacing.two },
   heading: { flex: 1, fontSize: 22, lineHeight: 30, fontWeight: 700, paddingVertical: Spacing.two },
-  safety: { borderWidth: 1, borderRadius: 10, padding: Spacing.three, gap: Spacing.one },
-  action: { minWidth: 44, minHeight: 44, padding: Spacing.two, justifyContent: 'center' },
   refreshAction: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   refreshGlass: { borderRadius: 22 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  filter: { minHeight: 44, paddingHorizontal: Spacing.three, borderRadius: 999, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  request: { borderWidth: 1, borderRadius: 12, padding: Spacing.three, gap: Spacing.two },
-  requestIdentity: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three }, requestAvatar: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }, requestName: { fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  requestBody: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.three, gap: Spacing.two },
   requestActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: Spacing.two },
-  requestButton: { minHeight: 44, paddingHorizontal: Spacing.three, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 22 },
   room: { minHeight: 76, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: Spacing.two, paddingHorizontal: Spacing.one, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', shadowOpacity: 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   partyIcon: { width: 52, height: 52 },

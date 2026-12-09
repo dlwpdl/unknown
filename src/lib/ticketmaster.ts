@@ -1,20 +1,24 @@
 import { supabase } from '@/lib/supabase';
 import { getLocale, translateUi, tr } from '@/i18n';
-import { eventTime as koreanEventTime, eventPriceLabel as koreanEventPriceLabel } from '../../supabase/functions/_shared/ticketmaster';
+import { clockZone } from '@/lib/chilling-date';
+import { eventDayLabel, eventTime as koreanEventTime, eventPriceLabel as koreanEventPriceLabel } from '../../supabase/functions/_shared/ticketmaster';
 import { meetupAllowed, type EventQuery, type FestivalSlot, type TicketmasterEvent } from '../../supabase/functions/_shared/ticketmaster';
 export { EVENT_CITIES, EVENT_CATEGORIES, eventMatchesPriceFilter, festivalLocalDay, featuredLocalEvents, isFestivalEvent, spotlightLocalEvents, meetupAllowed } from '../../supabase/functions/_shared/ticketmaster';
 export type { EventCity, EventCategory, EventPriceFilter, TicketmasterEvent } from '../../supabase/functions/_shared/ticketmaster';
 export type EventList = { events: TicketmasterEvent[]; page: number; hasMore: boolean; fetchedAt: string; festivalSlots?: FestivalSlot[]; nextRefreshAt?: string };
 export type EventDays = { month: string; days: string[]; complete: boolean; fetchedAt: string };
 export function eventTime(event: TicketmasterEvent, locale = getLocale()) {
-  if (locale === 'ko-KR') return koreanEventTime(event);
-  if (!event.startsAt || event.timeUnconfirmed || !event.timezone) return `${event.localDate ?? 'Date TBA'} · Time TBA`;
-  return new Intl.DateTimeFormat('en-CA', { timeZone: event.timezone, month: 'long', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(event.startsAt));
+  // Same guard as meetups: phones with older zone data still drop Vancouver an hour in winter.
+  const timezone = event.timezone && event.startsAt ? clockZone(event.timezone, Date.parse(event.startsAt)) : event.timezone;
+  if (locale === 'ko-KR') return koreanEventTime({ ...event, timezone });
+  if (!event.startsAt || event.timeUnconfirmed || !timezone) return `${eventDayLabel(event.localDate, 'en-CA') ?? 'Date TBA'} · Time TBA`;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(event.startsAt));
 }
 export function eventPriceLabel(event: TicketmasterEvent, locale = getLocale()) {
+  // The seller's price note sits in the event list's filter and footer, so a free listing reads as just 무료 (QA I-event-01).
+  if (event.price?.min === 0) return locale === 'ko-KR' ? '무료' : 'Free';
   if (locale === 'ko-KR') return koreanEventPriceLabel(event);
   if (!event.price) return 'Price unavailable';
-  if (event.price.min === 0) return 'Listed from free · Check seller';
   return koreanEventPriceLabel(event).replace(/^약 /, 'From approx. ').replace(/부터$/, '');
 }
 export const EVENT_CATEGORY_LABELS = { all: '전체', music: '음악', sports: '스포츠', arts: '공연·예술' } as const;

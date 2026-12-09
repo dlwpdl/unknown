@@ -2,6 +2,7 @@
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ import urllib.request
 
 APP = "6809273242"
 PACKAGE = "com.dlwpdl.gling"
+SHARE_EXTENSION = f"{PACKAGE}.share-extension"
 TEAM = "P3X3452TDZ"
 OUT = Path(".release")
 SUPABASE = "https://wjvahbdwmctzpkndqaxa.supabase.co"
@@ -160,6 +162,20 @@ def published_ios_build(public, version):
     return None
 
 
+def store_page_shows(version):
+    # Owner 2026-11-08 "1.4.8 콩그레츄레이션 떳는데 앱스토어에 왜 안뜨냐": the lookup listed 1.4.8 ~30 minutes before the Canadian
+    # App Store page offered it, so old builds are blocked only once the page shows the version. A failed fetch blocks nothing.
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://apps.apple.com/ca/app/id{APP}?nocache={int(time.time())}", headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"}), timeout=60) as response:
+            shown = re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.])", response.read().decode("utf-8", "replace")) is not None
+    except (OSError, http.client.HTTPException) as error:
+        summary(f"App Store page fetch failed ({type(error).__name__} {getattr(error, 'code', '')}".rstrip() + "); iOS minimum build unchanged.")
+        return False
+    if not shown:
+        summary(f"App Store page does not show {version} yet; iOS minimum build unchanged.")
+    return shown
+
+
 def published_android_build(tracks):
     codes = [int(code) for track in tracks if track["track"] == "production"
              for release in track.get("releases", []) if release["status"] == "completed"
@@ -201,6 +217,8 @@ def sync_policy(env, google, directory, local):
     public = request(f"https://itunes.apple.com/lookup?id={APP}&country=ca&nocache={int(time.time())}")["results"]
     current = next((version for version in versions if public and version["attributes"]["versionString"] == public[0]["version"]), None)
     ios = published_ios_build(public[0], request(f'https://api.appstoreconnect.apple.com/v1/appStoreVersions/{current["id"]}?include=build', token)) if current else None
+    if ios is not None and not store_page_shows(public[0]["version"]):
+        ios = None
     token = google_token(google, directory)
     edit = play(token, "/edits", {}, "POST")["id"]
     try:
@@ -217,7 +235,8 @@ def prepare(env, google, directory, tag):
     app = json.loads(Path("app.json").read_text())
     version = release_version(tag, app["expo"]["version"], json.loads(Path("package.json").read_text())["version"])
     release_notes(version)
-    if env.get("RELEASE_REF_TYPE") == "tag":
+    # The App Store check guards the iOS submission, which an Android-only retry skips.
+    if env.get("RELEASE_REF_TYPE") == "tag" and env.get("RELEASE_ANDROID_ONLY") != "true":
         check_store_state(apple_versions(env)[1], version)
     apple = json.loads(run(["asc", "builds", "next-build-number", "--app", APP, "--output", "json"], True, env))
     token = google_token(google, directory)
@@ -242,16 +261,18 @@ def signing(directory, local):
         source = json.loads(Path("credentials.json").read_text())
         ios, android = source["ios"], source["android"]["keystore"]
         android["keystorePath"] = str(Path(android["keystorePath"]).expanduser().resolve())
-        return str(Path(ios["distributionCertificate"]["path"]).expanduser().resolve()), ios["distributionCertificate"]["password"], str(Path(ios["provisioningProfilePath"]).expanduser().resolve()), android
+        profiles = {PACKAGE: str(Path(ios["provisioningProfilePath"]).expanduser().resolve()), SHARE_EXTENSION: str(Path(ios["shareProvisioningProfilePath"]).expanduser().resolve())}
+        return str(Path(ios["distributionCertificate"]["path"]).expanduser().resolve()), ios["distributionCertificate"]["password"], profiles, android
     source = json.loads(os.environ["GLING_SIGNING_JSON"])
     for value in [source["ios"]["password"], source["android"]["keystorePassword"], source["android"]["keyPassword"]]:
         mask(value)
-    for name, encoded in [("certificate.p12", source["ios"]["certificate"]), ("profile.mobileprovision", source["ios"]["profile"]), ("upload.p12", source["android"]["keystore"])]:
+    for name, encoded in [("certificate.p12", source["ios"]["certificate"]), ("profile.mobileprovision", source["ios"]["profile"]), ("share-profile.mobileprovision", source["ios"]["shareProfile"]), ("upload.p12", source["android"]["keystore"])]:
         file = directory / name
         file.write_bytes(base64.b64decode(encoded, validate=True))
         file.chmod(0o600)
     android = {**source["android"], "keystorePath": str(directory / "upload.p12")}
-    return str(directory / "certificate.p12"), source["ios"]["password"], str(directory / "profile.mobileprovision"), android
+    profiles = {PACKAGE: str(directory / "profile.mobileprovision"), SHARE_EXTENSION: str(directory / "share-profile.mobileprovision")}
+    return str(directory / "certificate.p12"), source["ios"]["password"], profiles, android
 
 
 def build(platform, env, directory, local, number):
@@ -261,7 +282,7 @@ def build(platform, env, directory, local, number):
     Path("app.json").write_text(json.dumps(app, ensure_ascii=False, indent=2) + "\n")
     OUT.mkdir(exist_ok=True)
     run(["npx", "expo", "prebuild", "--platform", platform, "--clean", "--no-install"], env=env)
-    certificate, password, profile_path, android = signing(directory, local)
+    certificate, password, profile_paths, android = signing(directory, local)
     if platform == "android":
         env.update(GLING_UPLOAD_KEYSTORE=android["keystorePath"], GLING_UPLOAD_STORE_PASSWORD=android["keystorePassword"], GLING_UPLOAD_KEY_ALIAS=android["keyAlias"], GLING_UPLOAD_KEY_PASSWORD=android["keyPassword"])
         run(["android/gradlew", "-p", "android", "--no-daemon", "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=512m", "--init-script", str(Path("scripts/android-signing.init.gradle").resolve()), "--init-script", str(Path("scripts/android-r8-check.init.gradle").resolve()), "bundleRelease", "assembleRelease"], env=env)
@@ -278,14 +299,25 @@ def build(platform, env, directory, local, number):
         if "413e75957cf604fd225a37527cce90b7379f3226b572f2b589c77396dcbfefbd" not in verified:
             raise ValueError("Android upload signing identity has changed; submission stopped.")
         run([str(tools / "zipalign"), "-c", "-P", "16", "4", str(apk)])
+        # 1.4.5 shipped WorkManager's Room database without a constructor and crashed at launch.
+        work_db = subprocess.run([str(tools / "dexdump"), "-h", str(apk)], capture_output=True, check=True).stdout.decode(errors="replace").partition("'Landroidx/work/impl/WorkDatabase_Impl;'")[2].split("Class #", 1)[0]
+        if work_db and "'<init>'" not in work_db:
+            raise ValueError("R8 removed WorkManager's database constructor; the app would crash at launch.")
     else:
         run(["npx", "pod-install", "ios"], env=env)
-        profile = plistlib.loads(run(["security", "cms", "-D", "-i", profile_path], True).encode())
-        if profile["TeamIdentifier"] != [TEAM] or profile["Entitlements"].get("get-task-allow") or profile["Entitlements"].get("application-identifier") != f"{TEAM}.{PACKAGE}":
-            raise ValueError("An App Store distribution profile for the existing team is required.")
-        installed = Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles" / f'{profile["UUID"]}.mobileprovision'
-        installed.parent.mkdir(parents=True, exist_ok=True)
-        installed.write_bytes(Path(profile_path).read_bytes())
+        profiles = {}
+        for bundle, profile_path in profile_paths.items():
+            profile = plistlib.loads(run(["security", "cms", "-D", "-i", profile_path], True).encode())
+            entitlements = profile["Entitlements"]
+            if profile["TeamIdentifier"] != [TEAM] or entitlements.get("get-task-allow") or entitlements.get("application-identifier") != f"{TEAM}.{bundle}":
+                raise ValueError("An App Store distribution profile for the existing team is required.")
+            # The share extension hands shared links to the app through this group.
+            if f"group.{PACKAGE}" not in entitlements.get("com.apple.security.application-groups", []):
+                raise ValueError(f"The {bundle} profile is missing the shared App Group.")
+            installed = Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles" / f'{profile["UUID"]}.mobileprovision'
+            installed.parent.mkdir(parents=True, exist_ok=True)
+            installed.write_bytes(Path(profile_path).read_bytes())
+            profiles[bundle] = profile["UUID"]
         keychain, key_password = str(directory / "release.keychain-db"), secrets.token_hex(24)
         mask(key_password)
         prior = re.findall(r'"([^"]+)"', run(["security", "list-keychains", "-d", "user"], True))
@@ -297,12 +329,12 @@ def build(platform, env, directory, local, number):
             run(["security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", key_password, keychain])
             run(["security", "list-keychains", "-d", "user", "-s", keychain, *prior])
             project = next(Path("ios").glob("*.xcodeproj"))
-            env.update(GLING_PROFILE_UUID=profile["UUID"], GLING_TEAM=TEAM)
+            env.update(GLING_PROFILE_UUID=profiles[PACKAGE], GLING_SHARE_PROFILE_UUID=profiles[SHARE_EXTENSION], GLING_TEAM=TEAM)
             run(["node", "scripts/sign-ios.cjs", str(project / "project.pbxproj")], env=env)
             workspace = next(Path("ios").glob("*.xcworkspace"))
             archive = str(OUT / "app.xcarchive")
             options = OUT / "export.plist"
-            options.write_bytes(plistlib.dumps({"method": "app-store-connect", "signingStyle": "manual", "teamID": TEAM, "provisioningProfiles": {PACKAGE: profile["UUID"]}, "manageAppVersionAndBuildNumber": False}))
+            options.write_bytes(plistlib.dumps({"method": "app-store-connect", "signingStyle": "manual", "teamID": TEAM, "provisioningProfiles": profiles, "manageAppVersionAndBuildNumber": False}))
             run(["xcodebuild", "-workspace", str(workspace), "-scheme", project.stem, "-configuration", "Release", "-destination", "generic/platform=iOS", "-archivePath", archive, "archive"], env=env)
             run(["xcodebuild", "-exportArchive", "-archivePath", archive, "-exportPath", str(OUT / "export"), "-exportOptionsPlist", str(options)], env=env)
             artifact = OUT / "app.ipa"
@@ -315,8 +347,11 @@ def build(platform, env, directory, local, number):
                 subprocess.run(["security", "delete-keychain", keychain], capture_output=True)
         with zipfile.ZipFile(artifact) as ipa:
             info = plistlib.loads(ipa.read(next(n for n in ipa.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info.plist", n))))
+            extension = plistlib.loads(ipa.read(next(n for n in ipa.namelist() if re.fullmatch(r"Payload/[^/]+\.app/PlugIns/[^/]+\.appex/Info.plist", n))))
         if (info["CFBundleIdentifier"], info["CFBundleShortVersionString"], info["CFBundleVersion"]) != (PACKAGE, app["expo"]["version"], str(number)):
             raise ValueError("IPA version, build number or application ID does not match the release.")
+        if (extension["CFBundleIdentifier"], extension["CFBundleShortVersionString"], extension["CFBundleVersion"]) != (SHARE_EXTENSION, app["expo"]["version"], str(number)):
+            raise ValueError("Share extension version, build number or ID does not match the release.")
     summary(f"Verified {artifact.name}; SHA256 {hashlib.sha256(artifact.read_bytes()).hexdigest()}")
 
 
@@ -335,7 +370,10 @@ def submit(platform, env, google, directory):
         edit = play(token, "/edits", {}, "POST")["id"]
         try:
             bundle = request(f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}/edits/{edit}/bundles?uploadType=media", token, (OUT / "app.aab").read_bytes(), "POST", "application/octet-stream")
-            release = {"name": f'{version} ({bundle["versionCode"]})', "versionCodes": [str(bundle["versionCode"])], "status": "completed", "releaseNotes": [{"language": "ko-KR", "text": notes["ko"]}]}
+            # Play rejects notes over 500 characters at validate (HTTP 403); send the leading whole lines that fit.
+            lines = notes["ko"].splitlines()
+            play_notes = next("\n".join(lines[:n]) for n in range(len(lines), 0, -1) if len("\n".join(lines[:n])) <= 500 or n == 1)[:500]
+            release = {"name": f'{version} ({bundle["versionCode"]})', "versionCodes": [str(bundle["versionCode"])], "status": "completed", "releaseNotes": [{"language": "ko-KR", "text": play_notes}]}
             play(token, f"/edits/{edit}/tracks/alpha", {"track": "alpha", "releases": [release]}, "PUT")
             play(token, f"/edits/{edit}:validate", {}, "POST")
             summary(f'Android submission started: edit {edit}, build {bundle["versionCode"]}. Check store state before retrying an interrupted submission.')

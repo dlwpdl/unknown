@@ -15,7 +15,8 @@ type City = { id: string; name: string };
 type Tag = { slug: string; label: string };
 type Props = {
   city: City; cities: readonly City[]; tags: readonly Tag[]; tag?: Tag;
-  posts: Post[]; loading: boolean; failed: boolean; more: boolean; busy: boolean; isAuthed?: boolean;
+  posts: Post[]; loading: boolean; failed: boolean; more: boolean; busy: boolean;
+  install?: ReactNode; appChoices?: ReactNode;
   onMore: () => void; onRetry: () => void;
   renderAuthor?: (post: Post) => ReactNode; renderExtras?: (post: Post) => ReactNode; renderAd?: (index: number, total: number) => ReactNode;
   excerpt?: (post: Post) => string;
@@ -41,10 +42,10 @@ export function filterCityStories(posts: Post[], query: string) {
 function Arrow() { return <span className="arrow" aria-hidden="true">↗</span>; }
 function Bookmark() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z" /></svg>; }
 
-export default function CityStoriesHome({ city, cities, tags, tag, posts, loading, failed, more, busy, isAuthed, onMore, onRetry, renderAuthor, renderExtras, renderAd, excerpt }: Props) {
+export default function CityStoriesHome({ city, cities, tags, tag, posts, loading, failed, more, busy, install, appChoices, onMore, onRetry, renderAuthor, renderExtras, renderAd, excerpt }: Props) {
   const { play } = useInteractionFeedback();
   const [query, setQuery] = useState(''), [paused, setPaused] = useState(false), [motionReady, setMotionReady] = useState(false);
-  const root = useRef<HTMLDivElement>(null), menu = useRef<HTMLDialogElement>(null), motion = useRef<Motion | null>(null), menuButton = useRef<HTMLButtonElement>(null);
+  const root = useRef<HTMLElement>(null), motion = useRef<Motion | null>(null);
   const visual = visuals[city.id], latin = visual?.latin ?? city.id.replaceAll('-', ' ');
   const stories = filterCityStories(posts, query);
   const url = (path = '/', topic?: string) => `${path}?city=${encodeURIComponent(city.id)}${topic ? `&tag=${encodeURIComponent(topic)}` : ''}`;
@@ -57,18 +58,10 @@ export default function CityStoriesHome({ city, cities, tags, tag, posts, loadin
     }).catch(() => { /* The complete static layout and native links remain usable. */ });
     return () => { active = false; motion.current?.dispose(); motion.current = null; };
   }, []);
-  function closeMenu() { menu.current?.close(); menuButton.current?.focus(); }
   const photo = (key: string, eager = false) => <img src={`${ASSETS}${key}.webp`} alt={credits.find(item => item.key === key)?.placeName ?? ''} width={1200} height={800} decoding="async" loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} />;
-  return <div className="city-home-frame" ref={root} onClick={event => { const target = (event.target as Element).closest('a,button,summary'); if (target && !target.closest('.city-story-extras,.reader-business-author,.city-feed-ad')) play('selection'); }}>
-    <a className="skip" href="#stories">본문으로 바로가기</a>
-    <header className="site-header"><div className="wrap header-inner">
-      <a className="logo" href="/" aria-label="글링 처음으로"><img src={`${ASSETS}logo.svg`} alt="gling" width={114} height={37} /></a>
-      <nav className="main-nav" aria-label="주 메뉴"><a href={url()} aria-current="page">오늘</a><a href={url('/meetups')}>모임</a><a href={url('/', 'festival')}>페스티벌</a><a href={url('/visited')}>Gling Visited</a></nav>
-      <div className="header-actions"><a className="outline arrow-link" href="/merchant/">{isAuthed ? '내 계정' : '로그인'} <Arrow /></a><button className="menu-toggle js-only" ref={menuButton} aria-haspopup="dialog" aria-controls="city-menu" onClick={() => menu.current?.showModal()}>메뉴</button></div>
-    </div></header>
-    <main>
-      <section className="hero wrap" aria-labelledby="city-hero-heading"><div className="hero-topline"><span><i className="signal" aria-hidden="true" />같이 갈 사람, 같이 나눌 이야기</span><span>캐나다 로컬 커뮤니티</span></div>
-        <div className="hero-grid"><div className="hero-copy"><h1 id="city-hero-heading">이 도시가<br />조금 더<br /><em>가까워지는 곳.</em></h1><p>동네의 작은 발견부터, 같이할 사람까지.<br />우리의 오늘이 모이는 글링.</p><div className="hero-links"><a className="pill arrow-link" href="#stories">동네 이야기 보기 <span className="arrow" aria-hidden="true">↘</span></a><a className="text-link arrow-link" href={url('/meetups')}><span>같이할 사람 찾기</span><Arrow /></a></div></div>
+  return <main id="reader-main" tabIndex={-1} className="city-home" ref={root} onClick={event => { const target = (event.target as Element).closest('a,button,summary'); if (target && !target.closest('.city-story-extras,.reader-business-author,.city-feed-ad,.public-app-stores')) play('selection'); }}>
+      <section className="hero wrap" aria-labelledby="city-hero-heading"><div className="hero-topline"><span><i className="signal" aria-hidden="true" />같이 갈 사람, 같이 나눌 이야기</span><span>밴쿠버 · 토론토 · 몬트리올</span></div>
+        <div className="hero-grid"><div className="hero-copy"><h1 id="city-hero-heading"><span className="hero-kicker">캐나다 한인 커뮤니티 글링</span> 이 도시가<br />조금 더<br /><em>가까워지는 곳.</em></h1><p>동네의 작은 발견부터, 같이할 사람까지.<br />우리의 오늘이 모이는 글링.</p><div className="hero-links">{install && <div className="hero-install">{install}</div>}<a className="outline arrow-link" href="#stories">동네 이야기 보기 <span className="arrow" aria-hidden="true">↘</span></a><a className="text-link arrow-link" href={url('/meetups')}><span>같이할 사람 찾기</span><Arrow /></a></div></div>
           <div className="wall" aria-label={`${city.name}의 풍경과 동네 이야기`}>
             <div className="photo-main"><div className="float-layer" data-float="0"><a className="wall-photo" href={url('/visited')}>{visual ? photo(visual.primary, true) : <div className="city-placeholder">{latin}</div>}<span className="photo-caption"><span><i className="signal" aria-hidden="true" />{visual?.place ?? city.name}, {latin}</span><strong>익숙한 길에서 만나는 새로운 하루</strong></span></a></div></div>
             <div className="photo-small"><div className="float-layer" data-float="1"><a className="wall-photo" href={url('/meetups')}>{visual ? photo(visual.secondary) : <div className="city-placeholder">함께.</div>}<span className="photo-caption"><span>동네에서, 함께</span><strong>{visual?.neighborhood ?? city.name}</strong></span></a></div></div>
@@ -98,14 +91,7 @@ export default function CityStoriesHome({ city, cities, tags, tag, posts, loadin
         {more && <div className="board-end"><button className="outline arrow-link" disabled={busy} onClick={onMore}>{busy ? '불러오는 중…' : '이야기 더 보기'} <span aria-hidden="true">↓</span></button></div>}
       </section>
       <section className="nearby wrap" aria-labelledby="city-nearby-heading"><div className="nearby-photo">{visual ? photo(visual.secondary) : <div className="city-placeholder">{latin}</div>}<span className="nearby-caption"><i className="signal" aria-hidden="true" />{visual?.neighborhood ?? city.name}, {latin}</span></div><div className="nearby-copy"><h2 id="city-nearby-heading">좋은 장소 다음엔,<br />같이 갈 사람이니까.</h2><p>혼자 저장해 둔 곳에 약속이 생기는 순간.<br />동네의 이야기를, 함께하는 하루로 이어가세요.</p><div className="nearby-links"><a className="arrow-link" href={url('/meetups')}><span>같이할 모임 찾기<small>우리 동네의 모임과 약속</small></span><Arrow /></a><a className="arrow-link" href={url('/visited')}><span>Gling Visited 둘러보기<small>도시의 장소와 방문 이야기</small></span><Arrow /></a></div></div></section>
-      <section className="faq wrap" aria-labelledby="city-faq-heading"><div><h2 id="city-faq-heading">처음 오셨나요?</h2><p className="soft" style={{ marginTop: 16, fontSize: 14 }}>글링, 여기서부터 시작해요.</p></div><div><details><summary>글링은 어떤 곳인가요?</summary><p>글링은 캐나다의 도시별 이야기와 모임을 나누는 커뮤니티예요. 동네에서 궁금한 일, 함께 가고 싶은 곳, 비즈니스 소식을 만날 수 있어요.</p></details><details><summary>웹에서도 이야기를 볼 수 있나요?</summary><p>공개 글의 짧은 소개와 대표 사진은 웹에서 둘러볼 수 있어요. 로그인하면 현재 공개 상태와 열람 권한을 확인한 뒤 전체 글을 읽을 수 있어요. 글쓰기, 모임 참여와 대화는 앱에서 이어가세요.</p></details><details><summary>앱은 어디에서 받나요?</summary><p>iPhone은 <a href="https://apps.apple.com/ca/app/id6809273242">App Store에서 글링</a>을 확인해 주세요. Android는 비공개 테스트 중이며, 테스트 참여 대상만 설치할 수 있어요.</p></details><a className="text-link arrow-link" href="/faq"><span>자주 묻는 질문 더 보기</span><Arrow /></a></div></section>
-    </main>
-    <footer className="site-footer"><div className="wrap"><div className="footer-top"><h2>이 도시에서,<br />우리의 이야기를 시작해요.</h2><a className="outline arrow-link" href="https://apps.apple.com/ca/app/id6809273242">App Store에서 글링 보기 <Arrow /></a></div><img className="footer-wordmark" src={`${ASSETS}logo-dark.svg`} alt="gling" width={720} height={230} /><div className="footer-bottom"><span>Gling · 캐나다 로컬 커뮤니티</span><div><a href="/merchant/">비즈니스 관리</a><a href="/terms">이용약관</a><a href="/privacy">개인정보처리방침</a><a href="/account-deletion">계정 삭제</a></div></div><details className="credits"><summary>도시 사진 출처</summary>{credits.map(photo => <p key={photo.key}>{photo.placeName} · {photo.artist} · <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">사진 원문 ↗</a> · <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer">{photo.license}</a>. 크기 조정 및 화면 비율에 따른 크롭. 도시 풍경 사진은 개별 게시글이나 모임의 방문 인증을 뜻하지 않아요.</p>)}</details></div></footer>
-    <dialog className="city-menu" id="city-menu" ref={menu} aria-label="글링 메뉴" data-lenis-prevent onCancel={event => { event.preventDefault(); closeMenu(); }} onKeyDown={event => {
-      if (event.key !== 'Tab') return;
-      const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('button,a[href]')], first = stops[0], last = stops.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }}><div className="dialog-top"><span>글링 메뉴</span><button className="close-dialog" aria-label="메뉴 닫기" onClick={closeMenu}>×</button></div><nav className="menu-panel"><a href="#stories" onClick={closeMenu}>오늘의 이야기 ↘</a><a href={url('/meetups')}>모임 ↗</a><a href={url('/', 'festival')}>페스티벌 ↗</a><a href={url('/visited')}>Gling Visited ↗</a></nav></dialog>
-  </div>;
+      <section className="faq wrap" aria-labelledby="city-faq-heading"><div><h2 id="city-faq-heading">처음 오셨나요?</h2><p className="soft" style={{ marginTop: 16, fontSize: 14 }}>글링, 여기서부터 시작해요.</p></div><div><details><summary>글링은 어떤 곳인가요?</summary><p>글링은 캐나다의 도시별 이야기와 모임을 나누는 커뮤니티예요. 동네에서 궁금한 일, 함께 가고 싶은 곳, 비즈니스 소식을 만날 수 있어요.</p></details><details><summary>웹에서도 이야기를 볼 수 있나요?</summary><p>공개 글의 짧은 소개와 대표 사진은 웹에서 둘러볼 수 있어요. 로그인하면 현재 공개 상태와 열람 권한을 확인한 뒤 전체 글을 읽을 수 있어요. 글쓰기, 모임 참여와 대화는 앱에서 이어가세요.</p></details><details><summary>앱은 어디에서 받나요?</summary><p>iPhone은 <a href="https://apps.apple.com/ca/app/id6809273242">App Store</a>에서, Android는 <a href="https://play.google.com/store/apps/details?id=com.dlwpdl.gling">Google Play</a>에서 무료로 받을 수 있어요.</p></details><a className="text-link arrow-link" href="/faq"><span>자주 묻는 질문 더 보기</span><Arrow /></a></div></section>
+      <section className="city-app-band" aria-labelledby="city-app-heading"><div className="wrap"><div className="footer-top"><h2 id="city-app-heading">이 도시에서,<br />우리의 이야기를 시작해요.</h2>{appChoices && <div className="city-app-card" id="app">{appChoices}</div>}</div><img className="footer-wordmark" src={`${ASSETS}gling-3d-wordmark.webp`} alt="" width={563} height={215} loading="lazy" decoding="async" /><details className="credits"><summary>도시 사진 출처</summary>{credits.map(photo => <p key={photo.key}>{photo.placeName} · {photo.artist} · <a href={photo.sourceUrl} target="_blank" rel="noopener noreferrer">사진 원문 ↗</a> · <a href={photo.licenseUrl} target="_blank" rel="noopener noreferrer">{photo.license}</a>. 크기 조정 및 화면 비율에 따른 크롭. 도시 풍경 사진은 개별 게시글이나 모임의 방문 인증을 뜻하지 않아요.</p>)}</details></div></section>
+  </main>;
 }

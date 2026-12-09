@@ -36,7 +36,7 @@ test('the shared capsule uses the white logo on fixed dark colors and keeps redu
       react: { useEffect() {}, useState: fn => [fn()] },
       'react/jsx-runtime': { jsx: element, jsxs: element },
       'react-native': { View: 'View', Image: 'Image', Text: 'Text', ActivityIndicator: 'ActivityIndicator', Animated: { Value: class {} }, StyleSheet: { create: value => value } },
-      'react-native-reanimated': { useReducedMotion: () => reduced },
+      'react-native-reanimated': { useReducedMotion: () => reduced }, '@/hooks/use-reduced-motion': { useReducedMotion: () => reduced },
       '@/hooks/use-language': { useLanguage: () => ({ tr: value => value }) }, '@/hooks/use-theme': { useTheme: () => theme },
       '@/constants/theme': { Colors: { dark, light } },
     };
@@ -46,7 +46,7 @@ test('the shared capsule uses the white logo on fixed dark colors and keeps redu
     const tree = exports.GlingLoader({ variant: 'capsule', accessibilityLabel: '지도 결과 불러오는 중' });
     assert.equal(Object.assign({}, ...tree.props.style.filter(Boolean)).backgroundColor, '#171722');
     assert.equal(tree.props.accessibilityRole, 'progressbar');
-    assert.ok(tree.props.children.find(node => node.type === 'Image').props.source.endsWith('gling-night-wordmark.png'));
+    assert.ok(tree.props.children.find(node => node.type === 'Image').props.source.endsWith('gling-3d-wordmark-dark.png'));
     const spinner = tree.props.children.find(node => node.type === 'ActivityIndicator');
     assert.equal(spinner.props.animating, !reduced);
     assert.equal(spinner.props.hidesWhenStopped, false);

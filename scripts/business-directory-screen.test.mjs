@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { otherIndustryLast } from '../src/lib/business-directory.ts';
 
 const item = { id: '10000000-0000-4000-8000-000000000001', name: '테스트 비즈니스', city_id: 'vancouver', industry: '카페', services: '커피', address: 'Main St', avatarUri: null, bannerUri: null, saved: false, has_webshop: true };
 const page = (items = [item], hasMore = false) => ({ items, industries: ['카페'], hasMore, nextOffset: items.length });
@@ -21,16 +22,16 @@ function screen() {
   const imports = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { StyleSheet: { create: s => s, hairlineWidth: 1 }, View: 'View', TextInput: 'TextInput', useWindowDimensions: () => ({ fontScale: 1 }) },
     'expo-router': { useFocusEffect: fn => { focuses.push(fn); }, useRouter: () => ({ canGoBack: () => true, back: () => routes.push('back'), replace: path => routes.push(path), push: target => routes.push(target) }) },
-    'expo-image': { Image: 'Image' }, 'expo-symbols': { SymbolView: 'SymbolView' }, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    '@/components/analytics-controls': { Pressable: 'Pressable', FlatList: 'FlatList', ScrollView: 'ScrollView' },
+    'expo-image': { Image: 'Image' }, 'expo-symbols': { SymbolView: 'SymbolView' }, '@/components/symbol-view': { SymbolView: 'SymbolView' }, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    '@/components/analytics-controls': { Pressable: 'Pressable', FlatList: 'FlatList', ScrollView: 'ScrollView' }, '@/components/page-header': { PageHeader: 'PageHeader' },
     '@/components/themed-text': { ThemedText: 'ThemedText' }, '@/components/gling-loader': { GlingLoader: 'GlingLoader' }, '@/components/selection-chip': { SelectionChip: 'SelectionChip' }, '@/components/state-card': { StateCard: 'StateCard' },
     '@/constants/design-system': { ControlMotion: { pressedOpacity: .82 }, ControlStyles: { action: {}, icon: {}, field: {}, pill: {} }, IconSize: {}, Typography: { sheetTitle: {}, body: {} }, controlPresentation: () => ({ container: {} }) },
-    '@/constants/theme': { Spacing: { one: 4, two: 8, three: 16, four: 24, five: 32 } }, '@/hooks/use-theme': { useTheme: () => ({}) },
+    '@/constants/theme': { Spacing: { one: 4, two: 8, three: 16, four: 24, five: 32 } }, '@/hooks/use-theme': { useTheme: () => ({}) }, '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null },
     '@/hooks/use-language': { useLanguage: () => ({ tr: (s, ...args) => args.reduce((v, a, i) => v.replace(`{${i}}`, String(a)), s) }) },
     '@/hooks/use-content-visibility': { useContentVisibility: () => visibility }, '@/lib/auth': { useAuth: () => ({ me: { id: viewer }, isAuthed: !!viewer, isAuthLoading: false, promptLogin: reason => routes.push(reason) }) },
     '@/lib/community-city': { useCommunityCity: () => ({ city }) }, '@/lib/supabase': { supabase: {} },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
-    '@/lib/business-directory': { loadBusinessDirectory: (_client, options) => new Promise((resolve, reject) => calls.push({ options, resolve, reject })) },
+    '@/lib/business-directory': { otherIndustryLast, loadBusinessDirectory: (_client, options) => new Promise((resolve, reject) => calls.push({ options, resolve, reject })) },
     '@/lib/merchant-conveniences': { setSavedMerchant: (_client, id, saved) => new Promise((resolve, reject) => saves.push({ id, saved, resolve, reject })) },
   };
   const exports = {};
@@ -49,7 +50,7 @@ test('directory is an explicit route to existing business profiles and webshop a
   assert.equal(app.routes[0].pathname, '/company/[id]'); assert.equal(app.routes[0].params.id, item.id);
   assert.equal(app.routes[1], 'back');
   const row = app.row({ item, saving: false, onOpen: props.onOpen, onSave: props.onSave });
-  assert.ok(nodes(row).some(n => n.props?.children === '웹샵 주문 가능'));
+  assert.ok(nodes(row).some(n => n.props?.children === '배달/픽업 주문 가능'));
   nodes(row).find(n => n.props?.analyticsId === 'business.directory.save').props.onPress();
   assert.equal(app.saves.length, 1); assert.equal(app.saves[0].id, item.id);
   app.saves[0].resolve(true); await flush(); assert.equal(app.render().page.items[0].saved, true);
@@ -113,4 +114,14 @@ test('a save completed after refocus refreshes the same viewer from the server',
   app.calls.at(-1).resolve(page([{ ...item, saved: true }])); await flush();
   assert.equal(app.render().page.items[0].saved, true);
   app.render().onSave(app.render().page.items[0]); assert.equal(app.saves[1].saved, false);
+});
+test('기타 comes after every named industry in the chips and the groups; the rest keep the server order (QA Q14)', () => {
+  const app = screen();
+  const rows = [['교육', 1], ['기타', 2], ['기타', 3], ['부동산', 4]].map(([industry, n]) => ({ ...item, id: `10000000-0000-4000-8000-00000000000${n}`, industry }));
+  const tree = app.view({ cityName: '토론토', query: '', industry: null, page: { items: rows, industries: ['교육', '기타', '부동산', '카페'], hasMore: false, nextOffset: 4 },
+    loading: false, loadingMore: false, failed: false, appendFailed: false, savingId: null, saveError: false,
+    onQuery() {}, onIndustry() {}, onSave() {}, onMore() {}, onRetry() {}, onBack() {}, onOpen() {} });
+  const chips = nodes(tree).filter(n => n.props?.analyticsId === 'business.directory.industry').map(chip => nodes(chip).find(n => n.type === 'ThemedText').props.children);
+  assert.deepEqual(chips, ['전체', '교육', '부동산', '카페', '기타']);
+  assert.deepEqual([...nodes(tree).find(n => n.type === 'FlatList').props.data].map(row => row.id.at(-1)), ['1', '4', '2', '3']);
 });

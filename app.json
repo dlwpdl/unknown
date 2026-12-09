@@ -8,9 +8,9 @@
         "projectId": "3889cb42-940a-469d-b975-b5c9a4c6bfc5"
       }
     },
-    "version": "1.4.5",
+    "version": "1.8.1",
     "orientation": "portrait",
-    "icon": "./assets/brand/gling-night-app-icon.png",
+    "icon": "./assets/brand/gling-3d-app-icon.png",
     "scheme": "gling",
     "userInterfaceStyle": "automatic",
     "locales": {
@@ -18,16 +18,24 @@
       "ko": "./locales/ko.json"
     },
     "ios": {
-      "icon": "./assets/brand/gling-night-app-icon.png",
+      "icon": {
+        "light": "./assets/brand/gling-3d-app-icon.png",
+        "dark": "./assets/brand/gling-3d-app-icon-dark.png",
+        "tinted": "./assets/brand/gling-3d-app-icon-tinted.png"
+      },
       "bundleIdentifier": "com.dlwpdl.gling",
       "appleTeamId": "P3X3452TDZ",
+      "associatedDomains": [
+        "applinks:gling.ej-entertainment.com"
+      ],
       "buildNumber": "69",
       "usesAppleSignIn": true,
       "entitlements": {
         "aps-environment": "production"
       },
       "infoPlist": {
-        "CFBundleName": "글링"
+        "CFBundleName": "글링",
+        "NSPhotoLibraryAddUsageDescription": "Gling adds an image to your photo library only when you save a share card."
       },
       "config": {
         "usesNonExemptEncryption": false
@@ -147,6 +155,68 @@
     },
     "android": {
       "package": "com.dlwpdl.gling",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "pathPrefix": "/posts/"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "pathPrefix": "/post/"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/post"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/company"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "pathPrefix": "/company/"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/meetups"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/invite"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/meetup-join"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/meetup-invite"
+            },
+            {
+              "scheme": "https",
+              "host": "gling.ej-entertainment.com",
+              "path": "/checkin"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
       "versionCode": 67,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -155,8 +225,9 @@
       ],
       "adaptiveIcon": {
         "backgroundColor": "#0B0B12",
-        "foregroundImage": "./assets/brand/gling-night-wordmark-adaptive.png",
-        "monochromeImage": "./assets/brand/gling-night-wordmark-adaptive.png"
+        "foregroundImage": "./assets/brand/gling-3d-adaptive-foreground.png",
+        "backgroundImage": "./assets/brand/gling-3d-adaptive-background.png",
+        "monochromeImage": "./assets/brand/gling-3d-adaptive-monochrome.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -188,6 +259,12 @@
         }
       ],
       "expo-apple-authentication",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
       [
         "@react-native-google-signin/google-signin",
         {
@@ -230,6 +307,19 @@
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsText": true
+          },
+          "androidIntentFilters": [
+            "text/*"
+          ]
         }
       ]
     ],

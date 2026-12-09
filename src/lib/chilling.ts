@@ -1,26 +1,62 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getLocale } from '../i18n/index.ts';
+import { clockZone, nextWeeklyStart } from './chilling-date.ts';
+import { normalizeLanguageExchange, type LanguageExchange } from './meetup-language.ts';
 
 export type ChillingKind = 'once' | 'group';
+/** A regular meetup's weekdays (0 = Sunday … 6 = Saturday) and start time on its city's clock (20261114180000). */
+export type MeetupRecurrence = { days: number[]; time: string; timezone: string };
 export type ChillingSchedule = {
   eventKind?: ChillingKind;
   startsAt?: string | null;
   endsAt?: string | null;
   timezone?: string | null;
   cadence?: string | null;
+  recurrence?: MeetupRecurrence | null;
   recommendedAgeMin?: number | null;
   recommendedAgeMax?: number | null;
 };
+
+/** The same shape the server accepts, sorted and de-duplicated; anything else is null. */
+export function normalizeMeetupRecurrence(value: unknown): MeetupRecurrence | null {
+  if (!value || typeof value !== 'object') return null;
+  const { days, time, timezone } = value as Record<string, unknown>;
+  if (!Array.isArray(days) || !days.length || days.some(day => !Number.isInteger(day) || day < 0 || day > 6)
+    || typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || typeof timezone !== 'string') return null;
+  try { new Intl.DateTimeFormat('en-US', { timeZone: timezone }); } catch { return null; }
+  return { days: [...new Set(days as number[])].sort((a, b) => a - b), time, timezone };
+}
+
+/** "매주 토요일 오후 7:00" / "Every Saturday, 7:00 p.m." in the reader's language; several days use short names. */
+export function meetupRecurrenceText(recurrence: MeetupRecurrence, locale = getLocale()) {
+  const [hour, minute] = recurrence.time.split(':').map(Number);
+  const time = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' }).format(Date.UTC(2000, 0, 1, hour, minute));
+  // 2023-01-01 was a Sunday, so day d is January 1 + d.
+  const weekday = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', weekday: recurrence.days.length > 1 ? 'short' : 'long' });
+  const days = recurrence.days.map(day => weekday.format(Date.UTC(2023, 0, 1 + day)));
+  return locale === 'en-CA' ? `Every ${days.join(', ')}, ${time}` : `매주 ${days.join('·')} ${time}`;
+}
+
+/** "다음 모임 11월 21일" from the next start on the meetup's clock, or null without one. */
+export function nextMeetupLabel(recurrence: MeetupRecurrence, locale = getLocale(), now = Date.now()) {
+  const at = nextWeeklyStart(recurrence.days, recurrence.time, recurrence.timezone, now);
+  if (at == null) return null;
+  const day = new Intl.DateTimeFormat(locale, { timeZone: clockZone(recurrence.timezone, at), month: 'long', day: 'numeric' }).format(new Date(at));
+  return locale === 'en-CA' ? `Next meetup ${day}` : `다음 모임 ${day}`;
+}
 export type ChillingEventDraft = {
   kind: ChillingKind;
   startsAt: string;
   endsAt: string;
   timezone: string;
   cadence: string;
+  /** Group only: the picked weekdays and time; cadence then holds the text made from it for older apps and the web. */
+  recurrence?: MeetupRecurrence | null;
   capacity: number;
   category?: 'casual' | 'hobby' | 'travel' | 'party' | 'festival' | 'sports';
   recommendedAgeMin?: number | null;
   recommendedAgeMax?: number | null;
+  languageExchange?: LanguageExchange | null;
 };
 
 export function chillingKind(room: ChillingSchedule): ChillingKind {
@@ -35,10 +71,11 @@ export function chillingAvailability(room: ChillingSchedule & { closed?: boolean
 }
 
 // The one primary action on a meetup detail. Labels are Korean tr() keys; the host can review requests even after it closes.
-export function meetupBarAction({ own, participating, loading, availability }: { own: boolean; participating: boolean; loading: boolean; availability: ReturnType<typeof chillingAvailability> }) {
+export function meetupBarAction({ own, participating, loading, availability, newcomerLocked = false }: { own: boolean; participating: boolean; loading: boolean; availability: ReturnType<typeof chillingAvailability>; newcomerLocked?: boolean }) {
   if (own) return { action: 'review', label: '신청자 검토', disabled: false, busy: false } as const;
   if (loading) return { action: null, label: '확인 중…', disabled: true, busy: true } as const;
   if (participating) return { action: 'status', label: '내 신청 보기', disabled: false, busy: false } as const;
+  if (availability === 'open' && newcomerLocked) return { action: 'locked', label: '새 멤버만 신청할 수 있는 모임이에요', disabled: true, busy: false } as const;
   if (availability === 'open') return { action: 'apply', label: '참여 신청', disabled: false, busy: false } as const;
   return { action: null, label: ({ full: '정원 마감', closed: '모집 마감', ended: '종료된 모임' } as const)[availability], disabled: true, busy: false } as const;
 }
@@ -46,19 +83,24 @@ export function meetupBarAction({ own, participating, loading, availability }: {
 export function chillingSchedule(room: ChillingSchedule, locale = getLocale()): string {
   const missing = locale === 'en-CA' ? 'Schedule needs confirmation' : '일정 확인 필요';
   // Cards already label the kind, so an empty cadence says where the schedule comes from instead of repeating it.
-  if (chillingKind(room) === 'group') return room.cadence?.trim() || (locale === 'en-CA' ? 'Schedule set in the group' : '일정은 모임에서 정해요');
+  if (chillingKind(room) === 'group') {
+    // Picked weekdays read in the reader's language with the next date; typed cadence stays as written.
+    const recurrence = normalizeMeetupRecurrence(room.recurrence);
+    if (recurrence) return [meetupRecurrenceText(recurrence, locale), nextMeetupLabel(recurrence, locale)].filter(Boolean).join(' · ');
+    return room.cadence?.trim() || (locale === 'en-CA' ? 'Schedule set in the group' : '일정은 모임에서 정해요');
+  }
   if (!room.startsAt || !room.timezone) return missing;
   try {
+    const timeZone = clockZone(room.timezone, Date.parse(room.startsAt));
     const formatter = new Intl.DateTimeFormat(locale, {
-      timeZone: room.timezone, month: 'long', day: 'numeric', weekday: 'short',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      timeZone, month: 'long', day: 'numeric', weekday: 'short',
+      hour: 'numeric', minute: '2-digit',
     });
     const start = formatter.format(new Date(room.startsAt));
     if (!room.endsAt) return start;
-    const timeZone = room.timezone;
     const day = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone });
     const end = day(room.startsAt) === day(room.endsAt)
-      ? new Intl.DateTimeFormat(locale, { timeZone: room.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(room.endsAt))
+      ? new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(room.endsAt))
       : formatter.format(new Date(room.endsAt));
     return `${start} – ${end}`;
   } catch { return missing; }
@@ -79,8 +121,9 @@ export function chillingTimezoneLabel(room: ChillingSchedule, locale = getLocale
 export function recommendedAgeLabel(room: ChillingSchedule, locale = getLocale()): string {
   if (locale === 'en-CA') return room.recommendedAgeMin != null && room.recommendedAgeMax != null
     ? `Recommended ages ${room.recommendedAgeMin}–${room.recommendedAgeMax}` : 'All ages';
+  // U+2060 word joiner: a narrow fact cell may wrap before the range but never splits "39" from "세".
   return room.recommendedAgeMin != null && room.recommendedAgeMax != null
-    ? `권장 만 ${room.recommendedAgeMin}~${room.recommendedAgeMax}세` : '연령대 무관';
+    ? `권장 만 ${room.recommendedAgeMin}~${room.recommendedAgeMax}\u2060세` : '연령대 무관';
 }
 
 // 다가오는 일회성 모임에만 붙는 임박 표시. 기기 기준 하루 경계로 센다.
@@ -122,6 +165,7 @@ export function normalizeChillingEvent(draft: ChillingEventDraft, maxCapacity = 
   if (draft.category && !['casual', 'hobby', 'travel', 'party', 'festival', 'sports'].includes(draft.category)) throw new Error('INVALID_EVENT_CATEGORY');
   if (!Number.isInteger(maxCapacity) || maxCapacity < 2 || maxCapacity > 5000
     || !Number.isInteger(draft.capacity) || draft.capacity < 2 || draft.capacity > maxCapacity) throw new Error('INVALID_CAPACITY');
+  const exchange = draft.languageExchange ? normalizeLanguageExchange(draft.languageExchange, draft.capacity) : null;
   const { recommendedAgeMin: min, recommendedAgeMax: max } = draft;
   if ((min != null || max != null) && (!Number.isInteger(min) || !Number.isInteger(max) || min! < 0 || max! > 120 || min! > max!)) throw new Error('INVALID_RECOMMENDED_AGE');
   let startsAt: string | null = null;
@@ -139,9 +183,11 @@ export function normalizeChillingEvent(draft: ChillingEventDraft, maxCapacity = 
     catch { throw new Error('INVALID_TIMEZONE'); }
     startsAt = new Date(start).toISOString(); endsAt = new Date(end).toISOString();
   } else if (!cadence || cadence.length > 80) throw new Error('INVALID_CADENCE');
+  const recurrence = draft.kind === 'group' && draft.recurrence ? normalizeMeetupRecurrence(draft.recurrence) : null;
+  if (draft.kind === 'group' && draft.recurrence && !recurrence) throw new Error('INVALID_CADENCE');
   return { eventKind: draft.kind, startsAt, endsAt, timezone: draft.kind === 'once' ? timezone : null,
-    cadence: draft.kind === 'group' ? cadence : null, capacity: draft.capacity, category: draft.category ?? 'casual',
-    ...(min != null ? { recommendedAgeMin: min, recommendedAgeMax: max } : {}) };
+    cadence: draft.kind === 'group' ? cadence : null, capacity: draft.capacity, category: exchange ? 'casual' : draft.category ?? 'casual',
+    ...(min != null ? { recommendedAgeMin: min, recommendedAgeMax: max } : {}), ...(exchange ? { languageExchange: exchange } : {}), ...(recurrence ? { recurrence } : {}) };
 }
 
 export async function configureChillingEvent(client: SupabaseClient, postId: string, draft: ChillingEventDraft) {

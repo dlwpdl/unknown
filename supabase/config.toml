@@ -38,7 +38,7 @@ file_size_limit = "50MiB"
 [auth]
 enabled = true
 site_url = "https://gling.ej-entertainment.com"
-additional_redirect_urls = ["gling://auth/callback", "http://localhost:*/auth/callback", "http://localhost:*/gling/auth/callback", "https://dlwpdl.github.io/gling/auth/callback", "https://gling.ej-entertainment.com/auth/callback", "exp://192.168.1.71:8090/--/auth/callback", "https://gling.ej-entertainment.com/merchant/auth/callback"]
+additional_redirect_urls = ["gling://auth/callback", "http://localhost:*/auth/callback", "http://localhost:*/gling/auth/callback", "https://dlwpdl.github.io/gling/auth/callback", "https://gling.ej-entertainment.com/auth/callback", "https://gling.ej-entertainment.com/merchant/auth/callback"]
 jwt_expiry = 3600
 enable_signup = true
 enable_anonymous_sign_ins = false
@@ -69,7 +69,11 @@ uri = "pg-functions://postgres/public/gling_access_token_hook"
 [functions.draft-post]
 verify_jwt = true
 
+# Members send their JWT (checked with auth.getUser); the web build sends the search build token instead (is_search_build_token).
 [functions.translate-content]
+verify_jwt = false
+
+[functions.extract-place-names]
 verify_jwt = true
 
 [functions.public-post]
@@ -81,12 +85,23 @@ verify_jwt = false
 [functions.delete-account]
 verify_jwt = true
 
+[functions.linked-account]
+verify_jwt = true
+
 # This endpoint verifies either the user's JWT or the RevenueCat webhook secret itself.
 [functions.membership]
 verify_jwt = false
 
 # Scheduled server worker authenticates x-push-secret before claiming any work.
 [functions.push-notifications]
+verify_jwt = false
+
+# Scheduled photo cleanup authenticates x-push-secret before claiming any file to delete.
+[functions.quest-photo-cleanup]
+verify_jwt = false
+
+# Scheduled receipt cleanup authenticates x-push-secret before claiming any file to delete.
+[functions.service-receipt-cleanup]
 verify_jwt = false
 
 # Public event discovery is read-only with bounded input and a shared upstream request budget.
@@ -102,4 +117,12 @@ verify_jwt = false
 
 # Public registry redirect; only the function's service client may record outbound clicks.
 [functions.webshop-redirect]
+verify_jwt = false
+
+# Public event apply/store links; the function validates input, hashes tokens and IPs, and calls service-role-only RPCs.
+[functions.event-link]
+verify_jwt = false
+
+# Public webshop partnership applications; the function validates input, hashes IPs and calls service-role-only RPCs.
+[functions.webshop-apply]
 verify_jwt = false

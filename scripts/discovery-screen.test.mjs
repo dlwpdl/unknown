@@ -6,10 +6,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { discoveryEventOnDays, discoveryMatches, mergeCityTop25 } from '../src/lib/discovery.ts';
+import { PLACE_STATUS, PLACE_SUBCATEGORIES, discoveryEventOnDays, placeStatuses, discoveryMatches, discoveryRefines, mergeCityTop25 } from '../src/lib/discovery.ts';
+import { cityClock, openState } from '../src/lib/opening-hours.ts';
 import { isFreshLocation } from '../src/lib/location.ts';
 
 const source = readFileSync(new URL('../src/app/map.tsx', import.meta.url), 'utf8');
+// The price, sub-filter, area and open-now steps of the result pipeline, all switched off.
+const noRefine = { PLACE_STATUS, placeStatuses, friendsScope: false, friendsResult: null, mineKey: '', PLACE_SUBCATEGORIES, discoveryRefines, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null, sortBy: 'near' };
 const compile = text => ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const previous = { key: 'viewer-and-city', page: 0, items: [{ id: 'post:old' }], cursor: { id: 'last-post', sortAt: '2026-10-14' }, postMore: true, eventMore: false };
@@ -29,12 +32,12 @@ test('a system permission dialog preserves GPS while an actual background transi
 });
 
 function gps({ granted = true, fix, defer = false } = {}) {
-  const start = source.indexOf('  const locate = async () => {'), end = source.indexOf('  const changeMode = ', start);
+  const start = source.indexOf('  const locate = async () => {'), end = source.indexOf('  const showList = ', start);
   const changes = { center: null, userLocation: null }, calls = [], locationRevision = { current: 0 }, AppState = { currentState: 'active' }, exports = {};
   let finish;
   const value = fix ?? { coords: { latitude: 49.28, longitude: -123.12, accuracy: 10 }, timestamp: Date.now() };
-  const fixCheck = ts.createSourceFile('map.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements.find(statement =>
-    ts.isVariableStatement(statement) && statement.declarationList.declarations.some(item => item.name.getText() === 'freshMapFix'))?.getText() ?? '';
+  const fixCheck = ts.createSourceFile('map.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX).statements.filter(statement =>
+    ts.isVariableStatement(statement) && statement.declarationList.declarations.some(item => ['freshMapFix', 'LOCATION_OFF'].includes(item.name.getText()))).map(statement => statement.getText()).join('\n');
   vm.runInNewContext(compile(fixCheck + '\n' + source.slice(start, end) + '\nexports.locate = locate;'), {
     exports, locating: false, locationRevision, AppState, isFreshLocation, Date,
     Location: { Accuracy: { Balanced: 3 }, requestForegroundPermissionsAsync: async () => { calls.push('permission'); return { granted }; },
@@ -90,8 +93,8 @@ test('Top 25 merges only visible recommendations before filtering and keeps the 
   const pick = { id: 'park', cityId: 'vancouver', title: '공원', label: '공개 장소', category: 'nature', latitude: 49.28, longitude: -123.12, reason: '선정 이유', sourceUrl: 'https://example.org/park', postIds: ['hidden-post'] };
   const exports = {};
   const item = { id: 'post:hidden-post', source: 'post', sourceId: 'hidden-post', cityId: 'vancouver', title: '비공개 제목', category: 'nature', label: '공개 위치', latitude: 49.28, longitude: -123.12, price: null, imageUri: 'private-image', post: { id: 'hidden-post', kind: 'story', author: { id: 'blocked-author' } } };
-  const context = { exports, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, catalogItems: [], current: { items: [item], limited: false }, city: { id: 'vancouver' }, now: Date.now(), selectedFilters: ['top25'], query: '', days: [], hidden: () => true,
-    discoveryEventOnDays, discoveryMatches, mergeCityTop25: (items, city) => mergeCityTop25(items, city, [pick]), discoveryEvent: () => null };
+  const context = { exports, useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, catalogItems: [], current: { items: [item], limited: false }, city: { id: 'vancouver' }, now: Date.now(), selectedFilters: ['top25'], query: '', days: [], hidden: () => true,
+    discoveryEventOnDays, discoveryMatches, mergeCityTop25: (items, city) => mergeCityTop25(items, city, [pick]), discoveryEvent: () => null, ...noRefine };
   vm.runInNewContext(compile(`export function run() { ${source.slice(start, end)} return { items, limited }; }`), context);
   const result = exports.run();
   assert.equal(result.items.length, 1);
@@ -119,9 +122,9 @@ test('map pins, list and count exclude community stories but retain actual place
   const event = { ...story, id: 'event:festival', sourceId: 'festival', source: 'event', title: '실제 행사', category: 'festival', post: undefined };
   const exports = {};
   vm.runInNewContext(compile(`exports.run = () => { ${source.slice(start, end)} return items; };`), {
-    exports, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, current: { items: [story, { ...story, id: 'post:legacy', post: { ...story.post, kind: undefined } }, listing('used'), listing('housing'), listing('dining'), { ...story, id: 'post:missing', post: undefined }, event] },
+    exports, useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, current: { items: [story, { ...story, id: 'post:legacy', post: { ...story.post, kind: undefined } }, listing('used'), listing('housing'), listing('dining'), { ...story, id: 'post:missing', post: undefined }, event] },
     catalogItems: [place], city: { id: 'vancouver' }, now: Date.now(), selectedFilters: [], query: '', days: [], hidden: () => false,
-    discoveryEventOnDays, discoveryMatches, mergeCityTop25, discoveryEvent: () => null,
+    discoveryEventOnDays, discoveryMatches, mergeCityTop25, discoveryEvent: () => null, ...noRefine,
   });
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['cafe', 'used', 'housing', 'festival']);
 });
@@ -150,34 +153,38 @@ test('changing accounts remounts the map and clears the previous private GPS cam
   assert.equal(exports.default().props.city.id, 'vancouver', 'unregistered route city cannot create a new city');
 });
 
-function requests({ deferFirst = false, filter = 'used', includeEvents = filter === 'all' || filter === 'events' || filter === 'festival', daysKey = '', failDay = '' } = {}) {
+// The loader no longer sees the chips (owner 2026-12-06 lag fix); `events: false` stands for a city without events, so post paging is seen alone.
+function requests({ deferFirst = false, filter = 'used', events = filter !== 'used', daysKey = '', failDay = '', festivalRow = null } = {}) {
   const start = source.indexOf('    request.current?.abort();');
-  const end = source.indexOf('  }, [key, isAuthed, filter, city.id, search, viewerScope, daysKey, includeEvents]);', start);
+  const end = source.indexOf('  }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);', start);
   assert.ok(start > 0 && end > start);
-  const calls = [], eventCalls = [], results = [], exports = {}, request = { current: null };
+  const calls = [], eventCalls = [], results = [], exports = {}, request = { current: null }, flight = { now: 0, most: 0 };
   let finishOld;
+  const asked = async query => { eventCalls.push(query); flight.most = Math.max(flight.most, ++flight.now); await tick(); flight.now--; };
   vm.runInNewContext(compile(`export function run(previous) { ${source.slice(start, end)}\n}`), {
-    exports, request, tr, key: previous.key, AbortController, Promise, Map, Set, isAuthed: true, filter, includeEvents,
+    exports, request, tr, key: previous.key, AbortController, Promise, Map, Set, isAuthed: true, festivalOnly: filter === 'festival',
     city: { id: 'vancouver' }, search: '', viewerScope: 'viewer', daysKey, supabase: {}, morePending: { current: false },
-    setResult: value => results.push(value), setPendingKey() {},
-    EVENT_CITIES: { vancouver: 'Vancouver' }, discoveryEvent: event => ({ id: `event:${event.id}` }),
-    loadTicketmasterEvents: async query => { eventCalls.push(query); if (query.festival || query.date && query.date === failDay) throw new Error('offline'); return { events: [{ id: `available${query.date ? `-${query.date}` : ''}` }], hasMore: false }; },
+    setResult: value => results.push(value), setPendingKey() {}, loaded: { current: {} },
+    EVENT_CITIES: events ? { vancouver: 'Vancouver' } : {}, discoveryEvent: (event, _city, _now, festival) => ({ id: `event:${event.id}`, category: festival ? 'festival' : 'event' }),
+    loadTicketmasterEvents: async query => { await asked(query); if (query.date && query.date === failDay) throw new Error('offline'); return { events: [{ id: `available${query.date ? `-${query.date}` : ''}` }], hasMore: false }; },
+    loadPublicFestivals: async (_client, cityId) => { await asked({ cityId, festival: true }); if (festivalRow) return { events: festivalRow }; throw new Error('offline'); },
     loadDiscoveryPosts: (...args) => {
       calls.push(args);
       if (deferFirst && calls.length === 1) return new Promise(resolve => { finishOld = resolve; });
       return Promise.resolve({ items: [{ id: 'post:new' }], cursor: null, hasMore: false });
     },
   });
-  return { load: exports.run, calls, eventCalls, results, request, finish: () => finishOld({ items: [{ id: 'post:stale' }], cursor: null, hasMore: false }) };
+  return { load: exports.run, calls, eventCalls, flight, results, request, finish: () => finishOld({ items: [{ id: 'post:stale' }], cursor: null, hasMore: false }) };
 }
 test('focus entry starts at page zero and cancels the request on blur', () => {
   const marker = '  useFocusEffect(useCallback(() => {';
-  const end = source.indexOf('  }, [loadPage]));'), start = source.lastIndexOf(marker, end);
+  const end = source.indexOf('  }, [key, loadPage]));'), start = source.lastIndexOf(marker, end);
   assert.ok(start > 0 && end > start);
   const calls = [], exports = {}, request = { current: new AbortController() }, locationRevision = { current: 0 };
   const signal = request.current.signal;
   vm.runInNewContext(compile(`export function run() { ${source.slice(start + marker.length, end)}\n}`), {
     exports, request, locationRevision, setLocating() {}, morePending: { current: true }, loadPage: cursor => calls.push(cursor),
+    key: 'viewer-and-city', loaded: { current: {} }, loadedRecently: () => false, setPendingKey() {},
   });
   const cleanup = exports.run();
   assert.deepEqual(calls, [null]);
@@ -189,7 +196,7 @@ test('focus entry starts at page zero and cancels the request on blur', () => {
 test('a refresh replaces cached pages without advancing the old cursor', async () => {
   const ui = requests(); ui.load(null); await tick();
   assert.equal(ui.calls[0][4], null);
-  assert.equal(ui.results[0], null);
+  assert.ok(!ui.results.includes(null), 'what is on the map stays until the new page arrives');
   assert.equal(ui.results.at(-1).page, 0);
   assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new']);
 });
@@ -207,28 +214,58 @@ test('late pagination responses cannot restore stale pins after a refresh', asyn
 });
 test('selecting a pin cancels a pending GPS recenter request', () => {
   const marker = '  const selectPin = (id: string) => {';
-  const start = source.indexOf(marker), end = source.indexOf('  const locate = async () => {', start);
+  const start = source.indexOf(marker), end = source.indexOf('  const chooseCity = ', start);
   const exports = {}, changes = {}, locationRevision = { current: 1 };
   vm.runInNewContext(compile(`export function run(id: string) { ${source.slice(start + marker.length, end).replace(/};\s*$/, '')}\n}`), {
     exports, locationRevision, setLocating: value => { changes.locating = value; }, setLocationError: value => { changes.error = value; },
-    setSelectedId: value => { changes.id = value; }, setCenter: value => { changes.center = value; },
+    setSelectedId: value => { changes.id = value; }, setCenter: value => { changes.center = value; }, setSheet: value => { changes.sheet = value; },
   });
   exports.run('post:chosen');
   assert.equal(locationRevision.current, 2);
-  assert.deepEqual(changes, { locating: false, error: '', id: 'post:chosen', center: null });
+  assert.deepEqual(changes, { locating: false, error: '', id: 'post:chosen', center: null, sheet: 'closed' });
 });
+const settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
 test('a failed festival supplement keeps available results and reports the partial failure', async () => {
-  const ui = requests({ filter: 'all' }); ui.load(null); await tick();
+  const ui = requests({ filter: 'all' }); ui.load(null); await settle();
   assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new', 'event:available']);
-  assert.equal(ui.results.at(-1).errors.length, 1);
+  assert.deepEqual(Array.from(ui.results.at(-1).errors), ['일부 페스티벌 정보를 불러오지 못했어요.']);
 });
 test('a failed day keeps the other dates in a seven-day event window and reports partial results', async () => {
   const days = ['2026-10-18', '2026-10-19', '2026-10-20'];
-  const ui = requests({ filter: 'festival', daysKey: days.join(','), failDay: days[1] });
-  ui.load(null); await tick();
+  const ui = requests({ filter: 'events', daysKey: days.join(','), failDay: days[1] });
+  ui.load(null); await settle();
   assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new', 'event:available-2026-10-18', 'event:available-2026-10-20']);
   assert.equal(ui.eventCalls.length, 4);
-  assert.equal(ui.results.at(-1).errors.length, 1);
+  assert.deepEqual(Array.from(ui.results.at(-1).errors), ['일부 행사 정보를 불러오지 못했어요.'], 'a missing day is not called a festival failure');
+});
+test('QA C22-1: the days of a week go one at a time, and 페스티벌 alone asks only for the festival row', async () => {
+  const days = ['2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'];
+  const week = requests({ filter: 'events', daysKey: days.join(','), festivalRow: [] });
+  week.load(null); await settle();
+  assert.equal(week.eventCalls.length, 8, 'no extra calls: seven days and the row, as before');
+  assert.equal(week.flight.most, 1, 'never two event requests at once');
+  assert.deepEqual(Array.from(week.results.at(-1).errors), []);
+  const festival = requests({ filter: 'festival', daysKey: days.join(','), festivalRow: [{ id: 'row' }] });
+  festival.load(null); await settle();
+  assert.deepEqual(festival.eventCalls.map(query => !!query.festival), [true], 'seven day pages that the chip would hide are not asked for');
+  assert.deepEqual(Array.from(festival.results.at(-1).items, item => item.id), ['post:new', 'event:row']);
+  assert.equal(festival.results.at(-1).eventMore, false);
+  assert.deepEqual(Array.from(festival.results.at(-1).errors), []);
+  const offline = requests({ filter: 'festival', daysKey: days.join(',') });
+  offline.load(null); await settle();
+  assert.deepEqual(Array.from(offline.results.at(-1).errors), ['행사 정보를 불러오지 못했어요.']);
+});
+test('페스티벌 holds exactly the events-screen festival row, by membership and not by name', async () => {
+  const ui = requests({ filter: 'festival', festivalRow: [{ id: 'available' }, { id: 'pinned' }] });
+  ui.load(null); await settle();
+  const categories = result => Object.fromEntries(Array.from(result.items, item => [item.id, item.category]));
+  assert.deepEqual(categories(ui.results.at(-1)), { 'post:new': undefined, 'event:available': 'festival', 'event:pinned': 'festival' });
+  assert.equal(ui.results.at(-1).errors.length, 0);
+  // A later page re-lists a row event from a day page; it stays a festival because the row is kept, not refetched.
+  const more = requests({ filter: 'all' });
+  more.load({ ...ui.results.at(-1), eventMore: true }); await settle();
+  assert.ok(!more.eventCalls.some(query => query.festival));
+  assert.equal(categories(more.results.at(-1))['event:available'], 'festival');
 });
 test('pagination retains a source warning until a full refresh retries it', async () => {
   const ui = requests(); ui.load({ ...previous, errors: ['게시물 위치를 불러오지 못했어요.'] }); await tick();
@@ -236,10 +273,10 @@ test('pagination retains a source warning until a full refresh retries it', asyn
 });
 
 
-test('mixed place or trading selections fetch an unrestricted public post page without unselected event calls', async () => {
-  const ui = requests({ filter: 'all', includeEvents: false });
-  ui.load(null); await tick();
-  assert.equal(ui.calls[0][2], 'all');
-  assert.equal(ui.eventCalls.length, 0);
-  assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new']);
+test('chip choices never reach the loader: one unrestricted post page and the events, filtered on the phone (owner 2026-12-06 lag)', async () => {
+  const ui = requests({ filter: 'all', festivalRow: [] });
+  ui.load(null); await settle();
+  assert.equal(ui.calls[0][2], 'all', 'no server-side category');
+  assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new', 'event:available']);
+  assert.match(source, /const key = `\$\{city\.id\}:\$\{viewerScope\}:\$\{festivalOnly \? 'festival' : 'all'\}:\$\{search\}:\$\{daysKey\}:\$\{attempt\}`;/, 'a chip tap keeps the same request key');
 });

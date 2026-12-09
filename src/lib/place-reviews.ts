@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { getCityPlaces } from './city-places.ts';
+import { getCityPlaces, type CityPlace } from './city-places.ts';
 import { createCommunityPost } from './community-data.ts';
 import { loadPublicFeed, type FeedCursor } from './feed-data.ts';
 import { TAGS } from './mock.ts';
-import { googlePinUrl, postMapBody, withPostMap } from './post-maps.ts';
+import { googleMapsPin, googlePinUrl, postMapBody, withPostMap } from './post-maps.ts';
 import type { Post } from './types.ts';
 
 // posts.body is capped at 1000 in production; the score, place reference and map lines add up to ~225 more.
@@ -35,6 +35,24 @@ export function placeReviewReference(body: string): string | null {
   const lines = postMapBody(body).body.trim().split(/\r?\n/);
   const references = lines.filter(line => referenceLine.test(line));
   return references.length === 1 && references[0] === lines.at(-1) ? referenceLine.exec(references[0])![1] : null;
+}
+
+// The catalog place a review points at, so a feed card can show it; null for any other post.
+export function placeReviewPlace(post: Pick<Post, 'body' | 'cityId'>): CityPlace | null {
+  const match = /\/(node|way|relation)\/(\d+)$/.exec(placeReviewReference(post.body) ?? '');
+  if (!match) return null;
+  try { return catalogPlace(post.cityId, `osm:${match[1]}:${match[2]}`); } catch { return null; }
+}
+
+// A post's map pin that sits exactly on one catalog place, as when it was picked from the Gling map while writing (owner 2026-11-11).
+// A moved pin, '내 위치', or two places on the same spot stay a plain map. 20261111210000 names the place in share previews by the same rule.
+export function mapPinPlace(cityId: string | undefined, mapUrl: string | null | undefined): CityPlace | null {
+  const pin = googleMapsPin(mapUrl ?? '');
+  if (!pin || !cityId) return null;
+  try {
+    const hits = getCityPlaces(cityId).filter(place => place.latitude === pin.latitude && place.longitude === pin.longitude);
+    return hits.length === 1 ? hits[0] : null;
+  } catch { return null; }
 }
 
 export function placeReviewBody(cityId: string, placeId: string, input: string): string {
@@ -77,6 +95,14 @@ export async function loadPlaceRatingSummaries(client: SupabaseClient, cityId: s
     result[row.placeId] = ratingSummary(row, cityId, row.placeId);
   }
   return result;
+}
+
+// Place ids two or more active members rated or saved in this city, most people first (20261030190000).
+export async function loadCityPlaceSignals(client: SupabaseClient, cityId: string): Promise<string[]> {
+  const { data, error } = await client.rpc('get_city_place_signals', { p_city_id: cityId });
+  if (error) throw error;
+  if (!Array.isArray(data) || data.length > 20 || data.some(id => typeof id !== 'string' || !/^osm:(node|way|relation):[1-9][0-9]*$/.test(id))) throw new Error('INVALID_PLACE_SIGNALS');
+  return data;
 }
 
 export async function loadPlaceRatingState(client: SupabaseClient, scope: PlaceReviewScope, postIds: string[] = []): Promise<PlaceRatingState> {

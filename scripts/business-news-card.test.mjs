@@ -9,12 +9,12 @@ function card({ fontScale = 1 } = {}) {
   const slots = [], feedback = [], scopes = []; let cursor = 0;
   const jsx = (type, props) => ({ type, props });
   const imports = {
-    react: { useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], value => { slots[i] = value; }]; } },
-    'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-image': { Image: 'Image' }, 'expo-symbols': { SymbolView: 'SymbolView' },
+    react: { useState: initial => { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; } },
+    'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-image': { Image: 'Image' }, 'expo-symbols': { SymbolView: 'SymbolView' }, '@/components/symbol-view': { SymbolView: 'SymbolView' },
     'react-native': { View: 'View', StyleSheet: { create: value => value, hairlineWidth: 1 }, useWindowDimensions: () => ({ fontScale }) },
     '@/components/analytics-controls': { Pressable: 'Pressable' }, '@/components/themed-text': { ThemedText: 'ThemedText' },
     '@/components/post-ad-label': { PostAdLabel: 'PostAdLabel' }, '@/components/content-translation': { TranslationControl: 'TranslationControl' },
-    '@/constants/design-system': { Typography: { body: { fontSize: 15, lineHeight: 22 }, supporting: {} }, ControlMotion: { pressedOpacity: .82 } },
+    '@/constants/design-system': { Typography: { body: { fontSize: 15, lineHeight: 22 }, supporting: {} }, ControlMotion: { pressedOpacity: .82 }, IconSize: { toolbar: 21 } },
     '@/constants/theme': { Spacing: { one: 4, two: 8, three: 16 } }, '@/hooks/use-theme': { useTheme: () => ({ line: '#343443', backgroundElement: '#222231' }) },
     '@/hooks/use-language': { useLanguage: () => ({ tr: (text, ...args) => args.reduce((s, a, i) => s.replace(`{${i}}`, String(a)), text), locale: 'ko-KR' }) },
     '@/hooks/use-content-translation': { useContentTranslation: (_kind, _id, source) => ({ display: source }) },
@@ -57,4 +57,25 @@ test('large text can wrap fully and business identity does not replace a general
   const title = nodes(tree).find(n => n.props?.children === post.title);
   assert.equal(title.props.numberOfLines, undefined);
   assert.ok(nodes(tree).some(n => n.props?.children === '실제 비즈니스'));
+});
+test('grid tile opens the post, shows business name and title, and falls back photo → logo → symbol', () => {
+  const app = card(); let opened = 0;
+  const props = { variant: 'tile', post: { ...post, business: { id: 'b', name: '실제 비즈니스', avatarUri: 'https://example.invalid/logo.png' } }, onPress: () => opened++, onAuthor() {} };
+  let tree = app.render(props), all = nodes(tree);
+  assert.equal(tree.props.analyticsId, 'business.news.post');
+  tree.props.onPress(); assert.equal(opened, 1); assert.deepEqual(app.feedback, ['selection']);
+  assert.ok(all.some(n => n.props?.children === '실제 비즈니스'));
+  assert.equal(all.find(n => n.props?.children === post.title).props.numberOfLines, 2);
+  assert.equal(all.find(n => n.type === 'Image').props.source.uri, post.imageUris[0]);
+  all.find(n => n.type === 'Image').props.onError(); tree = app.render(props); all = nodes(tree);
+  assert.equal(all.find(n => n.type === 'Image').props.source.uri, 'https://example.invalid/logo.png');
+  all.find(n => n.type === 'Image').props.onError(); tree = app.render(props); all = nodes(tree);
+  assert.ok(!all.some(n => n.type === 'Image') && all.some(n => n.type === 'SymbolView'));
+  // No picture at all: the box carries the title instead of standing empty, and the title is not repeated under it (QA I-home-05).
+  assert.equal(all.filter(n => n.props?.children === post.title).length, 1);
+});
+test('a row without a photo shows the business logo, the same fallback as the grid', () => {
+  const app = card();
+  const tree = app.render({ post: { ...post, imageUris: [], business: { id: 'b', name: '실제 비즈니스', avatarUri: 'https://example.invalid/logo.png' } }, onPress() {}, onAuthor() {} });
+  assert.equal(nodes(tree).find(n => n.type === 'Image').props.source.uri, 'https://example.invalid/logo.png');
 });

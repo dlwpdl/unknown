@@ -30,7 +30,7 @@ function app({ query = {}, places = [visit], hydrated = true, catalogError = fal
     'expo-asset': { Asset: { fromModule: () => ({ uri: 'local-logo' }) } },
     '@/hooks/use-language': { useLanguage: () => ({ language: 'ko' }) },
     '@/lib/auth': { useAuth: () => ({ isAuthed: false }) },
-    '@/constants/theme': { WebNightColors: {} }, '@/lib/public-seo': { PUBLIC_SITE: 'https://gling.example' },
+    '@/constants/theme': { WebNightColors: {} }, '@/lib/public-seo': { PUBLIC_SITE: 'https://gling.example', jsonLd: JSON.stringify },
     '@/lib/mock': { CITIES: [{ id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver', state: 'open' }, { id: 'toronto', name: '토론토', englishName: 'Toronto', state: 'open' }] },
     '@/lib/city-places': { cityPlacesRevision: () => 0, subscribeCityPlaces() {}, getCityPlaces: city => places.filter(place => place.cityId === city), replaceCityPlacesCatalog: value => {
       if (value.invalid || (invalidCatalog && value.publicFixture)) throw Error('INVALID_PLACE_CATALOG');
@@ -41,6 +41,8 @@ function app({ query = {}, places = [visit], hydrated = true, catalogError = fal
     '@/lib/discovery': { placeMapRoute },
     '@/lib/public-web-client': { publicWebClient: { rpc: name => { reads.push(name); return { abortSignal: async () => ({ data: catalogError ? null : { publicFixture: true }, error: catalogError ? Error('offline') : null }) }; } } },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
+    './analytics': { useReaderAnalytics() {} },
+    './public-header': { PublicHeader: 'PublicHeader', PublicFooter: 'PublicFooter', readerPalette: {} },
     '@/components/city-place-photo': { CityPlacePhoto: 'PlacePhoto' }, '@/components/discovery-map': { DiscoveryMap: 'DiscoveryMap' },
   };
   const exports = {};
@@ -63,6 +65,9 @@ test('only exact attested city places appear on the public Visited page', () => 
   assert.ok(text(tree).includes('Test café'));
   assert.ok(!text(tree).includes('Unvisited') && !text(tree).includes('Other city'));
   assert.deepEqual(plain(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers).map(marker => marker.id), [visit.id]);
+  // Visited places draw the Visited picture pin, not a bare dot, before the close-up zoom too.
+  assert.deepEqual(plain(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers).map(marker => [marker.icon, marker.featured]), [['visited', true]]);
+  assert.equal(nodes(tree).find(node => node.type === 'PublicHeader').props.current, 'visited');
 });
 
 test('card and pin open the same city-scoped canonical destination with feedback', () => {
@@ -137,6 +142,16 @@ test('initial static export never starts the web map and preserves an honest emp
   assert.ok(text(tree).includes('아직 등록된 방문 장소가 없어요'));
   const source = readFileSync(new URL('../src/components/public-web/visited.tsx', import.meta.url), 'utf8');
   for (const forbidden of ['getCurrentPosition', 'requestForegroundPermissions', 'getSession', 'loadDiscoveryPosts', 'create_meetup_with_post']) assert.ok(!source.includes(forbidden), forbidden);
+});
+
+test('the static export lists each visit with its video and OpenStreetMap source, without the loading line', () => {
+  const tree = app({ hydrated: false }).render();
+  assert.ok(!text(tree).includes('최신 장소 정보를 확인하고 있어요'));
+  const sources = nodes(tree).find(node => node.props?.className === 'visited-sources');
+  const links = nodes(sources).filter(node => node.type === 'a').map(node => node.props.href);
+  assert.deepEqual(links, [visit.glingVisited.sourceUrl, visit.sourceUrl, 'https://www.openstreetmap.org/copyright']);
+  assert.ok(text(sources).includes(visit.name) && text(sources).includes('© OpenStreetMap contributors'));
+  assert.ok(text(app().render()).includes('최신 장소 정보를 확인하고 있어요'), 'a running page still says it is checking');
 });
 
 test('catalog refresh uses the public client and passes untrusted data through the existing validator', async () => {

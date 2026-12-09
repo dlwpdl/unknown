@@ -6,6 +6,7 @@ export type MeetupTemplate = { id: string; name: string; draft: MeetupTemplateDr
 export type MeetupOccurrence = { startsAt: string; endsAt: string };
 export type MeetupHostAggregates = { applications: number; approvals: number; confirmedAttendance: number; repeatParticipants: number };
 export type MeetupHostIdentity = { userId: string; displayName: string; photoPaths: string[]; isHost: boolean };
+export type RosterMember = { userId: string; nickname: string; attended: number; lastAttendedAt: string | null; note: string; regular: boolean; staff: boolean };
 export type MeetupHostToolsState = {
   tier: 'free' | 'plus' | 'pro' | 'premium' | 'admin'; isHost: boolean; isCohost: boolean; canManageSessions: boolean;
   // canInvite = waitlist invitations (host or acting cohost); cohost invitations use canInviteCohost/cohostLimit, absent before 2026-10-26.
@@ -21,6 +22,8 @@ async function rpc<T>(client: SupabaseClient, name: string, args: Record<string,
   if (result.error) throw new Error(result.error.message);
   return result.data as T;
 }
+
+export const loadMeetupRoster = (client: SupabaseClient, postId: string) => rpc<RosterMember[]>(client, 'get_meetup_roster', { p_post_id: postId });
 
 /** Logistics are deliberately excluded: applying a template cannot set a booking fact. */
 export function templateDraft(value: Partial<MeetupTemplateDraft>): MeetupTemplateDraft {
@@ -98,7 +101,8 @@ export function meetupFeeInput(amount: string, note = '', dueOn = ''): MeetupFee
   if ([...memo].length > 200) throw new Error('INVALID_MEETUP_FEE_NOTE');
   return { amount: value, ...(memo ? { note: memo } : {}), ...(dueOn ? { dueOn } : {}) };
 }
-export const meetupFeeAmount = (amount: number) => `$${Number(amount).toFixed(2)}`;
+// Whole dollars drop the .00 ($15, $15.50) so the card reads like the other prices in the app.
+export const meetupFeeAmount = (amount: number) => { const cents = Math.round(Number(amount) * 100); return `$${cents % 100 ? (cents / 100).toFixed(2) : cents / 100}`; };
 const feeDay = (dueOn: string) => { const [year, month, day] = dueOn.split('-').map(Number); return new Date(year, month - 1, day, 12); };
 export const meetupFeeDue = (dueOn: string, locale?: string) => feeDay(dueOn).toLocaleDateString(locale, { month: 'long', day: 'numeric' });
 export const meetupFeeDueIso = (dueOn: string) => feeDay(dueOn).toISOString();

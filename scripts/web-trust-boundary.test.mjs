@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,10 +9,10 @@ import { checkMerchantWeb } from './check-merchant-web.mjs';
 import { publicWebFetch } from '../src/lib/public-web.ts';
 
 const privateRpcs = ['get_admin_performance', 'write_user_review', 'write_manner_review', 'get_manner_review_state', 'get_my_manner_feedback', 'appeal_manner_review',
-  'write_meetup_review', 'get_my_meetup_review_inbox', 'get_meetup_sessions', 'create_meetup_session', 'check_in_meetup',
+  'write_meetup_review', 'get_my_meetup_review_inbox', 'get_my_meetup_review_queue', 'get_meetup_sessions', 'create_meetup_session', 'check_in_meetup',
   'confirm_meetup_attendance', 'claim_meetup_attendance', 'get_chat_suggestion_context', 'send_suggested_message',
   'get_admin_trust_content', 'review_admin_trust_target', 'get_trust_safety_content', 'get_message_safety_context',
-  'get_admin_creator_directory', 'get_admin_creator_deal', 'record_admin_creator_deal', 'link_admin_creator_deal_merchant', 'get_admin_merchant_creator_deals'];
+  'get_admin_creator_directory', 'get_admin_creator_deal', 'record_admin_creator_deal', 'link_admin_creator_deal_merchant', 'get_admin_merchant_creator_deals', 'get_admin_dashboard_origin'];
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'gling-web-trust-'));
@@ -22,10 +22,13 @@ function fixture(t) {
     mkdirSync(join(dir, '_expo'), { recursive: true }); mkdirSync(join(dir, 'auth'));
   }
   mkdirSync(join(publicDir, 'profile'));
-  const publicHtml = 'city-stories/logo.svg city-hero-heading <meta name="robots" content="noindex"><style>--bg:#111;--text:#fff;--accent:#9283AC;color:#746486</style>gling-night-wordmark.png https://apps.apple.com/ca/app/id6809273242 <script type="application/ld+json">{}</script><script src="/_expo/entry.js"></script> 아동 안전 표준 CSAE CSAM gling@ej-entertainment.com Cybertip.ca';
-  for (const page of ['index', 'meetups', 'company', 'terms', 'privacy', 'account-deletion', 'child-safety', 'post', 'chat', 'meetup-join', 'meetup-profile', 'meetup-application', 'auth/callback', 'profile/membership']) writeFileSync(join(publicDir, `${page}.html`), publicHtml);
+  const publicHtml = 'city-hero-heading <meta name="robots" content="noindex"><style>--bg:#111;--text:#fff;--accent:#9283AC;color:#746486</style>gling-3d-wordmark-dark.webp https://apps.apple.com/ca/app/id6809273242 <script type="application/ld+json">{}</script><script src="/_expo/entry.js"></script> 아동 안전 표준 CSAE CSAM gling@ej-entertainment.com Cybertip.ca';
+  for (const page of ['index', 'meetups', 'company', 'business', 'terms', 'privacy', 'account-deletion', 'child-safety', 'post', 'chat', 'meetup-join', 'meetup-profile', 'meetup-application', 'auth/callback', 'profile/membership', 'apply', 'partner', 'report', 'get', 'checkin']) writeFileSync(join(publicDir, `${page}.html`), publicHtml);
+  writeFileSync(join(publicDir, 'invite.html'), `${publicHtml}<meta property="og:title" content="invite"><meta property="og:image" content="cover">`);
+  writeFileSync(join(publicDir, 'en.html'), `<html lang="en"><link rel="alternate" hreflang="ko" href="https://gling.ej-entertainment.com/"/>${publicHtml.replace('{}', '{"@type":"FAQPage"}')}`);
   writeFileSync(join(publicDir, 'robots.txt'), 'Sitemap: https://gling.ej-entertainment.com/sitemap.xml format=sitemap&city= Disallow: /merchant/ Disallow: /admin');
   for (const file of ['sitemap.xml', 'llms.txt']) writeFileSync(join(publicDir, file), 'public discovery');
+  cpSync(fileURLToPath(new URL('../public/.well-known', import.meta.url)), join(publicDir, '.well-known'), { recursive: true });
   writeFileSync(join(publicDir, 'ads.txt'), 'google.com, pub-2361293253164911, DIRECT, f08c47fec0942fa0\n');
   const merchantHtml = '<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><script src="/merchant/_expo/entry.js"></script>';
   for (const page of ['index', 'terms', 'privacy', 'auth/callback', 'auth/kakao']) writeFileSync(join(merchantDir, `${page}.html`), merchantHtml);
@@ -46,6 +49,14 @@ test('public and merchant exports preserve public review getters and merchant as
   writeFileSync(files.publicBundle, publicRpcs); writeFileSync(files.merchantBundle, `${publicRpcs} get_my_merchant_access`);
   checkMerchantWeb(files.merchantDir);
   const result = checkPublic(files.publicDir); assert.equal(result.status, 0, result.stderr);
+});
+
+test('public export fails without the app link association files', t => {
+  const files = fixture(t);
+  writeFileSync(files.publicBundle, 'public client'); writeFileSync(files.merchantBundle, 'merchant client');
+  rmSync(join(files.publicDir, '.well-known', 'assetlinks.json'));
+  const result = checkPublic(files.publicDir);
+  assert.notEqual(result.status, 0); assert.match(result.stderr, /assetlinks\.json/);
 });
 
 test('exports reject static HTML that lost its client hydration scripts', t => {

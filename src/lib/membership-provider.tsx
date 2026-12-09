@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { AppState, Linking, Platform } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
-import { membershipOffer, type MembershipKind, type MembershipOffer, type MembershipSnapshot } from '@/lib/membership';
+import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { joinedMembership, membershipOffer, type MembershipKind, type MembershipOffer, type MembershipSnapshot } from '@/lib/membership';
 import { purchaseUnavailableReason, withPurchases } from '@/lib/purchases';
 import { supabase } from '@/lib/supabase';
 
@@ -45,6 +46,7 @@ export function MembershipProvider({ children }: { children: ReactNode }) {
   const refreshing = useRef<string | null>(null);
   const [pending, setPending] = useState<{ userId: string; kind: MembershipKind; previousProductId: string | null; awaitingApproval: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { play } = useInteractionFeedback();
   const [notice, setNotice] = useState<string | null>(null);
   const [syncReadyUser, setSyncReadyUser] = useState<string | null>(null);
   const membership = state?.userId === userId ? state.value : null;
@@ -140,7 +142,7 @@ export function MembershipProvider({ children }: { children: ReactNode }) {
         if (offer.planVersion === 2 && verified.billingPolicyVersion !== 2) throw new Error('MEMBERSHIP_SCHEMA_NOT_READY');
       }
       const nativeStore = Platform.OS === 'ios' ? 'app_store' : 'play_store';
-      if (offer && before.tier !== 'free' && before.store !== nativeStore && before.store !== 'test_store') {
+      if (offer && before.tier !== 'free' && before.store !== nativeStore && before.store !== 'test_store' && before.store !== 'reward') {
         setNotice("이미 다른 스토어에서 구독 중이에요. 구독 관리에서 변경해 주세요."); return;
       }
       if (offer && kind === 'business') {
@@ -154,7 +156,7 @@ export function MembershipProvider({ children }: { children: ReactNode }) {
         const item = packages.current?.userId === userId ? packages.current.values.get(offer.id) : null;
         if (!item || item.product.identifier !== offer.productId) throw new Error('OFFER_UNAVAILABLE');
         if (before.productId === offer.productId && before.tier !== 'free') throw new Error('ALREADY_SUBSCRIBED');
-        const change = Platform.OS === 'android' && before.tier !== 'free' && before.productId
+        const change = Platform.OS === 'android' && before.tier !== 'free' && before.store !== 'reward' && before.productId
           ? { oldProductIdentifier: before.productId, prorationMode: sdk.PRORATION_MODE.DEFERRED }
           : null;
         await sdk.purchasePackage(item, null, change);
@@ -164,22 +166,29 @@ export function MembershipProvider({ children }: { children: ReactNode }) {
       const after = subscription(await sync(requestGeneration), kind);
       // A successful paid-plan change may be deferred by the store until renewal.
       if (offer && after.tier !== 'free') setPending(null);
+      const joined = joinedMembership(before, after, !!offer);
+      if (currentUser.current === userId && after.tier !== 'free') play(joined ? 'membershipJoined' : 'success');
       if (currentUser.current === userId) setNotice(after.tier === 'free'
         ? offer ? "구매를 확인하고 있어요. 잠시 후 다시 확인해 주세요." : pending?.userId === userId
           ? "현재 활성 구독은 없어요. 이전 구매의 승인 대기 상태는 결제한 스토어에서 확인해 주세요." : "복원할 활성 구독이 없어요."
-        : offer ? "구독 상태를 확인했어요. 변경 예약은 스토어의 적용일에 반영돼요." : "구매를 복원했어요.");
+        : joined ? "멤버십이 시작됐어요." : offer ? "구독 상태를 확인했어요. 변경 예약은 스토어의 적용일에 반영돼요." : "구매를 복원했어요.");
     } catch (failure) {
       if (currentUser.current !== userId) return;
       if ((failure as { userCancelled?: boolean })?.userCancelled) setNotice("구매를 취소했어요. 현재 멤버십은 그대로 유지돼요.");
       else if (String((failure as { code?: string })?.code) === '20') {
         setPending({ userId, kind, previousProductId, awaitingApproval: true }); setNotice("스토어에서 결제 승인을 기다리고 있어요. 승인되면 멤버십이 반영돼요.");
       }
-      else if (storeCompleted) setError("스토어 처리는 완료됐지만 멤버십 반영을 확인하지 못했어요. 다시 결제하지 말고 잠시 후 다시 확인해 주세요.");
-      else if ((failure as Error)?.message === 'MEMBERSHIP_SCHEMA_NOT_READY') setError("새 멤버십 연결을 준비 중이에요. 현재 구독은 그대로 이용할 수 있어요.");
-      else if (kind === 'business') setError("비즈니스 소유 확인과 구독 연결을 확인해 주세요. 결제 내역이 있다면 다시 결제하지 말고 구매 복원을 이용해 주세요.");
-      else setError("구독을 처리하지 못했어요. 결제 내역이 있다면 구매 복원을 이용해 주세요.");
+      else {
+        play('warning');
+        if (storeCompleted) setError("스토어 처리는 완료됐지만 멤버십 반영을 확인하지 못했어요. 다시 결제하지 말고 잠시 후 다시 확인해 주세요.");
+        else if ((failure as Error)?.message === 'MEMBERSHIP_SCHEMA_NOT_READY') setError("새 멤버십 연결을 준비 중이에요. 현재 구독은 그대로 이용할 수 있어요.");
+        // A failed restore must not tell the user to restore (QA A-mem-02).
+        else if (!offer) setError("구매를 복원하지 못했어요. 연결 상태를 확인하고 잠시 후 다시 해 주세요.");
+        else if (kind === 'business') setError("비즈니스 소유 확인과 구독 연결을 확인해 주세요. 결제 내역이 있다면 다시 결제하지 말고 구매 복원을 이용해 주세요.");
+        else setError("구독을 처리하지 못했어요. 결제 내역이 있다면 구매 복원을 이용해 주세요.");
+      }
     } finally { processing.current = false; setBusy(false); }
-  }, [offersState, pending, sync, userId]);
+  }, [offersState, pending, play, sync, userId]);
 
   const confirmPendingCancellation = useCallback(async () => {
     if (!userId || currentUser.current !== userId || processing.current || refreshing.current === userId || pending?.userId !== userId || !pending.awaitingApproval) return;
@@ -202,7 +211,9 @@ export function MembershipProvider({ children }: { children: ReactNode }) {
   const manage = useCallback(async (kind?: MembershipKind) => {
     try {
       const family = kind ?? (pending?.userId === userId ? pending.kind : 'general');
-      const store = (membership ? subscription(membership, family).store : null) ?? (Platform.OS === 'ios' ? 'app_store' : 'play_store');
+      const current = membership ? subscription(membership, family).store : null;
+      // An invite pass has no store page; open this phone's own subscription list.
+      const store = current && current !== 'reward' ? current : Platform.OS === 'ios' ? 'app_store' : 'play_store';
       await Linking.openURL(store === 'app_store' ? 'https://apps.apple.com/account/subscriptions'
         : 'https://play.google.com/store/account/subscriptions?package=com.dlwpdl.gling');
     } catch { setError("구독 관리를 열지 못했어요. 결제한 스토어에서 구독을 확인해 주세요."); }

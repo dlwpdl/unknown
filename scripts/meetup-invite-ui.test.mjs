@@ -35,18 +35,21 @@ function mount(data = {}) {
       if (name === 'react-native') return native;
       if (name === 'expo-router') return { useRouter: () => ({ push: route => calls.push(['push', JSON.parse(JSON.stringify(route))]) }), useFocusEffect: fn => effect(fn, [fn]) };
       if (name === '@/lib/auth') return { useAuth: () => auth };
+      if (name === '@/components/clay') return { useClay: () => false, useClayBox: () => false, ClayIcon: () => null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null };
       if (name === '@/hooks/use-theme') return { useTheme: () => ({}) };
       if (name === '@/hooks/use-content-visibility') return { useContentVisibility: () => (_kind, id) => Boolean(data.hidden?.(id)) };
       if (name === '@/lib/interaction-feedback') return { useInteractionFeedback: () => ({ play: value => calls.push(['feedback', value]) }) };
       if (name === '@/lib/membership-provider') return { useMembership: () => ({ refresh: noop }) };
       if (name === '@/components/relationship-slot-card') return { relationshipSlotData: () => null };
-      if (name === '@/lib/community-data') return { loadMyMeetups: async () => data.items ?? [meetup], recordPostShare: async (_client, id) => calls.push(['shared', id]), leaveMeetup: async (_client, id) => calls.push(['leave', id]) };
+      if (name === '@/lib/community-data') return { loadMyMeetups: async () => { if (data.fail?.()) throw new Error('offline'); return data.items ?? [meetup]; }, recordPostShare: async (_client, id) => calls.push(['shared', id]), leaveMeetup: async (_client, id) => calls.push(['leave', id]) };
       if (name === '@/lib/feed-data') return { loadPublicPost: async (_client, id) => { calls.push(['load-post', id]); return data.loadPost ? data.loadPost() : post; } };
       if (name === '@/lib/chilling') return { chillingKind: room => room.eventKind === 'once' ? 'once' : 'group', chillingSchedule };
       if (name === '@/lib/mock') return { CITIES: [] };
       if (name === '@/i18n/ko') return { t };
       if (name === '@/constants/theme') return { Spacing: {} };
       if (name === '@/constants/design-system') return designSystem;
+      if (name === 'react-native-reanimated') return { useReducedMotion: () => false };
+      if (name === '@/components/disclosure') return { Disclosure: 'Disclosure', animateLayout: reduced => calls.push(['animate-layout', reduced]) };
       // The real host actions are covered in meetup-host-controls.test.mjs; here only who receives them.
       if (name === '@/components/meetup-room-summary') return { meetupHostActions: ({ postId, room }) => { calls.push(['host-actions', postId, room]); return [{ key: 'edit' }, { key: 'recruiting' }]; } };
       return new Proxy({}, { get: (_value, key) => key });
@@ -64,6 +67,18 @@ function mount(data = {}) {
   return { auth, calls, render, control, sheet, menu, async settle() { await tick(); render(); }, unmount() { hooks.forEach(hook => hook?.cleanup?.()); } };
 }
 const noop = () => {};
+
+test('a failed My Meetups load shows the shared error card, and its reload button loads again', async () => {
+  let failures = 1;
+  const ui = mount({ fail: () => failures-- > 0 }); await ui.settle();
+  const card = nodes(ui.render()).find(node => node.type === 'StateCard');
+  assert.equal(card?.props.kind, 'error');
+  assert.equal(card.props.actionLabel, '다시 불러오기');
+  assert.equal(ui.control('components_my-meetups.pressable.2'), undefined);
+  card.props.onAction(); await ui.settle(); await ui.settle();
+  assert.equal(nodes(ui.render()).some(node => node.type === 'StateCard'), false);
+  assert.ok(ui.control('components_my-meetups.pressable.2'), 'the reload brings the meetup back'); ui.unmount();
+});
 
 test('hosts and approved members open the existing invitation sheet directly from My Meetups', async () => {
   for (const role of ['host', 'approved']) {
@@ -87,6 +102,17 @@ test('My Meetups keeps role destinations and destructive actions truthful withou
   }
   const ui = mount({ items: Array.from({ length: 65 }, (_, i) => ({ ...meetup, id: String(i) })) }); await ui.settle();
   assert.equal(nodes(ui.render()).filter(node => node.props?.analyticsId === 'components_my-meetups.pressable.2').length, 65); ui.unmount();
+});
+test('ending a meetup animates the card out before it leaves the list, and the summary card sits under the meetups', async () => {
+  const ui = mount(); await ui.settle();
+  const order = id => nodes(ui.render()).findIndex(node => node.props?.analyticsId === id);
+  assert.ok(order('components_my-meetups.pressable.2') >= 0 && order('components_my-meetups.pressable.2') < order('meetup.mine.policy'));
+  ui.control('components_my-meetups.pressable.4').props.onPress(); ui.render();
+  ui.menu().props.actions.find(({ key }) => key === 'my-change').onPress();
+  ui.calls.find(([name]) => name === 'alert')[3].find(button => button.style === 'destructive').onPress();
+  await ui.settle();
+  assert.ok(ui.calls.findIndex(([name]) => name === 'leave') < ui.calls.findIndex(([name]) => name === 'animate-layout'));
+  assert.equal(ui.control('components_my-meetups.pressable.2'), undefined); ui.unmount();
 });
 test('a retained cancel or end confirmation cannot write after account switch or unmount', async () => {
   for (const change of ['account', 'unmount']) {

@@ -6,23 +6,28 @@ import { Image, type ImageSource } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { chatBusinessIdentity } from '@/lib/chat-identity';
 import { useChatIdentity } from '@/hooks/use-chat-identity';
-import { loadBusinessChatMessages, sendBusinessChatMessage, editBusinessChatMessage, deleteBusinessChatMessage, markBusinessChatRead, setBusinessChatReaction, endBusinessConversation, blockBusinessConversation, subscribeBusinessChat } from '@/lib/business-chat';
+import { loadBusinessChatMessages, sendBusinessChatMessage, editBusinessChatMessage, deleteBusinessChatMessage, markBusinessChatRead, setBusinessChatReaction, endBusinessConversation, blockBusinessConversation, subscribeBusinessChat, canReportBusinessConversation } from '@/lib/business-chat';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { SymbolView } from 'expo-symbols';
+import { KeyboardScreen } from '@/components/keyboard-screen';
+import { SymbolView } from '@/components/symbol-view';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
-import { AppState, Keyboard, KeyboardAvoidingView, LayoutAnimation, Linking, Modal, Platform, ScrollView, StyleSheet, TextInput, UIManager, View, type FlatList as NativeFlatList, type NativeScrollEvent, type NativeSyntheticEvent, useWindowDimensions, type ScrollViewInstance, type ViewInstance, type KeyDownEvent } from 'react-native';
+import { Animated, AppState, Keyboard, KeyboardAvoidingView, LayoutAnimation, Linking, Modal, Platform, ScrollView, StyleSheet, TextInput, UIManager, View, type FlatList as NativeFlatList, type NativeScrollEvent, type NativeSyntheticEvent, useWindowDimensions, type ScrollViewInstance, type ViewInstance, type KeyDownEvent } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ReportSheet } from '@/components/report-sheet';
+import { ConfirmSheet } from '@/components/confirm-sheet';
 import MapScreen from '@/app/map';
 import { SharedLinkCard } from '@/components/shared-link-card';
 import { sharedLinkInMessage } from '@/lib/sharing';
 import { ChatMembers } from '@/components/chat-members';
+import { animateLayout } from '@/components/disclosure';
 import { ChatMemberAvatar } from '@/components/chat-member-avatar';
 import { MeetupManageSheet } from '@/components/meetup-manage-sheet';
 import { MeetupRoomSummary } from '@/components/meetup-room-summary';
+import { MeetupRoomTop } from '@/components/meetup-loyalty';
+import { MeetupPollCard, MeetupPollComposer } from '@/components/meetup-poll';
 import { MeetupChatOverview } from '@/components/meetup-chat-overview';
 import { PostPinMap } from '@/components/post-pin-map';
 import { PostShareSheet } from '@/components/post-share-sheet';
@@ -31,10 +36,12 @@ import type { ChatLocation } from '@/lib/chat-location';
 import { MeetupPolicyNotice } from '@/components/meetup-policy-notice';
 import { isSupportedImage, preparePostImage, type PreparedImage } from '@/lib/post-image-picker';
 import { MAX_POST_IMAGES } from '@/lib/image-upload';
+import { ClayPillFill, useClay } from '@/components/clay';
 import { ThemedText } from '@/components/themed-text';
 import { MannerReviewButton } from '@/components/manner-review';
 import { ThemedView } from '@/components/themed-view';
 import { TrustBadge } from '@/components/trust-badge';
+import { ControlMotion } from '@/constants/design-system';
 import { Depth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useContentVisibility } from '@/hooks/use-content-visibility';
@@ -43,7 +50,7 @@ import { useAuth } from '@/lib/auth';
 import { chatSuggestions, loadChatSuggestionContext, sendSuggestedMessage, type ChatSuggestionContext } from '@/lib/chat-suggestions';
 import { merchantEventId } from '@/lib/merchant-source';
 import { refreshUnreadCount } from '@/lib/notification-refresh';
-import { chatDateLabel, chatImagePaths, chatMessageTime, firstUnreadMessageIndex, messageMenuPosition, showChatMessageTime, type ChatRect, type ChatMember } from '@/lib/chat-details';
+import { chatDateLabel, chatImagePaths, chatMessageText, chatMessageTime, firstUnreadMessageIndex, messageMenuPosition, showChatMessageTime, type ChatRect, type ChatMember } from '@/lib/chat-details';
 import { loadPublicPost } from '@/lib/feed-data';
 import type { Post } from '@/lib/types';
 import { blockUser, endConversation, editChatMessage, deleteChatMessage, loadListingReviewState, writeListingReview, type ListingReviewState, isContentRejected, loadChatReadPosition, loadConversationMessages, loadConversationMessagesByIds, loadMessageReactions, markChatRead, mergeChatMessages, sendChatAttachment, sendDirectMessage, setMessageReaction, uploadChatImage, type ChatMessageRecord, type ConversationPreview, type MessageReaction, type ReportTarget } from '@/lib/community-data';
@@ -85,17 +92,18 @@ function BubblePressable({ message, onMenu, ...props }: ComponentProps<typeof Pr
     } : {})} />;
 }
 function messagePreview(message: Pick<ChatMessageRecord, 'body' | 'kind' | 'deleted_at'>, translate = tr) {
-  return message.deleted_at ? translate('삭제된 메시지입니다.') : message.kind === 'image' ? translate('사진') : message.kind === 'location' ? translate('공유한 위치') : message.body;
+  return message.deleted_at ? translate('삭제된 메시지입니다.') : message.kind === 'image' ? translate('사진') : message.kind === 'location' ? translate('공유한 위치') : chatMessageText(message.body, translate);
 }
 function RoomAction({ label, onPress, disabled = false, primary = false, danger = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; danger?: boolean }) {
 
-  const theme = useTheme();
+  const theme = useTheme(), clay = useClay();
   const { play } = useInteractionFeedback();
-  return <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={() => { if (disabled) return; play('selection'); onPress(); }} style={({ pressed }) => [styles.action, danger && styles.dangerAction, primary && !danger && Depth.control, primary && (danger
+  return <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={() => { if (disabled) return; play('selection'); onPress(); }} style={({ pressed }) => [styles.action, clay && styles.actionClay, danger && styles.dangerAction, !clay && primary && !danger && Depth.control, !clay && primary && (danger
     ? { backgroundColor: theme.card, borderColor: theme.danger, borderWidth: 1 }
     : { backgroundColor: theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: 3 }), { opacity: disabled ? 0.55 : pressed ? 0.82 : 1 }]}>
+    {clay && <ClayPillFill kind={primary && !danger ? 'cta' : 'white'} />}
     {danger && <SymbolView name={{ ios: 'stop.circle', android: 'stop_circle', web: 'stop_circle' }} size={18} tintColor={theme.danger} />}
-    <ThemedText type="smallBold" style={{ color: danger ? theme.danger : primary ? theme.accentInk : theme.accent, flexShrink: 1 }}>{label}</ThemedText></Pressable>;
+    <ThemedText type="smallBold" style={{ color: danger ? theme.danger : primary ? theme.accentInk : clay ? theme.text : theme.accent, flexShrink: 1 }}>{label}</ThemedText></Pressable>;
 }
 
 export function ChatLocationMessage({ latitude, longitude, label }: { latitude: number; longitude: number; label?: string | null }) {
@@ -137,10 +145,10 @@ export function ChatLocationMessage({ latitude, longitude, label }: { latitude: 
 
 export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { conversation: ConversationPreview; currentUserId: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const { tr, t, language, locale: appLocale } = useLanguage();
-  const theme = useTheme();
+  const theme = useTheme(), clay = useClay();
   const hidden = useContentVisibility();
   const auth = useAuth(), selectedBusiness = useChatIdentity(), router = useRouter();
-  const business = conversation.kind === 'business';
+  const business = conversation.kind === 'business', peerBusiness = business && conversation.otherIdentity?.kind === 'business' ? conversation.otherIdentity : null;
   const publicSelfId = conversation.selfIdentity?.id ?? currentUserId;
   const publicSelfName = conversation.selfIdentity?.name ?? auth.me.nickname;
   const asBusinessId = conversation.selfIdentity?.kind === 'business' ? conversation.selfIdentity.id : null;
@@ -184,11 +192,19 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
   const joinNotices = joinResult?.conversationId === conversation.id ? joinResult.members : [];
   const [searchOpen, setSearchOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  const [pollComposerOpen, setPollComposerOpen] = useState(false), [pollRefresh, setPollRefresh] = useState(0);
   const [hostActions, setHostActions] = useState<Parameters<typeof MeetupManageSheet>[0]['actions']>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
   const [settingsSession, setSettingsSession] = useState(0);
   const settingsSequence = useRef(0), settingsActive = useRef(0);
-  const reportAfterSettings = useRef<{ session: number; target: ReportSelection } | null>(null);
+  // iOS drops a Modal presented while another is still leaving, so the report or confirm sheet waits for the settings sheet's onDismiss.
+  const afterSettings = useRef<{ session: number; run: () => void } | null>(null);
   const settingsTitle = language === 'en' ? 'Room settings' : '대화 설정';
   const closeSettingsLabel = language === 'en' ? 'Close room settings' : '대화 설정 닫기';
   const [overviewOpen, setOverviewOpen] = useState(false);
@@ -209,6 +225,8 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
   const [menuFrame, setMenuFrame] = useState<{ anchor: ChatRect; bounds: ChatRect } | null>(null);
   const [menuSize, setMenuSize] = useState({ width: 0, height: 0 });
   const menuRequest = useRef(0), listRegion = useRef<ViewInstance>(null);
+  const [menuFade] = useState(() => new Animated.Value(0)), [menuLeaving, setMenuLeaving] = useState(false);
+  const menuShown = useRef(false), leavingMenu = useRef(false), afterMenu = useRef<(() => void) | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [editingMessage, setEditingMessage] = useState<ChatMessageRecord | null>(null);
   const [messageEditDraft, setMessageEditDraft] = useState('');
@@ -261,14 +279,17 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
   const [report, setReport] = useState<ReportSelection | null>(null);
   const closeSettings = () => {
     if (!valid() || !settingsActive.current || settingsActive.current !== settingsSession) return;
-    settingsActive.current = 0; reportAfterSettings.current = null; play('selection'); setSettingsOpen(false);
+    settingsActive.current = 0; afterSettings.current = null; play('selection'); setSettingsOpen(false);
   };
   const selectRoomSetting = (action: () => void) => {
     if (!valid() || !settingsActive.current || settingsActive.current !== settingsSession) return;
-    settingsActive.current = 0; setSettingsOpen(false); action();
+    settingsActive.current = 0; setSettingsOpen(false);
+    if (Platform.OS === 'ios') afterSettings.current = { session: settingsSession, run: action }; else action();
   };
+  // Block and end ask in the shared confirm sheet (QA A-chat-03), not in a strip between messages.
   const [confirmEnd, setConfirmEnd] = useState(false);
-  const [confirmBlock, setConfirmBlock] = useState<{ id: string; nickname: string } | null>(null);
+  // open is separate so the name stays on the sheet while it slides away.
+  const [confirmBlock, setConfirmBlock] = useState<{ id: string; nickname: string; open: boolean } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [review, setReview] = useState<ListingReviewState | null>(null);
@@ -415,10 +436,24 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
     lastTap.current = { id: messageId, at };
     if (previous && previous.id === messageId && at - previous.at < 320) { lastTap.current = null; void toggleHeart(messageId); }
   };
-  const closeMessageMenu = useCallback(() => { menuRequest.current += 1; setMessageMenu(null); setMenuFrame(null); }, []);
+  const clearMessageMenu = useCallback(() => {
+    menuRequest.current += 1; menuShown.current = false; leavingMenu.current = false; afterMenu.current = null;
+    setMenuLeaving(false); setMessageMenu(null); setMenuFrame(null);
+  }, []);
+  // The menu fades out before it unmounts. What it opens next (edit, report) waits until it is gone: iOS drops a modal presented over a leaving one.
+  const closeMessageMenu = useCallback((then?: () => void) => {
+    menuRequest.current += 1;
+    if (!menuShown.current || leavingMenu.current) return;
+    afterMenu.current = then ?? null; leavingMenu.current = true; setMenuLeaving(true);
+    Animated.timing(menuFade, { toValue: 0, duration: ControlMotion.sheetCloseMs, useNativeDriver: true }).start(() => {
+      const next = afterMenu.current;
+      clearMessageMenu();
+      if (valid()) next?.();
+    });
+  }, [clearMessageMenu, menuFade, valid]);
   const openMessageMenu = (message: ChatMessageRecord, bubble: ViewInstance) => {
     const mine = message.is_mine ?? message.sender_id === publicSelfId;
-    if (!access.read || (mine && !access.write) || sending || !valid() || message.deleted_at) return;
+    if (!access.read || (mine && !access.write) || sending || !valid() || message.deleted_at || leavingMenu.current) return;
     const request = ++menuRequest.current;
     lastTap.current = null; play('selection');
     bubble.measureInWindow((x, y, width, height) => {
@@ -427,7 +462,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       listRegion.current?.measureInWindow((x, y, width, height) => {
         if (!valid() || request !== menuRequest.current || hidden('message', message.id, message.sender_id) || width < 44 || height < 44) return;
         setMenuFrame({ anchor, bounds: { x, y, width, height } }); setMenuSize({ width: 0, height: 0 });
-        setDeleteConfirm(false); setMessageMenu(message);
+        setDeleteConfirm(false); menuShown.current = true; setMessageMenu(message);
       });
     });
   };
@@ -441,7 +476,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       if (!valid()) return;
       setMessages(previous => mergeChatMessages(previous, [{ ...message, ...saved }], blockedUsers.current));
       if (remove) setReplyTo(current => current?.id === message.id ? null : current);
-      setMessageMenu(null); setEditingMessage(null); play(remove ? 'warning' : 'success');
+      clearMessageMenu(); setEditingMessage(null); play(remove ? 'warning' : 'success');
     } catch {
       if (valid()) { play('warning'); setError("메시지를 변경하지 못했어요. 다른 기기에서 변경됐을 수 있으니 원문을 다시 확인해 주세요."); }
     } finally { processing.current = false; if (valid()) setSending(false); }
@@ -454,6 +489,11 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
     ? <View accessible style={[styles.safetyNotice, { backgroundColor: theme.backgroundElement }]}>
       <ThemedText type="smallBold">{t.chat.unverifiedNotice}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{t.chat.unverifiedSafety}</ThemedText>
+    </View>
+    // Owner 2026-10-29: every meetup room and 1:1 chat keeps a standing caution about meeting one-on-one.
+    : !business ? <View accessible style={[styles.safetyNotice, { backgroundColor: theme.backgroundElement }]}>
+      <ThemedText type="smallBold">{t.chat.oneOnOneNotice}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{group ? t.chat.oneOnOneSafety : t.chat.unverifiedSafety}</ThemedText>
     </View> : null;
 
   const readMessagesByIds = useCallback(async (ids: string[]) => {
@@ -755,8 +795,8 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
   const menuAuthor = messageMenu && !(messageMenu.is_mine ?? messageMenu.sender_id === publicSelfId) ? conversationSender(messageMenu, conversation, t, groupMembers) : null;
   if (!auth.isAuthed || auth.me.id !== currentUserId || !scopeMatches) return null;
   return <ThemedView style={{ flex: 1 }}><SafeAreaView style={{ flex: 1 }} edges={['top', 'left', 'right']}>
-    <View style={[styles.head, { borderBottomColor: theme.line }]}><View style={styles.titleRow}>{conversation.otherIdentity?.kind === 'business' ? <Pressable analyticsId="chat.peer-profile" accessibilityRole="button" accessibilityLabel={tr('{0} 프로필 보기', title)} onPress={() => { play('selection'); if (conversation.otherIdentity?.kind === 'business') { onClose(); router.push({ pathname: '/company/[id]', params: { id: conversation.otherIdentity.id } }); } }} style={{ minHeight: 44, flex: 1, minWidth: 0, overflow: 'hidden', flexDirection: 'row', gap: 8, alignItems: 'center' }}>{conversation.otherIdentity?.avatarUri && <Image source={{ uri: conversation.otherIdentity.avatarUri }} style={{ width: 32, height: 32, borderRadius: 16 }} />}<ThemedText type="smallBold" numberOfLines={2} ellipsizeMode="tail" accessibilityLabel={title} style={styles.title}>{title}</ThemedText></Pressable> : <ThemedText type="smallBold" numberOfLines={2} ellipsizeMode="tail" accessibilityLabel={title} style={styles.title}>{title}</ThemedText>}{!group && !business && <TrustBadge verified={conversation.otherUser.verificationLevel >= 2} trustLevel={conversation.otherUser.verificationLevel === 3 ? 3 : conversation.otherUser.verificationLevel === 2 ? 2 : undefined} />}</View><Pressable analyticsId="chat.settings.open" accessibilityRole="button" accessibilityLabel={settingsTitle} accessibilityState={{ expanded: settingsOpen }} onPress={() => { if (!valid() || settingsActive.current) return; const session = ++settingsSequence.current; settingsActive.current = session; setSettingsSession(session); reportAfterSettings.current = null; play('selection'); Keyboard.dismiss(); setSettingsOpen(true); }} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.82 : 1 }]}><SymbolView name={{ ios: 'gearshape', android: 'settings', web: 'settings' }} size={21} tintColor={theme.textSecondary} /></Pressable><Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={t.detail.close} onPress={() => { if (!valid()) return; play('selection'); onClose(); }} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.82 : 1 }]}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={21} tintColor={theme.textSecondary} /></Pressable></View>
-    {searchOpen && <View style={[styles.searchBar, { borderBottomColor: theme.line }]}><SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={17} tintColor={theme.textSecondary} /><TextInput autoFocus value={searchQuery} onChangeText={setSearchQuery} placeholder={tr('대화 내용 검색')} placeholderTextColor={theme.textSecondary} accessibilityLabel={tr('대화 내용 검색')} returnKeyType="search" style={[styles.searchInput, { color: theme.text }]} /><ThemedText type="small" themeColor="textSecondary">{trimmedSearch ? tr('{0}개', searchMatches.length) : ''}</ThemedText><Pressable analyticsId="chat.search-close" accessibilityRole="button" accessibilityLabel={tr('검색 닫기')} onPress={() => { play('selection'); setSearchQuery(''); setSearchOpen(false); }} style={styles.iconAction}><SymbolView name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }} size={18} tintColor={theme.textSecondary} /></Pressable></View>}
+    <View style={[styles.head, { borderBottomColor: theme.line }]}><View style={styles.titleRow}>{conversation.otherIdentity?.kind === 'business' ? <Pressable analyticsId="chat.peer-profile" accessibilityRole="button" accessibilityLabel={tr('{0} 프로필 보기', title)} onPress={() => { play('selection'); if (conversation.otherIdentity?.kind === 'business') { onClose(); router.push({ pathname: '/company/[id]', params: { id: conversation.otherIdentity.id } }); } }} style={{ minHeight: 44, flex: 1, minWidth: 0, overflow: 'hidden', flexDirection: 'row', gap: 8, alignItems: 'center' }}>{conversation.otherIdentity?.avatarUri && <Image source={{ uri: conversation.otherIdentity.avatarUri }} style={{ width: 32, height: 32, borderRadius: 16 }} />}<ThemedText type="smallBold" numberOfLines={2} ellipsizeMode="tail" accessibilityLabel={title} style={styles.title}>{title}</ThemedText></Pressable> : <ThemedText type="smallBold" numberOfLines={2} ellipsizeMode="tail" accessibilityLabel={title} style={styles.title}>{title}</ThemedText>}{!group && !business && <TrustBadge verified={conversation.otherUser.verificationLevel >= 2} trustLevel={conversation.otherUser.verificationLevel === 3 ? 3 : conversation.otherUser.verificationLevel === 2 ? 2 : undefined} />}</View><Pressable analyticsId="chat.settings.open" accessibilityRole="button" accessibilityLabel={settingsTitle} accessibilityState={{ expanded: settingsOpen }} onPress={() => { if (!valid() || settingsActive.current) return; const session = ++settingsSequence.current; settingsActive.current = session; setSettingsSession(session); afterSettings.current = null; play('selection'); Keyboard.dismiss(); setSettingsOpen(true); }} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.82 : 1 }]}><SymbolView name={{ ios: 'gearshape', android: 'settings', web: 'settings' }} size={21} tintColor={theme.textSecondary} /></Pressable><Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={t.detail.close} onPress={() => { if (!valid()) return; play('selection'); onClose(); }} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.82 : 1 }]}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={21} tintColor={theme.textSecondary} /></Pressable></View>
+    {searchOpen && <View style={[styles.searchBar, { borderBottomColor: theme.line }]}><SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={17} tintColor={theme.textSecondary} /><TextInput autoFocus value={searchQuery} onChangeText={setSearchQuery} placeholder={tr('대화 내용 검색')} placeholderTextColor={theme.textSecondary} accessibilityLabel={tr('대화 내용 검색')} returnKeyType="search" style={[styles.searchInput, { color: theme.text }]} /><ThemedText type="small" themeColor="textSecondary">{trimmedSearch ? t.chat.searchMatches(searchMatches.length) : ''}</ThemedText><Pressable analyticsId="chat.search-close" accessibilityRole="button" accessibilityLabel={tr('검색 닫기')} onPress={() => { play('selection'); setSearchQuery(''); setSearchOpen(false); }} style={styles.iconAction}><SymbolView name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }} size={18} tintColor={theme.textSecondary} /></Pressable></View>}
 
     <View style={[styles.toolbar, group && styles.groupToolbar]}>{group && access.read && conversation.groupPostId && <ChatMembers key={`${currentUserId}:${conversation.id}`} conversationId={conversation.id} groupPostId={conversation.groupPostId} currentUserId={currentUserId} onMembersChange={setGroupMembers} onOpenProfile={id => { onClose(); router.push({ pathname: '/meetup-profile', params: { postId: conversation.groupPostId!, userId: id } }); }} />}<View style={styles.roomTools}><Pressable analyticsId="chat.open-map" accessibilityRole="button" accessibilityLabel={tr('지도에서 장소 찾기')} onPress={() => { play('selection'); openDiscovery(); }} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.6 : 1 }]}><SymbolView name={{ ios: 'map', android: 'map', web: 'map' }} size={21} tintColor={theme.accent} /></Pressable><Pressable analyticsId="chat.search-toggle" accessibilityRole="button" accessibilityLabel={tr('대화 내용 검색')} accessibilityState={{ expanded: searchOpen }} onPress={() => { play('selection'); setSearchOpen(current => !current); setSearchQuery(''); }} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.6 : 1 }]}><SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={21} tintColor={searchOpen ? theme.accent : theme.textSecondary} /></Pressable></View></View>
     {!group && !business && <View style={styles.toolbar}><MannerReviewButton subjectId={conversation.otherUser.id} nickname={conversation.otherUser.nickname} context={{ conversationId: conversation.id }} /></View>}
@@ -777,9 +817,10 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
           return (
             <Pressable analyticsId="components_chat-room.pressable.2" key={label} onPress={() => { play('selection'); setReviewPick(value); }} accessibilityRole="radio"
               accessibilityState={{ selected: on, disabled: busy }} disabled={busy}
-              style={({ pressed }) => [styles.reviewOption, Depth.control,
-                { borderColor: on ? theme.accent : theme.line, backgroundColor: theme.card, }]}>
-              <ThemedText type="smallBold" style={on ? { color: theme.accent } : undefined}>{label}</ThemedText>
+              style={({ pressed }) => [styles.reviewOption, !clay && Depth.control, clay && styles.pillClay,
+                { borderColor: clay ? 'transparent' : on ? theme.accent : theme.line, backgroundColor: clay ? 'transparent' : theme.card, }]}>
+              {clay && <ClayPillFill kind={on ? 'on' : 'white'} />}
+              <ThemedText type="smallBold" style={on ? { color: clay ? theme.accentInk : theme.accent } : undefined}>{label}</ThemedText>
             </Pressable>
           );
         })}
@@ -795,15 +836,20 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
           disabled={busy || reviewPick === null} primary />
       </View>
     </View>}
+    <KeyboardScreen>
+      {/* Inside the avoider: hiding this on keyboard-open must not move the avoider itself, or its measured offset goes stale. */}
+    <View style={keyboardOpen && styles.hiddenWhileTyping}>
     {group && conversation.groupPostId && access.read && <MeetupRoomSummary key={`${currentUserId}:${conversation.groupPostId}`} postId={conversation.groupPostId} onOpen={() => {
       if (!valid()) return;
       discoveryVisible.current = true; discoveryLastMessage.current = latestMessages.current.at(-1)?.id;
       Keyboard.dismiss(); setOverviewOpen(true);
     }} onManage={conversation.isGroupHost && access.write ? actions => { if (valid()) { Keyboard.dismiss(); setHostActions(actions); setManageOpen(true); } } : undefined} />}
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      {access.read ? loading && messages.length === 0 ? <View style={styles.center}><GlingLoader color={theme.accent} accessibilityLabel={t.chat.loading} /></View> : <View ref={listRegion} style={styles.messageList} onLayout={closeMessageMenu}><FlatList ref={messageList} analyticsId="components_chat-room.flatlist.1" data={searchMatches} keyExtractor={(message) => message.id} contentContainerStyle={styles.scroll}
+    {group && conversation.groupPostId && access.read && <MeetupRoomTop key={`notice:${currentUserId}:${conversation.groupPostId}`} postId={conversation.groupPostId} />}
+    {group && conversation.groupPostId && access.read && <MeetupPollCard key={`poll:${currentUserId}:${conversation.groupPostId}`} postId={conversation.groupPostId} refreshKey={pollRefresh} />}
+    </View>
+      {access.read ? loading && messages.length === 0 ? <View style={styles.center}><GlingLoader color={theme.accent} accessibilityLabel={t.chat.loading} /></View> : <View ref={listRegion} style={styles.messageList} onLayout={() => closeMessageMenu()}><FlatList ref={messageList} analyticsId="components_chat-room.flatlist.1" data={searchMatches} keyExtractor={(message) => message.id} contentContainerStyle={styles.scroll}
         onViewableItemsChanged={trackVisibleMessages} viewabilityConfig={viewability}
-        onScrollBeginDrag={closeMessageMenu} onScroll={onMessageScroll} scrollEventThrottle={32} maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onScrollBeginDrag={() => closeMessageMenu()} onScroll={onMessageScroll} scrollEventThrottle={32} maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onLayout={() => { if (!discoveryVisible.current && initialScroll.current && followingLatest.current) requestAnimationFrame(() => { if (!discoveryVisible.current) messageList.current?.scrollToEnd({ animated: false }); }); }}
         onContentSizeChange={() => { if (!discoveryVisible.current && initialScroll.current && followingLatest.current && !loadingOlder) requestAnimationFrame(() => { if (!discoveryVisible.current) messageList.current?.scrollToEnd({ animated: false }); }); }}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
@@ -831,14 +877,14 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
               <View style={styles.photoGrid}>{photos.slice(0, 9).map((uri, position) => <BubblePressable key={position} analyticsId="chat.album.photo"
                 message={message} onMenu={openMessageMenu} accessibilityRole="button" accessibilityLabel={tr("묶음 사진 {0}/{1} 크게 보기", (position + 1), (photos.length))}
                 onPress={() => openPhotos(photos, position, message.id)} style={[styles.albumTile, { width: (gridWidth - (photos.length > 4 ? 4 : 2)) / (photos.length > 4 ? 3 : 2), backgroundColor: theme.backgroundElement }]}>
-                {uri ? <Image source={photoSource(uri)} cachePolicy={business ? 'none' : undefined} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} /> : <ThemedText type="small" themeColor="textSecondary">{tr("사진을 불러오지 못했어요")}</ThemedText>}
+                {uri ? <Image transition={ControlMotion.settleMs} source={photoSource(uri)} cachePolicy={business ? 'none' : undefined} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} /> : <ThemedText type="small" themeColor="textSecondary">{tr("사진을 불러오지 못했어요")}</ThemedText>}
                 {position === 8 && photos.length > 9 && <View pointerEvents="none" style={styles.morePhotos}><ThemedText type="subtitle" style={{ color: '#fff' }}>+{photos.length - 9}</ThemedText></View>}
               </BubblePressable>)}</View><ThemedText type="small" themeColor="textSecondary">{tr('사진 {0}장', photos.length)}</ThemedText>
-              </View> : photos[0] ? <Image source={photoSource(photos[0])} cachePolicy={business ? 'none' : undefined} style={styles.chatPhoto} contentFit="cover" accessibilityLabel={tr("대화에서 보낸 사진")} />
+              </View> : photos[0] ? <Image transition={ControlMotion.settleMs} source={photoSource(photos[0])} cachePolicy={business ? 'none' : undefined} style={styles.chatPhoto} contentFit="cover" accessibilityLabel={tr("대화에서 보낸 사진")} />
               : <ThemedText type="small" themeColor="textSecondary">{tr("사진을 불러오지 못했어요")}</ThemedText>
             : message.kind === 'location' && message.latitude != null && message.longitude != null
               ? <ChatLocationMessage latitude={message.latitude} longitude={message.longitude} label={message.location_label} />
-              : <ThemedText type="small" style={mine ? { color: theme.accentInk } : undefined}>{message.body}</ThemedText>;
+              : <ThemedText type="small" style={mine ? { color: theme.accentInk } : undefined}>{chatMessageText(message.body, tr)}</ThemedText>;
           const quote = message.reply_to_id ? message.reply && !hidden('message', message.reply.id, message.reply.sender_id)
             ? messagePreview(message.reply, tr) : tr('원본 메시지를 볼 수 없어요.') : null;
           const content = <>{quote && <ThemedText type="small" numberOfLines={2} style={[styles.quoteText, { color: mine && !attachment ? theme.accentInk : theme.textSecondary, borderLeftColor: mine && !attachment ? theme.accentInk : theme.line }]}>{quote}</ThemedText>}{messageContent}
@@ -868,11 +914,21 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
               : <View style={styles.row}>{message.sender_kind === 'business' ? <Pressable analyticsId="chat.sender-profile" accessibilityRole="button" accessibilityLabel={tr('{0} 프로필 보기', author.nickname)} onPress={() => { play('selection'); onClose(); router.push({ pathname: '/company/[id]', params: { id: author.id } }); }} style={[styles.avatar, { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.backgroundElement }]}>{message.avatarUri ? <Image source={{ uri: message.avatarUri }} style={{ width: 36, height: 36, borderRadius: 18 }} /> : <ThemedText type="smallBold" themeColor="navy">{author.nickname[0]}</ThemedText>}</Pressable> : <Pressable analyticsId="meetup.message-profile" accessibilityRole={group ? "button" : undefined} accessibilityLabel={tr("{0} 모임 프로필", author.nickname)} disabled={!group} onPress={() => { if (!conversation.groupPostId) return; play('selection'); onClose(); router.push({ pathname: '/meetup-profile', params: { postId: conversation.groupPostId, userId: author.id } }); }} style={[styles.avatar, { backgroundColor: theme.backgroundElement, width: 44, height: 44, borderRadius: 22 }]}>{group ? <ChatMemberAvatar viewerId={currentUserId} roomId={conversation.id} path={memberPhotoPath} active={visibleMemberMessages?.scope === scopeKey && visibleMemberMessages.ids.has(message.id)} style={{ width: 36, height: 36, borderRadius: 18 }} fallback={<ThemedText type="smallBold" themeColor="accent">{author.nickname[0]}</ThemedText>} /> : <ThemedText type="smallBold" themeColor="accent">{author.nickname[0]}</ThemedText>}</Pressable>}<View style={styles.rowBody}><ThemedText type="smallBold">{author.nickname}</ThemedText><BubblePressable analyticsId="components_chat-room.pressable.heart" {...menuProps} message={message} onMenu={openMessageMenu} onPress={(event: { nativeEvent?: { timestamp?: number } }) => onBubblePress(event?.nativeEvent?.timestamp ?? 0)} accessibilityRole={message.kind === 'location' ? 'link' : 'button'} accessibilityLabel={tr(message.deleted_at ? tr("삭제된 메시지입니다.") : attachment ? message.kind === 'image' ? tr("사진 크게 보기") : locationAccessibility : tr("메시지에 하트 (두 번 탭)"))} style={[styles.bubble, { backgroundColor: theme.card, borderColor: theme.line }]}>{content}</BubblePressable>{heart}{time}</View></View>}
             {sharedUrl && <SharedLinkCard key={`${message.id}:${currentUserId}`} url={sharedUrl} />}
           </View>;
-        }} />{awayFromLatest && <Pressable analyticsId="components_chat-room.jump-latest" accessibilityRole="button" accessibilityLabel={tr("최근 메시지로 내려가기")} onPress={() => { play('selection'); followingLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollToEnd({ animated: true }); }} style={[styles.jumpLatest, { backgroundColor: theme.card, borderColor: theme.line }]}><ThemedText type="smallBold" themeColor="accent">{tr("↓ 최근 메시지")}</ThemedText></Pressable>}</View> : <View style={styles.request}><ThemedText type="small" themeColor="textSecondary">{tr("처리되거나 취소된 요청이에요. 대화 목록에서 새로 확인해 주세요.")}</ThemedText></View>}
+        }} />{awayFromLatest && <Pressable analyticsId="components_chat-room.jump-latest" accessibilityRole="button" accessibilityLabel={tr("최근 메시지로 내려가기")} onPress={() => { play('selection'); followingLatest.current = true; setAwayFromLatest(false); messageList.current?.scrollToEnd({ animated: true }); }} style={[styles.jumpLatest, clay && styles.jumpClay, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" themeColor={clay ? undefined : 'accent'}>{tr("↓ 최근 메시지")}</ThemedText></Pressable>}</View> : <View style={styles.request}><ThemedText type="small" themeColor="textSecondary">{tr("처리되거나 취소된 요청이에요. 대화 목록에서 새로 확인해 주세요.")}</ThemedText></View>}
       {business && !businessReady && !loading && <RoomAction label={tr('대화 접근 다시 확인')} onPress={() => { setError(null); void refreshMessages(); }} />}
       {!!error && <ThemedText accessibilityRole="alert" type="small" themeColor="accent" style={styles.feedback}>{tr(error)}</ThemedText>}{notice && <ThemedText type="small" accessibilityLiveRegion="polite" style={styles.feedback}>{tr(notice)}</ThemedText>}
-      {confirmBlock && <View style={[styles.confirmation, { backgroundColor: theme.backgroundElement }]}><ThemedText type="smallBold">{tr('{0}님을 차단할까요?', confirmBlock.nickname)}</ThemedText><ThemedText type="small">{tr('차단하면 상대의 글과 메시지가 내 화면에 더 이상 보이지 않아요. 기존 대화 기록은 보관돼요.')}</ThemedText><View style={styles.messageActions}><RoomAction label={t.profile.cancel} onPress={() => setConfirmBlock(null)} /><RoomAction label={t.chat.block} onPress={() => { setConfirmBlock(null); void block(confirmBlock.id); }} primary danger /></View></View>}
-      {confirmEnd && access.write && <View style={[styles.confirmation, { backgroundColor: theme.backgroundElement }]}><ThemedText type="smallBold">{group ? conversation.isGroupHost ? t.meetup.endTitle : t.meetup.leaveTitle : t.chat.endConfirm}</ThemedText><ThemedText type="small">{conversationExitNotice(conversation, currentUserId, t)}</ThemedText>{group && !conversation.isGroupHost && <ThemedText type="smallBold">{tr('나가면 이 모임 대화방에 더 이상 들어올 수 없어요.')}</ThemedText>}{group && <MeetupPolicyNotice mode={conversation.isGroupHost ? 'close' : 'leave'} general={false} />}<View style={styles.messageActions}><RoomAction label={t.profile.cancel} onPress={() => setConfirmEnd(false)} disabled={busy} /><RoomAction label={group ? conversation.isGroupHost ? t.meetup.end : t.meetup.leave : t.chat.end} onPress={() => void end()} disabled={busy} primary danger /></View></View>}
+      {confirmBlock && <ConfirmSheet visible={confirmBlock.open} onClose={() => setConfirmBlock(current => current && { ...current, open: false })}
+        title={tr('{0}님을 차단할까요?', confirmBlock.nickname)} body={tr('차단하면 상대의 글과 메시지가 내 화면에 더 이상 보이지 않아요. 기존 대화 기록은 보관돼요.')}
+        confirmId="components_chat-room.pressable.1" confirmLabel={t.chat.block} cancelLabel={t.profile.cancel}
+        onConfirm={() => { if (!confirmBlock.open) return; setConfirmBlock({ ...confirmBlock, open: false }); void block(confirmBlock.id); }} />}
+      {/* Stays mounted after the room ends, so the sheet slides away instead of vanishing. */}
+      <ConfirmSheet visible={confirmEnd && access.write} onClose={() => setConfirmEnd(false)} busy={busy} error={confirmEnd && error ? error : undefined}
+        title={group ? conversation.isGroupHost ? t.meetup.endTitle : t.meetup.leaveTitle : t.chat.endConfirm} body={conversationExitNotice(conversation, currentUserId, t)}
+        confirmId="components_chat-room.pressable.1" confirmLabel={group ? conversation.isGroupHost ? t.meetup.end : t.meetup.leave : t.chat.end} cancelLabel={t.profile.cancel}
+        onConfirm={() => void end()}>
+        {group && !conversation.isGroupHost && <ThemedText type="smallBold">{tr('나가면 이 모임 대화방에 더 이상 들어올 수 없어요.')}</ThemedText>}
+        {group && <MeetupPolicyNotice mode={conversation.isGroupHost ? 'close' : 'leave'} general={false} />}
+      </ConfirmSheet>
       {photoProgress && <View testID="chat-photo-progress" accessibilityRole="progressbar" accessibilityLabel={photoProgressLabel} accessibilityLiveRegion="polite"
         accessibilityState={{ busy: true }} accessibilityValue={photoProgress.stage === 'send' || photoProgress.stage === 'select' ? undefined : { min: 0, max: photoProgress.total, now: photoProgress.completed }}
         style={[styles.photoProgress, { backgroundColor: theme.card, borderTopColor: theme.line }]}>
@@ -882,7 +938,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       {access.write && replyTarget && <View style={[styles.photoPreview, { backgroundColor: theme.card, borderTopColor: theme.line }]}>
         <View style={styles.previewActions}><ThemedText type="smallBold">{tr("답장")}</ThemedText><ThemedText type="small" numberOfLines={2}>{messagePreview(replyTarget, tr)}</ThemedText></View>
         {replyLocked && <ThemedText type="small" themeColor="textSecondary">{tr("묶음 전송을 확인한 후 변경할 수 있어요.")}</ThemedText>}
-        <RoomAction label={tr("답장 취소")} onPress={() => { if (!photoSend.current?.submitted) setReplyTo(null); }} disabled={sending || pickingPhoto || replyLocked} />
+        <RoomAction label={tr("답장 취소")} onPress={() => { if (!photoSend.current?.submitted) { animateLayout(reducedMotion); setReplyTo(null); } }} disabled={sending || pickingPhoto || replyLocked} />
       </View>}
       {access.write && selectedPhotos.length > 0 && <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1, backgroundColor: theme.card }} contentContainerStyle={[styles.photoPreview, { borderTopColor: theme.line }]}>
         <View style={styles.photoHeading}><View style={{ flex: 1 }}><ThemedText type="smallBold" style={{ fontSize: 16 }}>{tr('사진 {0}장', selectedPhotos.length)}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr(selectedPhotos.length > 1 ? tr("한 말풍선에 묶어 보내요") : tr("이 대화에만 공유"))}</ThemedText></View>
@@ -901,55 +957,63 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
           </View>)}
         </ScrollView>
         <Pressable analyticsId="chat.photo.send" accessibilityRole="button" accessibilityLabel={tr(sending ? tr("사진 보내는 중") : tr("{0}장 보내기", (selectedPhotos.length)))} accessibilityState={{ disabled: sending || pickingPhoto }} disabled={sending || pickingPhoto}
-          onPress={() => { play('selection'); void sendPhoto(); }} style={({ pressed }) => [styles.photoSend, { backgroundColor: theme.accent, opacity: sending ? 0.5 : pressed ? 0.85 : 1 }]}>
+          onPress={() => { play('selection'); void sendPhoto(); }} style={({ pressed }) => [styles.photoSend, clay && styles.photoSendClay, { backgroundColor: clay ? 'transparent' : theme.accent, opacity: sending ? 0.5 : pressed ? 0.85 : 1 }]}>
+          {clay && <ClayPillFill kind="cta" />}
           <SymbolView name={{ ios: 'paperplane.fill', android: 'send', web: 'send' }} size={18} tintColor={theme.accentInk} /><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr(sending ? tr("보내는 중") : tr("{0}장 보내기", (selectedPhotos.length)))}</ThemedText>
         </Pressable>
       </ScrollView>}
       {access.write ? <>
         {business && <ThemedText type="small" themeColor="textSecondary" numberOfLines={2} style={styles.feedback}>{tr('{0} 프로필로 보내요', publicSelfName)}</ThemedText>}
-        {!business && contextLoaded && !loading && !replyTarget && !allMessages.some(message => message.sender_id === currentUserId) && <View style={[styles.suggestions, { backgroundColor: theme.card }]}>
+        {!keyboardOpen && !business && contextLoaded && !loading && !replyTarget && !allMessages.some(message => message.sender_id === currentUserId) && <View style={[styles.suggestions, { backgroundColor: theme.card }]}>
           <ThemedText type="small" themeColor="textSecondary">{suggestionContext?.title ? `${suggestionContext.title} · ` : ''}{tr("누르면 바로 전송돼요")}</ThemedText>
           <View style={styles.suggestionRow}>{chatSuggestions(suggestionContext, suggestionContext?.authorId === currentUserId).map(body => {
             const disabled = sending || pickingPhoto || replyLocked || busy || !!uncertainSuggestion && uncertainSuggestion !== body;
             return <Pressable key={body} analyticsId="components_chat-room.suggestion" accessibilityRole="button" accessibilityLabel={tr("{0} 보내기", (body))}
               disabled={disabled} accessibilityState={{ disabled }} onPress={() => { play('selection'); void send(body); }}
-              style={({ pressed }) => [styles.suggestion, { borderColor: theme.line, backgroundColor: pressed ? theme.backgroundSelected : theme.backgroundElement, opacity: disabled ? 0.5 : 1 }]}>
-              <ThemedText type="small" themeColor="accent">{body}</ThemedText>
+              style={({ pressed }) => [styles.suggestion, clay && styles.pillClay, { borderColor: clay ? 'transparent' : theme.line, backgroundColor: clay ? 'transparent' : pressed ? theme.backgroundSelected : theme.backgroundElement, opacity: disabled ? 0.5 : clay && pressed ? 0.82 : 1 }]}>
+              {clay && <ClayPillFill kind="white" />}
+              <ThemedText type="small" themeColor={clay ? undefined : 'accent'}>{body}</ThemedText>
             </Pressable>;
           })}</View>
         </View>}
-        <View style={[styles.composer, { borderTopColor: theme.line, backgroundColor: theme.card, paddingBottom: attachmentsOpen ? Spacing.one : Math.max(insets.bottom, Spacing.two) + Spacing.one }]}>
-          <Pressable analyticsId="components_chat-room.add-attachment" accessibilityRole="button" accessibilityLabel={tr(attachmentsOpen ? tr("첨부 메뉴 닫기") : tr("첨부 메뉴 열기"))} accessibilityState={{ expanded: attachmentsOpen, disabled: sending || pickingPhoto || replyLocked }} disabled={sending || pickingPhoto || replyLocked} onPress={openAttachments} style={({ pressed }) => [styles.addAttachment, { backgroundColor: attachmentsOpen ? theme.backgroundSelected : theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}><SymbolView name={{ ios: attachmentsOpen ? 'xmark' : 'plus', android: attachmentsOpen ? 'close' : 'add', web: attachmentsOpen ? 'close' : 'add' }} size={21} tintColor={theme.accent} /></Pressable>
+        <View style={[styles.composer, { borderTopColor: theme.line, backgroundColor: theme.card, paddingBottom: attachmentsOpen || keyboardOpen ? Spacing.one : Math.max(insets.bottom, Spacing.two) + Spacing.one }]}>
+          <Pressable analyticsId="components_chat-room.add-attachment" accessibilityRole="button" accessibilityLabel={tr(attachmentsOpen ? tr("첨부 메뉴 닫기") : tr("첨부 메뉴 열기"))} accessibilityState={{ expanded: attachmentsOpen, disabled: sending || pickingPhoto || replyLocked }} disabled={sending || pickingPhoto || replyLocked} onPress={openAttachments} style={({ pressed }) => [styles.addAttachment, clay && { overflow: 'visible' }, { backgroundColor: clay ? 'transparent' : attachmentsOpen ? theme.backgroundSelected : theme.backgroundElement, opacity: pressed ? 0.7 : 1 }]}>{clay && <ClayPillFill kind={attachmentsOpen ? 'on' : 'white'} />}<SymbolView name={{ ios: attachmentsOpen ? 'xmark' : 'plus', android: attachmentsOpen ? 'close' : 'add', web: attachmentsOpen ? 'close' : 'add' }} size={21} tintColor={theme.accent} /></Pressable>
           <TextInput value={draft} onChangeText={setDraft} maxLength={2000} multiline placeholder={t.chat.messagePlaceholder} accessibilityLabel={t.chat.messagePlaceholder} placeholderTextColor={theme.textSecondary} returnKeyType="send" submitBehavior="submit" onSubmitEditing={() => void send()} style={[styles.input, styles.composerInput, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }]} />
           <RoomAction label={sending ? t.chat.sending : t.chat.send} onPress={() => void send()} disabled={sending || pickingPhoto || replyLocked || busy || !draft.trim()} primary={selectedPhotos.length === 0} />
         </View>
-        {attachmentsOpen && <View accessibilityLabel={tr("첨부 방법")} style={[styles.attachmentMenu, { backgroundColor: theme.card, borderColor: theme.line, marginBottom: Math.max(insets.bottom, Spacing.two) + Spacing.one }]}>
-          <Pressable analyticsId="components_chat-room.attachment-photo" accessibilityRole="button" accessibilityLabel={tr("사진 보내기")} disabled={sending || pickingPhoto || replyLocked} accessibilityState={{ disabled: sending || pickingPhoto || replyLocked }} onPress={() => { play('selection'); setAttachmentMenu(false); void pickPhoto(); }} style={({ pressed }) => [styles.attachmentOption, { backgroundColor: pressed ? theme.backgroundElement : 'transparent' }]}>
+        {attachmentsOpen && <View accessibilityLabel={tr("첨부 방법")} style={[styles.attachmentMenu, clay && { backgroundColor: 'transparent', borderColor: 'transparent', gap: 8 }, !clay && { backgroundColor: theme.card, borderColor: theme.line }, { marginBottom: Math.max(insets.bottom, Spacing.two) + Spacing.one }]}>
+          <Pressable analyticsId="components_chat-room.attachment-photo" accessibilityRole="button" accessibilityLabel={tr("사진 보내기")} disabled={sending || pickingPhoto || replyLocked} accessibilityState={{ disabled: sending || pickingPhoto || replyLocked }} onPress={() => { play('selection'); setAttachmentMenu(false); void pickPhoto(); }} style={({ pressed }) => [styles.attachmentOption, clay && styles.pillClay, { backgroundColor: !clay && pressed ? theme.backgroundElement : 'transparent', opacity: clay && pressed ? 0.82 : 1 }]}>
+            {clay && <ClayPillFill kind="white" />}
             <View style={[styles.attachmentIcon, { backgroundColor: theme.backgroundElement }]}><SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' }} size={20} tintColor={theme.accent} /></View>
             <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}><ThemedText type="smallBold" style={{ fontSize: 15 }}>{tr("사진 보내기")}</ThemedText><ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12 }}>{tr("최대 20장")}</ThemedText></View><SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={16} tintColor={theme.textSecondary} />
           </Pressable>
-          <Pressable analyticsId="components_chat-room.attachment-location" accessibilityRole="button" accessibilityLabel={tr("위치 공유하기")} disabled={sending || pickingPhoto || replyLocked} accessibilityState={{ disabled: sending || pickingPhoto || replyLocked }} onPress={() => { play('selection'); setAttachmentMenu(false); setLocationOpen(true); }} style={({ pressed }) => [styles.attachmentOption, { backgroundColor: pressed ? theme.backgroundElement : 'transparent' }]}>
+          <Pressable analyticsId="components_chat-room.attachment-location" accessibilityRole="button" accessibilityLabel={tr("위치 공유하기")} disabled={sending || pickingPhoto || replyLocked} accessibilityState={{ disabled: sending || pickingPhoto || replyLocked }} onPress={() => { play('selection'); setAttachmentMenu(false); setLocationOpen(true); }} style={({ pressed }) => [styles.attachmentOption, clay && styles.pillClay, { backgroundColor: !clay && pressed ? theme.backgroundElement : 'transparent', opacity: clay && pressed ? 0.82 : 1 }]}>
+            {clay && <ClayPillFill kind="white" />}
             <View style={[styles.attachmentIcon, { backgroundColor: theme.backgroundElement }]}><SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }} size={20} tintColor={theme.accent} /></View>
             <ThemedText type="smallBold" style={{ flex: 1, fontSize: 15 }}>{tr("위치 공유하기")}</ThemedText><SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={16} tintColor={theme.textSecondary} />
           </Pressable>
         </View>}
       </> : status === 'ended' && <ThemedText type="small" themeColor="textSecondary" style={[styles.feedback, { paddingBottom: Math.max(insets.bottom, Spacing.three) }]}>{endedNotice}</ThemedText>}
-    </KeyboardAvoidingView>
-    <Modal key={settingsSession} testID="chat-room-settings-modal" visible={settingsOpen} transparent animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={closeSettings} onDismiss={() => { const pending = reportAfterSettings.current; if (pending?.session !== settingsSession || settingsActive.current) return; reportAfterSettings.current = null; if (valid()) setReport(pending.target); }}>
+    </KeyboardScreen>
+    <Modal key={settingsSession} testID="chat-room-settings-modal" visible={settingsOpen} transparent animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={closeSettings} onDismiss={() => { const pending = afterSettings.current; if (pending?.session !== settingsSession || settingsActive.current) return; afterSettings.current = null; if (valid()) pending.run(); }}>
       <SafeAreaProvider><SafeAreaView edges={['top', 'left', 'right']} style={styles.settingsBackdrop}>
         <Pressable analyticsId="chat.settings.dismiss" accessibilityRole="button" accessibilityLabel={closeSettingsLabel} onPress={closeSettings} style={StyleSheet.absoluteFill} />
         <SafeAreaView edges={['bottom']} testID="chat-room-settings" accessibilityViewIsModal style={[styles.settingsSheet, { backgroundColor: theme.card, borderTopColor: theme.line, paddingBottom: Spacing.three }]}>
           <View style={styles.settingsHeading}><ThemedText type="section" accessibilityRole="header" style={{ flex: 1 }}>{settingsTitle}</ThemedText>
             <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={closeSettingsLabel} onPress={closeSettings} style={({ pressed }) => [styles.iconAction, { opacity: pressed ? 0.82 : 1 }]}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={18} tintColor={theme.textSecondary} /></Pressable>
           </View>
-          {access.write && <RoomAction label={group ? conversation.isGroupHost ? t.meetup.end : t.meetup.leave : t.chat.end} danger disabled={busy} onPress={() => { if (access.write) selectRoomSetting(() => setConfirmEnd(true)); }} />}
-          {!group && <>{!business && <RoomAction label={t.report.short} onPress={() => selectRoomSetting(() => { const target: ReportSelection = { targetType: 'user', targetId: conversation.otherUser.id, reportedUserId: conversation.otherUser.id, reportedNickname: conversation.otherUser.nickname }; if (Platform.OS === 'ios') reportAfterSettings.current = { session: settingsSession, target }; else setReport(target); })} />}
-            <RoomAction label={t.chat.block} disabled={busy} onPress={() => selectRoomSetting(() => setConfirmBlock({ id: conversation.otherUser.id, nickname: conversation.otherUser.nickname }))} /></>}
+          {access.write && <RoomAction label={group ? conversation.isGroupHost ? t.meetup.end : t.meetup.leave : t.chat.end} danger disabled={busy} onPress={() => { if (access.write) selectRoomSetting(() => { setError(null); setConfirmEnd(true); }); }} />}
+          {/* A business on the other side is reported as that business through the business chat scope, never as a personal user (QA A-chat-03). */}
+          {!group && <>{(!business || peerBusiness && canReportBusinessConversation()) && <RoomAction label={t.report.short} onPress={() => selectRoomSetting(() => {
+            const target: ReportSelection = peerBusiness ? { targetType: 'business', targetId: peerBusiness.id, reportedBusinessId: peerBusiness.id, reportedNickname: peerBusiness.name }
+              : { targetType: 'user', targetId: conversation.otherUser.id, reportedUserId: conversation.otherUser.id, reportedNickname: conversation.otherUser.nickname };
+            setReport(target); })} />}
+            <RoomAction label={t.chat.block} disabled={busy} onPress={() => selectRoomSetting(() => { setError(null); setConfirmBlock({ id: conversation.otherUser.id, nickname: conversation.otherUser.nickname, open: true }); })} /></>}
         </SafeAreaView>
       </SafeAreaView></SafeAreaProvider>
     </Modal>
     {locationOpen && auth.isAuthed && auth.me.id === currentUserId && access.write && <ChatLocationPicker sending={sending} onSend={sendLocation} onClose={() => setLocationOpen(false)} />}
-    {discoveryOpen && auth.isAuthed && auth.me.id === currentUserId && scopeMatches && <Modal visible presentationStyle="fullScreen" animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={closeDiscovery}>
+    {discoveryOpen && auth.isAuthed && auth.me.id === currentUserId && scopeMatches && <Modal visible presentationStyle="fullScreen" animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={() => { play('selection'); closeDiscovery(); }}>
       <SafeAreaProvider style={{ flex: 1 }}><MapScreen onClose={closeDiscovery} /></SafeAreaProvider>
     </Modal>}
     {overviewOpen && group && conversation.groupPostId && access.read && auth.isAuthed && auth.me.id === currentUserId && scopeMatches && <MeetupChatOverview
@@ -958,29 +1022,32 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
     {manageOpen && group && conversation.isGroupHost && access.write && auth.isAuthed && auth.me.id === currentUserId && scopeMatches && <MeetupManageSheet visible onClose={() => setManageOpen(false)} actions={[
       { key: 'location', label: tr('집결지 공유'), hint: tr('지도 카드로 보내기'), icon: { ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }, onPress: () => setLocationOpen(true) },
       { key: 'requests', label: tr('참여 신청'), hint: tr('신청과 승인을 처리해요'), icon: { ios: 'person.2', android: 'group', web: 'group' }, onPress: () => router.replace({ pathname: '/chat', params: { view: 'requests' } }) },
+      { key: 'poll', analyticsId: 'meetup.poll.create', label: tr('날짜·장소 투표'), hint: tr('멤버들이 날짜나 장소를 골라요'), icon: { ios: 'chart.bar', android: 'poll', web: 'poll' }, onPress: () => setPollComposerOpen(true) },
       ...hostActions,
       { key: 'share', label: tr('모임 공유하기'), icon: { ios: 'square.and.arrow.up', android: 'share', web: 'share' }, onPress: () => { void Promise.resolve().then(() => loadPublicPost(supabase, conversation.groupPostId!)).then(post => { if (post) setSharePost(post); }).catch(() => {}); } },
     ]} />}
+    {pollComposerOpen && group && conversation.groupPostId && conversation.isGroupHost && access.write && <MeetupPollComposer postId={conversation.groupPostId} visible onClose={() => setPollComposerOpen(false)} onCreated={() => setPollRefresh(value => value + 1)} />}
     {sharePost && <PostShareSheet post={sharePost} visible onClose={() => setSharePost(null)} onShared={() => setSharePost(null)} />}
-    {messageMenu && menuFrame && !deleteConfirm && !hidden('message', messageMenu.id, messageMenu.sender_id) && auth.isAuthed && auth.me.id === currentUserId && access.read && <Modal visible transparent statusBarTranslucent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => { play('selection'); closeMessageMenu(); }}>
-      <View style={{ flex: 1 }} accessibilityViewIsModal>
+    {messageMenu && menuFrame && !deleteConfirm && !hidden('message', messageMenu.id, messageMenu.sender_id) && auth.isAuthed && auth.me.id === currentUserId && access.read && <Modal visible transparent statusBarTranslucent animationType="none" onRequestClose={() => { play('selection'); closeMessageMenu(); }}
+      onShow={() => { menuFade.setValue(0); Animated.timing(menuFade, { toValue: 1, duration: ControlMotion.settleMs, useNativeDriver: true }).start(); }}>
+      <Animated.View pointerEvents={menuLeaving ? 'none' : 'auto'} style={{ flex: 1, opacity: menuFade }} accessibilityViewIsModal>
         <Pressable analyticsId="chat.message.menu-dismiss" accessibilityRole="button" accessibilityLabel={tr("메시지 메뉴 닫기")} style={StyleSheet.absoluteFill}
           onPress={() => { play('selection'); closeMessageMenu(); }} />
         <View accessibilityLabel={tr("메시지 메뉴")} onLayout={({ nativeEvent: { layout } }) => setMenuSize(current => current.width === layout.width && current.height === layout.height ? current : { width: layout.width, height: layout.height })}
           style={[styles.bubbleMenu, { backgroundColor: theme.card, borderColor: theme.line, maxWidth: menuFrame.bounds.width - 16, opacity: menuSize.height ? 1 : 0 }, menuSize.width
             ? { width: menuSize.width, ...messageMenuPosition(menuFrame.anchor, menuSize, menuFrame.bounds, (messageMenu.is_mine ?? messageMenu.sender_id === publicSelfId)) }
             : { left: menuFrame.bounds.x + 8, top: menuFrame.bounds.y + 8 }]}>
-          {access.write && <Pressable analyticsId="chat.message.reply" accessibilityRole="button" accessibilityLabel={tr("답장")} disabled={sending || pickingPhoto || replyLocked} accessibilityState={{ disabled: sending || pickingPhoto || replyLocked }} onPress={() => { if (photoSend.current?.submitted) return; play('selection'); setReplyTo(messageMenu); closeMessageMenu(); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold">{tr("답장")}</ThemedText></Pressable>}
-          {menuAuthor && <><Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={t.report.short} onPress={() => { play('selection'); closeMessageMenu(); setReport({ targetType: 'message', targetId: messageMenu.id, ...(messageMenu.sender_kind === 'business' ? { reportedBusinessId: menuAuthor.id } : { reportedUserId: menuAuthor.id }), reportedNickname: menuAuthor.nickname }); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold">{t.report.short}</ThemedText></Pressable>
-              {group && <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={t.chat.block} onPress={() => { play('selection'); closeMessageMenu(); setConfirmBlock({ id: menuAuthor.id, nickname: menuAuthor.nickname }); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold" themeColor="danger">{t.chat.block}</ThemedText></Pressable>}</>}
+          {access.write && <Pressable analyticsId="chat.message.reply" accessibilityRole="button" accessibilityLabel={tr("답장")} disabled={sending || pickingPhoto || replyLocked} accessibilityState={{ disabled: sending || pickingPhoto || replyLocked }} onPress={() => { if (photoSend.current?.submitted) return; play('selection'); animateLayout(reducedMotion); setReplyTo(messageMenu); closeMessageMenu(); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold">{tr("답장")}</ThemedText></Pressable>}
+          {menuAuthor && <><Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={t.report.short} onPress={() => { play('selection'); closeMessageMenu(() => setReport({ targetType: 'message', targetId: messageMenu.id, ...(messageMenu.sender_kind === 'business' ? { reportedBusinessId: menuAuthor.id } : { reportedUserId: menuAuthor.id }), reportedNickname: menuAuthor.nickname })); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold">{t.report.short}</ThemedText></Pressable>
+              {group && <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={t.chat.block} onPress={() => { play('selection'); closeMessageMenu(() => { setError(null); setConfirmBlock({ id: menuAuthor.id, nickname: menuAuthor.nickname, open: true }); }); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold" themeColor="danger">{t.chat.block}</ThemedText></Pressable>}</>}
           {access.write && (messageMenu.is_mine ?? messageMenu.sender_id === publicSelfId) && <>
-            {(!messageMenu.kind || messageMenu.kind === 'text') && <Pressable analyticsId="chat.message.edit" accessibilityRole="button" accessibilityLabel={tr("메시지 수정")} disabled={sending} onPress={() => { play('selection'); setEditingMessage(messageMenu); setMessageEditDraft(messageMenu.body); closeMessageMenu(); setError(null); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold">{tr("수정")}</ThemedText></Pressable>}
-            <Pressable analyticsId="chat.message.delete" accessibilityRole="button" accessibilityLabel={tr("메시지 삭제")} disabled={sending} onPress={() => { play('selection'); setDeleteConfirm(true); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold" themeColor="danger">{tr("삭제")}</ThemedText></Pressable>
+            {(!messageMenu.kind || messageMenu.kind === 'text') && <Pressable analyticsId="chat.message.edit" accessibilityRole="button" accessibilityLabel={tr("메시지 수정")} disabled={sending} onPress={() => { play('selection'); closeMessageMenu(() => { setEditingMessage(messageMenu); setMessageEditDraft(messageMenu.body); setError(null); }); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold">{tr("수정")}</ThemedText></Pressable>}
+            <Pressable analyticsId="chat.message.delete" accessibilityRole="button" accessibilityLabel={tr("메시지 삭제")} disabled={sending} onPress={() => { play('selection'); menuFade.setValue(0); setDeleteConfirm(true); }} style={({ pressed }) => [styles.bubbleMenuAction, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><ThemedText type="smallBold" themeColor="danger">{tr("삭제")}</ThemedText></Pressable>
           </>}
         </View>
-      </View>
+      </Animated.View>
     </Modal>}
-    {messageMenu && deleteConfirm && !hidden('message', messageMenu.id, messageMenu.sender_id) && auth.isAuthed && auth.me.id === currentUserId && access.write && <Modal visible transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => { play('selection'); closeMessageMenu(); }}>
+    {messageMenu && deleteConfirm && !hidden('message', messageMenu.id, messageMenu.sender_id) && auth.isAuthed && auth.me.id === currentUserId && access.write && <Modal visible transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => { play('selection'); clearMessageMenu(); }}>
       <View style={styles.messageSheetBackdrop} accessibilityViewIsModal>
         <View style={[styles.messageSheet, { backgroundColor: theme.card }]}>
           <ThemedText type="small" numberOfLines={3}>{messagePreview(messageMenu, tr)}</ThemedText>
@@ -992,7 +1059,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       </View>
     </Modal>}
     {editingMessage && !hidden('message', editingMessage.id, editingMessage.sender_id) && auth.isAuthed && auth.me.id === currentUserId && access.write && <Modal visible transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => { play('selection'); setEditingMessage(null); }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.messageSheetBackdrop} accessibilityViewIsModal>
+      <KeyboardAvoidingView behavior="padding" style={styles.messageSheetBackdrop} accessibilityViewIsModal>
         <View style={[styles.messageSheet, { backgroundColor: theme.card }]}>
           <ThemedText type="smallBold">{tr("메시지 수정")}</ThemedText>
           <TextInput value={messageEditDraft} onChangeText={setMessageEditDraft} accessibilityLabel={tr("수정할 메시지")} maxLength={2000} multiline autoFocus editable={!sending}
@@ -1007,7 +1074,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
       setReport(null); void onChanged();
       void refreshMessages();
     }} />}
-    {photoOpen && <Modal visible transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => setPhotoOpen(null)}>
+    {photoOpen && <Modal visible transparent animationType={reducedMotion ? 'none' : 'fade'} onRequestClose={() => { play('selection'); setPhotoOpen(null); }}>
       <SafeAreaProvider accessibilityViewIsModal style={styles.photoBackdrop}>
         <SafeAreaView edges={['top', 'left', 'right']} style={styles.photoToolbar}><ThemedText type="smallBold" style={{ color: '#fff' }}>{`${photoOpen.index + 1}/${photoOpen.photos.length}`}</ThemedText>
           <Pressable analyticsId="components_chat-room.photo-close" accessibilityRole="button" accessibilityLabel={tr("사진 닫기")} onPress={() => { play('selection'); setPhotoOpen(null); }} style={styles.photoClose}><ThemedText style={{ color: '#fff' }}>{tr("닫기 ✕")}</ThemedText></Pressable>
@@ -1017,7 +1084,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
           onLayout={() => photoPages.current?.scrollTo({ x: photoOpen.index * screen.width, animated: false })}
           onMomentumScrollEnd={event => { const index = Math.max(0, Math.min(photoOpen.photos.length - 1, Math.round(event.nativeEvent.contentOffset.x / screen.width))); if (index !== photoOpen.index) { play('selection'); setPhotoOpen({ ...photoOpen, index }); } }}>
           {photoOpen.photos.map((uri, index) => <View key={index} style={{ width: screen.width, height: '100%', justifyContent: 'center', alignItems: 'center' }}>
-            {uri ? <Image source={Math.abs(index - photoOpen.index) <= 1 ? photoSource(uri) : null} cachePolicy={business ? 'none' : undefined} style={styles.fullPhoto} contentFit="contain" accessibilityLabel={tr(index === photoOpen.index ? tr("대화 사진 크게 보기") : tr("묶음 사진 {0}", (index + 1)))} />
+            {uri ? <Image transition={ControlMotion.settleMs} source={Math.abs(index - photoOpen.index) <= 1 ? photoSource(uri) : null} cachePolicy={business ? 'none' : undefined} style={styles.fullPhoto} contentFit="contain" accessibilityLabel={tr(index === photoOpen.index ? tr("대화 사진 크게 보기") : tr("묶음 사진 {0}", (index + 1)))} />
               : <ThemedText style={{ color: '#fff' }}>{tr("사진을 불러오지 못했어요")}</ThemedText>}
           </View>)}
         </ScrollView>
@@ -1032,6 +1099,7 @@ export function ChatRoom({ conversation, currentUserId, onClose, onChanged }: { 
 }
 
 const styles = StyleSheet.create({
+  actionClay: { overflow: 'visible', paddingHorizontal: 18 }, pillClay: { overflow: 'visible', paddingHorizontal: 18 }, jumpClay: { overflow: 'visible', shadowOpacity: 0, elevation: 0 }, photoSendClay: { overflow: 'visible', paddingHorizontal: 24 },
   bubbleMenu: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap', borderWidth: 1, borderRadius: 16, padding: 4, shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 },
   bubbleMenuAction: { minWidth: 64, minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   quoteText: { borderLeftWidth: 2, paddingLeft: 8, marginBottom: 8 },
@@ -1047,6 +1115,8 @@ const styles = StyleSheet.create({
   settingsSheet: { width: '100%', maxWidth: 600, alignSelf: 'center', borderTopWidth: 1, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, gap: Spacing.two },
   settingsHeading: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   dangerAction: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
+  // Kept mounted so the room does not refetch each time the keyboard closes.
+  hiddenWhileTyping: { display: 'none' },
   suggestions: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, gap: Spacing.one },
   suggestionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
   suggestion: { minHeight: 44, maxWidth: '100%', borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: Spacing.two, justifyContent: 'center' },

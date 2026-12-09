@@ -17,6 +17,7 @@ function control(props) {
     'react-native': { View: 'View', StyleSheet: { create: value => value }, Animated: { Value, View: 'AnimatedView' } },
     'react-native-reanimated': { useReducedMotion: () => true },
     '@/hooks/use-language': { useLanguage: () => ({ tr: value => value }) },
+    '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: ({ name, size, tintColor }) => name ? { type: 'SymbolView', props: { name, size, tintColor } } : null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null },
     '@/hooks/use-theme': { useTheme: () => ({}) },
     '@/constants/design-system': designSystem,
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: value => feedback.push(value) }) },
@@ -24,7 +25,9 @@ function control(props) {
   };
   const exports = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/meetup-kind-switch.tsx', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: name => imports[name] ?? {} });
-  const render = () => { at = 0; return exports.MeetupKindSwitch({ analyticsId: 'fixed-kind', onChange: value => selected.push(value), ...props, ...(props.all ? { onAll: () => { all++; } } : {}) }); };
+  // MeetupKindSwitch hands its choices to SegmentSwitch; render that one too.
+  const expand = element => typeof element?.type === 'function' ? expand(element.type(element.props)) : element;
+  const render = () => { at = 0; return expand(exports.MeetupKindSwitch({ analyticsId: 'fixed-kind', onChange: value => selected.push(value), ...props, ...(props.all ? { onAll: () => { all++; } } : {}) })); };
   return { render, selected, feedback, all: () => all };
 }
 

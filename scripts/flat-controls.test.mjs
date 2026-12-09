@@ -3,8 +3,18 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { flatControlStyle } from '../src/lib/flat-control.ts';
+import { fillsParent, flatControlStyle, pressedScale } from '../src/lib/flat-control.ts';
 import * as designSystem from '../src/constants/design-system.ts';
+
+test('press shrink is a few points on any size and never moves a stretched dismiss layer', () => {
+  assert.equal(pressedScale(44), 0.94);
+  assert.equal(pressedScale(0), 0.94);
+  assert.ok(Math.abs(pressedScale(390) - (1 - 12 / 390)) < 1e-9);
+  assert.ok(pressedScale(390) > pressedScale(120));
+  assert.equal(fillsParent({ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }), true);
+  assert.equal(fillsParent({ position: 'absolute', left: 16 }), false);
+  assert.equal(fillsParent({ minHeight: 44 }), false);
+});
 
 test('flat controls keep geometry, shape, colors and state without any raised paint', () => {
   for (const style of [
@@ -44,11 +54,13 @@ test('flat controls preserve meaningful thin outlines and text-tab underlines', 
 
 test('flat controls forward native refs, accessibility, disabled state, callbacks and function children without an extra layout container', () => {
   const exports = {}, flatten = value => Array.isArray(value) ? Object.assign({}, ...value.map(flatten)) : value || {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/flat-pressable.tsx', import.meta.url), 'utf8'), {
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/flat-pressable.web.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { exports, require(name) {
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+    if (name === 'react') return {};
     if (name === 'react-native') return { Pressable: 'NativePressable', Platform: { OS: 'web' }, StyleSheet: { flatten } };
+    if (name === '@/constants/design-system') return designSystem;
     if (name === '@/lib/flat-control') return { flatControlStyle };
     throw new Error(name);
   } });
@@ -80,11 +92,12 @@ test('primary buttons retain 44/52-point targets, labels and callbacks without d
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/raised-action-button.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { exports, require(name) {
-    if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+    if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
     if (name === 'react-native') return { View: 'View', StyleSheet: { create: x => x } };
     if (name === '@/components/analytics-controls') return { Pressable: 'Pressable' };
     if (name === '@/components/themed-text') return { ThemedText: 'Text' };
     if (name === '@/constants/design-system') return designSystem;
+    if (name === '@/components/clay') return { useClay: () => false, useClayBox: () => false, ClayIcon: ({ name, size, tintColor }) => name ? { type: 'SymbolView', props: { name, size, tintColor } } : null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null };
     if (name === '@/hooks/use-theme') return { useTheme: () => ({ accent: '#CBB9FF', accentInk: '#171123' }) };
     throw new Error(name);
   } });
@@ -98,7 +111,7 @@ test('primary buttons retain 44/52-point targets, labels and callbacks without d
     assert.equal(calls, 0, 'unavailable primary actions must not invoke their caller');
     assert.equal(touch.props.disabled, true);
     assert.equal(touch.props.accessibilityState.busy, true);
-    assert.equal(touch.props.children.props.children, '신청하기');
+    assert.equal(touch.props.children.at(-1).props.children, '신청하기');
     for (const pressed of [false, true]) {
       const style = flatten(touch.props.style({ pressed }));
       assert.equal(style.minHeight, compact ? 44 : 52);

@@ -28,6 +28,29 @@ class DailyPlaces(unittest.TestCase):
             bad = json.loads(json.dumps(seed)); bad['cities']['vancouver']['regionalPhotos'][0][key] = value
             with self.assertRaises(ValueError): m.build_catalog(bad,osm,now)
 
+    def test_refused_overpass_falls_back_to_osm_api_by_id(self):
+        m = implementation(); seed, _, now = self.fixture()
+        way = dict(seed['cities']['vancouver']['places'][0], id='osm:way:7', name='Verified Park', category='places', latitude=49.3, longitude=-123.14, sourceUrl='https://www.openstreetmap.org/way/7')
+        gone = dict(way, id='osm:node:9', name='Gone Cafe', sourceUrl='https://www.openstreetmap.org/node/9')
+        seed['cities']['vancouver']['places'] += [way, gone]
+        api = {'node': [dict(type='node', id=1, lat=49.281, lon=-123.121, tags=dict(name='Verified Cafe', opening_hours='Mo-Su 08:00-18:00')), dict(type='node', id=9, visible=False)],
+               'way': [dict(type='way', id=7, nodes=[1, 2], tags=dict(name='Verified Park', leisure='park'))]}
+        calls = []
+        def fake(url, body, headers):
+            calls.append(url)
+            if 'overpass' in url: raise ConnectionRefusedError('refused')
+            self.assertIsNone(body)
+            return {'elements': api['node' if '/nodes.json' in url else 'way']}
+        previous = {'cities': {'vancouver': {'places': [dict(way, latitude=49.31, longitude=-123.15)]}}}
+        with patch.object(m, 'http', side_effect=fake):
+            response = m.collect(seed, previous)
+        self.assertEqual([u.split('?')[0] for u in calls[1:]], ['https://api.openstreetmap.org/api/0.6/nodes.json', 'https://api.openstreetmap.org/api/0.6/ways.json'])
+        self.assertEqual([(e['type'], e['id']) for e in response['elements']], [('node', 1), ('way', 7)])
+        seed['cities']['vancouver']['places'].remove(gone)  # keep the 80% completeness guard out of this check
+        places = {p['id']: p for p in m.build_catalog(seed, response['elements'], now)['cities']['vancouver']['places']}
+        self.assertEqual((places['osm:way:7']['latitude'], places['osm:way:7']['longitude']), (49.31, -123.15))  # the published pin wins over the seed
+        self.assertEqual(places['osm:node:1']['openingHours'], 'Mo-Su 08:00-18:00')
+
     def test_today_guard_stops_before_seed_credentials_collection_or_publication(self):
         m = implementation()
         with tempfile.TemporaryDirectory() as target:
@@ -49,6 +72,22 @@ class DailyPlaces(unittest.TestCase):
             self.assertTrue((Path(target)/'attempt.json').exists())
             self.assertEqual(len(written['payload']['cities']['vancouver']['places']),200)
 
+    def test_catalog_over_the_server_size_check_stops_before_the_attempt_marker(self):
+        m = implementation(); seed, osm = self.publication_fixture()
+        payload = m.build_catalog(json.loads(json.dumps(seed)), osm, '2026-11-11T12:10:00.123456+00:00')
+        compact = len(json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode())
+        spaced = len(json.dumps(payload, ensure_ascii=False, separators=(', ', ': ')).encode())
+        self.assertGreater(spaced - compact, 1000)
+        with tempfile.TemporaryDirectory() as target:
+            path = Path(target)/'seed.json'; path.write_text(json.dumps(seed))
+            # The compact file fits, but the server's jsonb::text count does not.
+            with patch.object(m, 'CATALOG_DB_LIMIT', (compact + spaced) // 2), patch.object(sys, 'argv', ['refresh-city-places.py','--publish','--seed',str(path),'--output',target]), \
+                 patch.object(m, 'current_catalog', return_value=seed), patch.object(m, 'operations_token', return_value='fixture-token'), \
+                 patch.object(m, 'collect', return_value={'elements':osm}), patch.object(m, 'publish') as publish:
+                with self.assertRaisesRegex(ValueError, 'PLACE_CATALOG_TOO_LARGE'): m.main()
+            publish.assert_not_called()
+            self.assertFalse((Path(target)/'attempt.json').exists(), 'a later retry that day must not be blocked')
+
     def test_newer_seed_omission_preserves_prior_regional_fields_without_enlarging_legacy_arrays(self):
         m = implementation(); previous, osm = self.publication_fixture()
         seed = json.loads(json.dumps(previous)); seed['selectionRevision'] += 1
@@ -66,6 +105,44 @@ class DailyPlaces(unittest.TestCase):
         seed['cities']['vancouver']['regionalPlaces'] = []
         seed['cities']['vancouver']['regionalPhotos'] = []
         self.assertEqual(m.build_catalog(seed, [row for row in osm if f"osm:{row['type']}:{row['id']}" not in {p['id'] for p in previous['cities']['vancouver']['regionalPlaces']}], '2026-10-24T00:00:00Z')['cities']['vancouver']['regionalPlaces'], [])
+
+    def test_daily_refresh_keeps_the_loaded_services_of_the_published_catalog(self):
+        m = implementation(); previous, osm = self.publication_fixture()
+        services = [dict(id='svc:fixture', name='Fixture wax', mid='beauty', subs=['waxing'], checkedAt='2026-12-07T00:00:00Z', prices=[])]
+        previous['cities']['vancouver']['services'] = services
+        seed = json.loads(json.dumps(previous)); seed['selectionRevision'] += 1; del seed['cities']['vancouver']['services']
+        with tempfile.TemporaryDirectory() as target:
+            path = Path(target)/'seed.json'; path.write_text(json.dumps(seed))
+            with patch.object(sys, 'argv', ['refresh-city-places.py','--seed',str(path),'--output',target]), patch.object(m, 'current_catalog', return_value=previous), patch.object(m, 'collect', return_value={'elements':osm}):
+                m.main()
+            payload = json.loads(next(Path(target).glob('catalog-*.json')).read_text())
+            self.assertEqual(payload['cities']['vancouver']['services'], services)
+            self.assertNotIn('services', payload['cities']['toronto'])
+        bad = json.loads(json.dumps(previous)); bad['cities']['vancouver']['services'] = {'not': 'a list'}
+        with self.assertRaises(ValueError): m.build_catalog(bad, osm, '2026-10-24T00:00:00Z')
+
+    def test_service_loader_keeps_what_the_app_reads_and_publishes_only_the_services_field(self):
+        spec = importlib.util.spec_from_file_location('publish_city_services', ROOT/'scripts/publish-city-services.py')
+        loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
+        price = dict(item='Underarm', itemKo='겨드랑이', price=25, unit='per_service', type='fixed', tax='별도(+tax)', quote='Underarm $25', sourceUrl='https://wax.example/prices', observedAt='2026-12-07T00:00:00Z')
+        rows = [dict(cityId='vancouver', mid='beauty', sub=['waxing', 'plumbing'], name='Wax', address=None, serviceArea='Burnaby 출장', website='https://wax.example', bookingUrl=None, chain=False, korean=True, priceStatus='some',
+                     prices=[price, dict(price, item='Legs', tax='미표시', priceSource='community_business_post', sub='waxing'), dict(price, item='Bad', sourceUrl='javascript:alert(1)')], evidence=dict(checkedAt='2026-12-07T00:00:00Z', robots='ok')),
+                dict(cityId='vancouver', mid='beauty', sub=['plumbing'], name='Wrong sub', prices=[], evidence=dict(checkedAt='2026-12-07T00:00:00Z')),
+                dict(cityId='vancouver', mid='pet', sub=['grooming'], name='Groom', address='1 Main St', priceStatus='quote_only', prices=[], evidence=dict(checkedAt='2026-12-07T00:00:00Z'))]
+        services, dropped = loader.convert(rows, loader.taxonomy())
+        self.assertEqual(dropped, ['Wax: Bad', 'Wrong sub'])
+        wax, groom = services
+        self.assertEqual((wax['subs'], wax['area'], wax['korean'], 'address' in wax, 'chain' in wax), (['waxing'], 'Burnaby 출장', True, False, False))
+        self.assertEqual([(p['item'], p.get('tax'), p.get('source'), p.get('sub')) for p in wax['prices']], [('Underarm', 'extra', None, None), ('Legs', None, 'post', 'waxing')])
+        self.assertNotIn('quote', wax['prices'][0]); self.assertNotIn('evidence', wax)
+        self.assertEqual((groom['quoteOnly'], groom['prices']), (True, []))
+        self.assertEqual([loader.tax(v) for v in ['포함', '세금 추가 없음', 'GST 5%, PST 없음', '별도', '미표시']], ['included', 'included', 'extra', 'extra', None])
+        sent = []
+        with patch.object(loader.refresh, 'http', side_effect=lambda url, body, headers: sent.append(json.loads(body)['query'])):
+            loader.publish('vancouver', services, '2026-12-07T11:11:46Z', 'fixture-token')
+        self.assertIn("jsonb_set(payload,'{cities,vancouver,services}'", sent[0])
+        self.assertIn("payload->>'collectedAt'='2026-12-07T11:11:46Z'", sent[0])
+        with self.assertRaises(ValueError): loader.publish('vancouver', services, "x' or true --", 'fixture-token')
 
     def publication_fixture(self):
         seed, _, _ = self.fixture()
@@ -109,6 +186,31 @@ class DailyPlaces(unittest.TestCase):
         self.assertEqual(removed['regionalPlaces'], [])
         self.assertEqual(removed['regionalPhotos'], [])
 
+    def test_price_level_and_sub_filters_pass_through_with_the_app_checks(self):
+        m = implementation(); seed, osm, now = self.fixture()
+        seed['cities']['vancouver']['places'][0].update(priceLevel=2, subcategories=['lunch', 'date'])
+        place = m.build_catalog(seed, osm, now)['cities']['vancouver']['places'][0]
+        self.assertEqual((place['priceLevel'], place['subcategories']), (2, ['lunch', 'date']))
+        plain = json.loads(json.dumps(seed)); plain['cities']['vancouver']['places'][0].pop('priceLevel'); plain['cities']['vancouver']['places'][0].pop('subcategories')
+        self.assertNotIn('priceLevel', m.build_catalog(plain, osm, now)['cities']['vancouver']['places'][0], 'absent stays absent, never guessed')
+        for patch_value in [dict(priceLevel=0), dict(priceLevel=5), dict(priceLevel=True), dict(priceLevel='2'), dict(priceLevel=2.5),
+                            dict(subcategories='lunch'), dict(subcategories=['x'] * 2), dict(subcategories=[str(i) for i in range(13)]), dict(subcategories=['x' * 41]), dict(subcategories=['']), dict(subcategories=['a\nb']), dict(subcategories=[3])]:
+            bad = json.loads(json.dumps(seed)); bad['cities']['vancouver']['places'][0].update(patch_value)
+            with self.assertRaises(ValueError, msg=str(patch_value)): m.build_catalog(bad, osm, now)
+
+    def test_opened_and_hot_states_pass_through_with_the_app_checks(self):
+        m = implementation(); seed, osm, now = self.fixture()
+        opened, hot = dict(on='2026-10-01', sourceUrl='https://example.org/opening'), dict(since='2026-11-01', sourceUrl='https://example.org/hot', sourceName='Example Eats')
+        seed['cities']['vancouver']['places'][0].update(opened=opened, hot=hot)
+        place = m.build_catalog(seed, osm, now)['cities']['vancouver']['places'][0]
+        self.assertEqual((place['opened'], place['hot']), (opened, hot))
+        plain = json.loads(json.dumps(seed)); plain['cities']['vancouver']['places'][0].pop('opened'); plain['cities']['vancouver']['places'][0].pop('hot')
+        self.assertFalse({'opened', 'hot'} & set(m.build_catalog(plain, osm, now)['cities']['vancouver']['places'][0]), 'absent stays absent, never guessed')
+        for patch_value in [dict(opened='2026-10-01'), dict(opened=dict(opened, on='2026-02-30')), dict(opened=dict(opened, on='10/01/2026')), dict(opened=dict(opened, sourceUrl='http://example.org')),
+                            dict(opened=dict(opened, note='x')), dict(hot=dict(hot, sourceName='')), dict(hot=dict(hot, sourceName='  ')), dict(hot=dict(hot, sourceName='x' * 81)), dict(hot={k: v for k, v in hot.items() if k != 'sourceName'})]:
+            bad = json.loads(json.dumps(seed)); bad['cities']['vancouver']['places'][0].update(patch_value)
+            with self.assertRaises(ValueError, msg=str(patch_value)): m.build_catalog(bad, osm, now)
+
     def test_extra_places_carry_picks_and_photos_past_the_legacy_200_without_touching_base_arrays(self):
         m = implementation(); seed, osm, now = self.fixture()
         city = seed['cities']['vancouver']
@@ -135,6 +237,48 @@ class DailyPlaces(unittest.TestCase):
         closed = json.loads(json.dumps(osm)); closed[-1]['tags']['closed'] = 'yes'
         removed = m.build_catalog(seed, closed, now)['cities']['vancouver']
         self.assertEqual((removed['extraPlaces'], removed['extraRecommendations'], removed['extraPhotos']), ([], [], []))
+
+    def test_more_places_carry_picks_photos_and_osm_facts_up_to_5000_a_city(self):
+        m = implementation(); seed, osm, now = self.fixture()
+        city = seed['cities']['vancouver']
+        bar = dict(city['places'][0], id='osm:node:3', name='Fixture Bar', category='food', nightlife=True, address='1 Bar St', sourceUrl='https://www.openstreetmap.org/node/3')
+        cafe = dict(city['places'][0], id='osm:node:4', name='Fixture Corner', subcategories=['bakery'], priceLevel=1, sourceUrl='https://www.openstreetmap.org/node/4')
+        pick = lambda ident: dict(placeId=ident, reason='Window seats', reasonEn='Window seats', sourceUrl='https://example.org/corner', verifiedAt='2026-10-17T10:00:00Z')
+        city.update(extraPlaces=[bar], extraRecommendations=[pick(bar['id'])], morePlaces=[cafe, dict(bar)], moreRecommendations=[pick(cafe['id']), pick(bar['id'])],
+                    morePhotos=[dict(cityId='vancouver', placeId=cafe['id'], artist='Fixture Corner', imageSha256='c'*64, license='Business-provided photo', discoveredVia='Business site', uri='https://example.org/corner.jpg', sourceUrl='https://example.org/corner', licenseUrl='https://example.org/corner')])
+        osm = osm + [dict(type='node', id=3, lat=49.29, lon=-123.1, tags={'name':'Fixture Bar'}),
+                     dict(type='node', id=4, lat=49.3, lon=-123.11, tags={'name':'Fixture Corner', 'opening_hours':'Mo-Su 07:00-15:00', 'addr:street':'Main St', 'addr:housenumber':'4'})]
+        with patch.object(m, 'http', return_value={'elements':osm}) as request:
+            m.collect(seed)
+            self.assertIn('node%28id%3A1%2C3%2C4%29', request.call_args.args[1].decode())
+        result = m.build_catalog(seed, osm, now)['cities']['vancouver']
+        self.assertEqual(([p['id'] for p in result['places']], [p['id'] for p in result['extraPlaces']]), (['osm:node:1'], ['osm:node:3']))
+        # A copy of an extra place leaves morePlaces with its pick: the app rejects a catalog that lists one place twice.
+        self.assertEqual([p['id'] for p in result['morePlaces']], ['osm:node:4'])
+        self.assertEqual([p['placeId'] for p in result['moreRecommendations']], ['osm:node:4'])
+        self.assertEqual(result['morePhotos'], city['morePhotos'])
+        more = result['morePlaces'][0]
+        self.assertEqual((more['latitude'], more['openingHours'], more['address'], more['subcategories'], more['priceLevel']), (49.3, 'Mo-Su 07:00-15:00', '4 Main St', ['bakery'], 1))
+        for mutate in [lambda c: c['moreRecommendations'][0].update(placeId='osm:node:1'),
+                       lambda c: c['morePhotos'][0].update(placeId='osm:node:1'),
+                       lambda c: c['morePlaces'].append(dict(cafe)),
+                       lambda c: c.update(morePlaces=[dict(cafe, id=f'osm:node:{i}', sourceUrl=f'https://www.openstreetmap.org/node/{i}') for i in range(10, 4511)])]:
+            bad = json.loads(json.dumps(seed)); mutate(bad['cities']['vancouver'])
+            with self.assertRaises(ValueError): m.build_catalog(bad, osm, now)
+        closed = json.loads(json.dumps(osm)); closed[-1]['tags']['closed'] = 'yes'
+        removed = m.build_catalog(seed, closed, now)['cities']['vancouver']
+        self.assertEqual((removed['morePlaces'], removed['moreRecommendations'], removed['morePhotos']), ([], [], []))
+
+    def test_osm_phone_and_instagram_reach_the_catalog_only_in_the_app_shape(self):
+        m = implementation(); seed, osm, now = self.fixture()
+        osm[0]['tags'].update({'phone': '+1 604-555-0100;+1 604-555-0199', 'contact:instagram': 'https://www.instagram.com/Verified.Cafe/?hl=en'})
+        place = m.build_catalog(seed, osm, now)['cities']['vancouver']['places'][0]
+        self.assertEqual((place['phone'], place['instagram']), ('+1 604-555-0100', 'https://www.instagram.com/verified.cafe/'))
+        self.assertEqual([m.osm_instagram(v) for v in ['@cafe_1', 'cafe_1', 'instagram.com/reel', 'https://evil.example/cafe', 'a..b', None]],
+                         ['https://www.instagram.com/cafe_1/', 'https://www.instagram.com/cafe_1/', None, None, None, None])
+        self.assertEqual([m.osm_phone(v) for v in ['604-555-0100', '12345', 'call us', 'x' * 41]], ['604-555-0100', None, None, None])
+        osm[0]['tags'] = dict(name='Verified Cafe', amenity='cafe')
+        self.assertNotIn('phone', m.build_catalog(seed, osm, now)['cities']['vancouver']['places'][0])
 
     def fixture(self):
         now = '2026-10-18T01:00:00+00:00'

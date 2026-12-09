@@ -58,6 +58,11 @@ body:has(.reader) { margin: 0; overflow-y: auto !important; }
 .reader-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--textSecondary); font-size: 15px; }
 .reader-thumbnail { width: 112px; height: 112px; flex-shrink: 0; object-fit: cover; border-radius: 13px; }
 .reader-more { width: 100%; margin-top: 24px; }
+.reader-intro { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 0 24px; padding: 16px 18px; border-radius: 15px; background: var(--backgroundElement); }
+.reader-intro p { margin: 0; font-size: 15px; font-weight: 600; }
+.reader-intro .reader-primary { flex-shrink: 0; }
+.reader-invitation .reader-open-app { width: 100%; margin-top: 15px; }
+.reader-install-bar { display: none; }
 .reader-invitation { padding: 27px; border-radius: 19px; background: var(--card); box-shadow: 0 12px 38px rgba(0,0,0,.19); }
 .reader-invitation h2 { font-size: 23px; line-height: 1.4; word-break: keep-all; }
 .reader-invitation p { color: var(--textSecondary); font-size: 14px; }
@@ -85,11 +90,28 @@ body:has(.reader) { margin: 0; overflow-y: auto !important; }
 .reader-notice { padding: 32px 0; }
 .reader-hero { max-width: 680px; padding: 42px 0; }
 .reader-footer { border-top: 1px solid var(--line); color: var(--textSecondary); font-size: 13px; }
+.reader-footer-brand { display: grid; gap: 2px; min-width: 0; }
+.reader-footer-brand nav { gap: 20px; }
+.reader-intro-action { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 @media (max-width: 1000px) { .reader-main { grid-template-columns: minmax(0,1fr) 260px; gap: 32px; } .reader nav { gap: 18px; } }
-@media (max-width: 760px) { .reader-main { grid-template-columns: minmax(0,1fr); padding-top: 20px; gap: 34px; } .reader-main aside { position: static; } .reader-invitation { max-width: none; } .reader-header, .reader-footer { flex-wrap: wrap; } .reader-footer nav { gap: 16px; } }
+@media (max-width: 900px) { .reader-main { grid-template-columns: minmax(0,1fr); padding-top: 20px; gap: 34px; } .reader-main aside { position: static; } .reader-invitation { max-width: none; } }
+@media (max-width: 760px) { .reader-header, .reader-footer { flex-wrap: wrap; } .reader-footer nav { gap: 0 16px; } }
 @media (max-width: 560px) { .reader-header, .reader-footer { padding: 18px 20px; } .reader-header { gap: 8px; } .reader-header nav { width: 100%; justify-content: space-between; gap: 8px; font-size: 13px; } .reader-header-account { position: absolute; top: 16px; right: 20px; padding: 0 12px; } .reader-main { padding: 16px 20px 54px; gap: 30px; } .reader-section-heading { display: block; } .reader-section-heading :is(h1,h2) { font-size:1.625rem; } .reader-section-heading > span { display: inline-block; margin-top: 12px; } .reader-card { gap: 12px; } .reader-card h3 { font-size: 19px; } .reader-thumbnail { width: 78px; height: 78px; } .reader-filters { gap: 8px; } .reader-filters button { min-width: 72px; padding: 8px 12px; } .reader-actions > * { width: 100%; } }
+@media (max-width: 760px) {
+  .reader:has(.reader-install-bar) { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .reader-install-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 10px 8px calc(10px + env(safe-area-inset-bottom)) 16px; border-top: 1px solid var(--line); background: var(--card); box-shadow: 0 -8px 24px rgba(0,0,0,.25); }
+  .reader-install-bar p { flex: 1; margin: 0; color: var(--textSecondary); font-size: 13px; line-height: 1.4; }
+  .reader-install-bar .reader-primary { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+  .reader-install-bar button { min-width: 44px; padding: 0; border: 0; background: transparent; color: var(--textSecondary); font-size: 24px; line-height: 1; }
+}
+@media (max-width: 560px) { .reader-intro { display: block; } .reader-intro .reader-primary { width: 100%; margin-top: 12px; } }
+@media (max-width: 420px) { .reader-install-bar p { display: none; } .reader-install-bar .reader-primary { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { .reader *, .reader *::before, .reader *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* Keep the approved wordmark's full intrinsic frame visible. */
 .reader-header .reader-brand{display:flex;align-items:center;flex-shrink:0;width:144px;min-height:60px;overflow:visible}.reader-header .reader-brand img{display:block;width:144px;height:60px;max-width:100%;object-fit:contain;transform:none}
 @media(max-width:560px){.reader-header .reader-brand{width:116px;min-height:48px}.reader-header .reader-brand img{width:116px;height:48px}}
+/* The build-time city block keeps its centered crawler box before the reader loads; adopted, it lines up with the title and feed. */
+.reader-content #gling-static-city{max-width:none!important;margin:0 0 24px!important;padding:0!important}
+/* Tablet: a smaller logo, menu and button keep the header on one line, English included; it never wraps here, so Business sign-in cannot drop to a row of its own. */
+@media (min-width: 761px) and (max-width: 900px) { .reader-header { gap: 16px; } .reader-header nav { gap: 16px; font-size: 14px; } .reader-header .reader-brand { width: 116px; min-height: 48px; } .reader-header .reader-brand img { width: 116px; height: 48px; } .reader-header-account { padding: 0 14px; } }

@@ -9,7 +9,10 @@ export const ControlMetrics = {
 
 export const IconSize = { toolbar: 21, inline: 16, chevron: 14, avatar: 28 } as const;
 
-export const ControlMotion = { pressedOpacity: 0.82, disabledOpacity: 0.45, settleMs: 180 } as const;
+// Small content card in a home row (가볼 곳·행사): one photo height and corner for both rows.
+export const MiniCard = { width: 148, photoHeight: 80, radius: 12 } as const;
+
+export const ControlMotion = { pressedOpacity: 0.82, disabledOpacity: 0.45, pressMs: 90, settleMs: 180, expandMs: 220, sheetCloseMs: 200, releaseSpring: { stiffness: 320, damping: 20, mass: 1 } } as const;
 
 export const ControlStyles = {
   icon: { width: ControlMetrics.touch, minHeight: ControlMetrics.touch, borderRadius: ControlMetrics.radius.icon, alignItems: 'center', justifyContent: 'center' },
@@ -33,17 +36,25 @@ export const Typography = {
 } as const;
 
 export type ControlPalette = { accent: string; accentInk: string; text: string; card: string; line: string; backgroundSelected: string };
-export type ControlState = { tone?: 'primary' | 'secondary' | 'ghost'; selected?: boolean; pressed?: boolean; disabled?: boolean; busy?: boolean; reducedMotion?: boolean };
+export type ControlState = { tone?: 'primary' | 'secondary' | 'ghost'; selected?: boolean; pressed?: boolean; disabled?: boolean; busy?: boolean; reducedMotion?: boolean; clay?: boolean };
 
-export function controlPresentation(theme: ControlPalette, { tone = 'secondary', selected = false, pressed = false, disabled = false, busy = false }: ControlState = {}) {
+export function controlPresentation(theme: ControlPalette, { tone = 'secondary', selected = false, pressed = false, disabled = false, busy = false, clay = false }: ControlState = {}) {
   const filled = tone === 'primary' || (tone === 'secondary' && selected);
   const active = pressed && !disabled && !busy;
   return {
     container: {
-      backgroundColor: filled ? theme.accent : tone === 'ghost' ? selected ? theme.backgroundSelected : 'transparent' : theme.card,
-      borderColor: filled ? theme.accent : tone === 'ghost' ? 'transparent' : theme.line,
+      // Clay art draws its own surface behind the control.
+      backgroundColor: clay ? 'transparent' : filled ? theme.accent : tone === 'ghost' ? selected ? theme.backgroundSelected : 'transparent' : theme.card,
+      borderColor: clay || tone === 'ghost' ? 'transparent' : filled ? theme.accent : theme.line,
       opacity: disabled || busy ? ControlMotion.disabledOpacity : active ? ControlMotion.pressedOpacity : 1,
     },
     text: { color: filled ? theme.accentInk : selected ? theme.accent : theme.text },
   };
+}
+
+// A 3D pill's three slices on whole device pixels (QA D24-1). Yoga rounds a view's position and its width separately,
+// so slices that meet on a fractional pixel leave a 1px gap (light line) or overlap (dark line in the shadow) on Android.
+export function pillSlices(width: number, height: number, end: number, scale: number) {
+  const pixels = Math.round(width * scale);
+  return { width: pixels / scale, end: Math.round(height * end * scale) / scale, half: Math.floor(pixels / 2) / scale };
 }

@@ -69,13 +69,19 @@ test('authenticated read-only article reads one exact post, no comments and only
 });
 
 test('meetup projection omits raw body and private host/application fields before article mapping', async () => {
-  const row = { id, title: 'Meetup', body: 'PRIVATE_DESTINATION_AND_CONTACT', image_paths: [],
-    room_preview: { id: 'room', title: 'Meetup', memberCount: 3, verifiedOnly: true,
-      startsAt: '2026-11-01T19:00:00Z', hostDisplayName: 'PRIVATE_HOST', applicationQuestion: 'PRIVATE_QUESTION', secret: 'PRIVATE_OTHER' } };
+  const row = { id, title: 'Meetup', body: 'PRIVATE_DESTINATION_AND_CONTACT', image_paths: [], author_nickname: 'Harin',
+    room_preview: { id: 'room', title: 'Meetup', memberCount: 3, verifiedOnly: true, category: 'casual', recommendedAgeMin: 20, recommendedAgeMax: 39,
+      startsAt: '2026-11-01T19:00:00Z', hostDisplayName: 'PRIVATE_HOST', applicationQuestion: 'PRIVATE_QUESTION', secret: 'PRIVATE_OTHER',
+      recruitingClosed: true, languageExchange: { languages: ['ko', 'en'], share: 50 } } };
   const api = setup({ data: [row], error: null });
   const post = await api.loadSharedLinkPost(api.client, id);
   assert.equal(post.body, '');
   assert.equal(post.room.memberCount, 3); assert.equal(post.room.startsAt, row.room_preview.startsAt);
+  // The logged-out join screen shows the category chip, the age fact and the host's meetup name from the public row.
+  assert.equal(post.room.category, 'casual'); assert.equal(post.room.recommendedAgeMin, 20); assert.equal(post.room.recommendedAgeMax, 39);
+  assert.equal(post.room.hostDisplayName, 'Harin');
+  // The invitation and shop QR pages show the language pair and a paused recruitment, as the app's public card does.
+  assert.equal(post.room.recruitingClosed, true); assert.deepEqual(post.room.languageExchange, { languages: ['ko', 'en'], share: 50 });
   assert.equal(JSON.stringify(api.mapped).includes('PRIVATE_'), false);
   assert.equal(post.imageUris.length, 0);
 });
@@ -98,4 +104,28 @@ test('public cover URL accepts only an exact post ID and exposes no storage path
   assert.equal(api.previewImage(id.toUpperCase()),expected);
   for(const value of ['bad',`../${id}`,`${id}&path=private/file.webp`]) assert.throws(()=>api.previewImage(value),/INVALID_SHARED_POST/);
   assert.deepEqual(api.calls,[]);
+});
+
+test('the share preview names a pinned Gling map place only for non-meetup posts, from every map list, through a private function (20261111210000)', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261111210000_shared_preview_post_place.sql', import.meta.url), 'utf8');
+  assert.match(sql, /'''place'',case when p\.room_preview is null then private\.post_catalog_place\(p\.body,p\.city_id\)->>''name'' end,'\|\|anchor/);
+  assert.match(sql, /array\['places','regionalPlaces','extraPlaces','morePlaces'\]/, 'compose search offers all four lists');
+  assert.match(sql, /count\(distinct id\)=1/, 'two places on one spot name none');
+  assert.match(sql, /revoke all on function private\.post_catalog_place\(text,text\) from public,anon,authenticated,service_role;/);
+  assert.match(sql, /raise exception 'shared preview projection changed/, 'stops when the live projection is not the expected one');
+  assert.doesNotMatch(sql, /alter table|linked_place_key/i, 'posts stay unchanged (map collection is the next step)');
+});
+
+test('business and 글링 에디터 posts get their whole filtered body as the preview, appended after every other field (20261112200000)', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261112200000_business_editor_full_preview.sql', import.meta.url), 'utf8');
+  // The full body is a copy of the live opening filter with only its limits changed, so contact, link and HTML lines stay out.
+  assert.match(sql, /pg_get_functiondef\('private\.public_post_preview\(text,text\)'::regprocedure\)/);
+  assert.match(sql, /\['where before<300', 'where before<4000'\]/);
+  assert.match(sql, /\['char_length\(joined\)>500 then left\(joined,499\)', 'char_length\(joined\)>2000 then left\(joined,1999\)'\]/);
+  assert.match(sql, /revoke all on function private\.public_post_full\(text,text\) from public,anon,authenticated,service_role;/);
+  // Other posts: '{}' leaves their object exactly as it was; meetups never get a body.
+  assert.match(sql, /\|\|case when p\.room_preview is null and t\.kind<>'meetup'\s+and \(p\.business_author_id is not null or p\.author_id='c55f864e-ff96-40d1-93a3-39b9ef5ce939'::uuid\)/);
+  assert.match(sql, /jsonb_build_object\('preview',private\.public_post_full\(p\.body,p\.title\),'previewFull',char_length\(p\.body\)<=2000\)\s+else '\{\}'::jsonb end/);
+  assert.equal(sql.match(/raise exception/g).length, 3, 'stops when the filter or the projection is not the expected one, or on a second run');
+  assert.doesNotMatch(sql, /alter table|security definer|grant /i);
 });

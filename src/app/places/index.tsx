@@ -1,22 +1,26 @@
 import { useLanguage } from '@/hooks/use-language';
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView } from '@/components/symbol-view';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Reanimated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 
+import { PageHeader } from '@/components/page-header';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { CityPlacePhoto } from '@/components/city-place-photo';
 import { NearbyPlacesLocation } from '@/components/city-popular-places';
+import { SelectionChip } from '@/components/selection-chip';
 import { useCurrentLocation } from '@/hooks/use-current-location';
 import { formatNearbyDistance, rankPlacesByDistance } from '@/lib/discovery-sort';
 import { getPlaceReviewRating, PlaceReviewSummary } from '@/components/place-review-summary';
 import { StateCard } from '@/components/state-card';
 import { ThemedText } from '@/components/themed-text';
+import { ControlMotion } from '@/constants/design-system';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useCommunityCity } from '@/lib/community-city';
-import { CITY_PLACES_COLLECTED_AT, getCityBrowsePlaces, getCityDiscoveryPlaces, getCityPlacesCoverage, type CityPlace, type PlaceCategory } from '@/lib/city-places';
+import { CITY_PLACES_COLLECTED_AT, getCityBrowsePlaces, getCityDiscoveryPlaces, getCityPlacesCoverage, placeMatchesQuery, type CityPlace, type PlaceCategory } from '@/lib/city-places';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { usePlaceReviewSummaries } from '@/hooks/use-place-review-summaries';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
@@ -34,12 +38,12 @@ export default function PlacesScreen() {
 }
 
 function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; nearby?: boolean }) {
-  useCityPlacesRevision();
+  useCityPlacesRevision(city?.id);
   const { tr, language, locale: appLocale } = useLanguage();
   const categories: { id: PlaceCategory; label: string }[] = [
     { id: 'all', get label() { return nearby ? tr("전체") : tr("TOP 50"); } }, { id: 'food', get label() { return tr("레스토랑"); } }, { id: 'cafe', get label() { return tr("카페"); } }, { id: 'places', get label() { return tr("가볼 만한 곳"); } },
   ];
-  const theme = useTheme(), router = useRouter(), { play } = useInteractionFeedback();
+  const theme = useTheme(), router = useRouter(), { play } = useInteractionFeedback(), reduced = useReducedMotion();
   const location = useCurrentLocation(city?.id ?? '', nearby && !!city);
   const distances = new Map<string, number | null>();
   const [limit, setLimit] = useState(10), [category, setCategory] = useState<PlaceCategory>('all'), [query, setQuery] = useState('');
@@ -49,20 +53,13 @@ function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; 
       recommendations = nearby ? getCityDiscoveryPlaces(city.id).filter(place => place.cityId === city.id && (category === 'all' || place.category === category)) : getCityBrowsePlaces(city.id, category);
       const ranked = rankPlacesByDistance(recommendations, nearby ? location.fix : null);
       recommendations = ranked.map(row => row.place); ranked.forEach(row => distances.set(row.place.id, row.distance));
-      places = recommendations.filter(place => (place.name + ' ' + place.address).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+      places = recommendations.filter(place => placeMatchesQuery(place, query));
     }
     catch { error = '이 도시의 장소 정보를 불러오지 못했어요.'; }
   }
   const ratings = usePlaceReviewSummaries(city?.id ?? '', recommendations.slice(0, 50).map(place => place.id));
-  return <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}>
-    <View style={[styles.header, { borderBottomColor: theme.line }]}>
-      <Pressable analyticsId="places.back" accessibilityRole="button" accessibilityLabel={tr("이전 화면으로 돌아가기")}
-        onPress={() => { play('selection'); if (router.canGoBack()) router.back(); else router.replace('/'); }} style={styles.back}>
-        <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={19} tintColor={theme.text} />
-        <ThemedText type="smallBold">{tr("장소 둘러보기")}</ThemedText>
-      </Pressable>
-      {!!city && <ThemedText type="small" themeColor="textSecondary">{tr(city.name)}</ThemedText>}
-    </View>
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.screen, { backgroundColor: theme.background }]}>
+    <PageHeader title={tr('장소 둘러보기')} analyticsId="places.back" />
     <ScrollView analyticsId="places.list.scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {!city ? <StateCard kind="error" title={tr("도시를 확인해 주세요")} body={tr("홈에서 도시를 선택한 뒤 다시 열어 주세요.")} />
         : error ? <StateCard kind="error" title={tr("장소를 불러오지 못했어요")} body={tr(error)} /> : <>
@@ -81,17 +78,18 @@ function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; 
 
           </View>
           <View style={styles.categories}>
-            {categories.map(item => <Pressable key={item.id} analyticsId={`places.category.${item.id}`} accessibilityRole="button"
-              accessibilityLabel={tr("{0} 장소", (item.label))} accessibilityState={{ selected: category === item.id }}
+            {categories.map(item => <SelectionChip key={item.id} analyticsId={`places.category.${item.id}`} accessibilityRole="button"
+              accessibilityLabel={tr("{0} 장소", (item.label))} accessibilityState={{ selected: category === item.id }} selected={category === item.id}
               onPress={() => { play('selection'); setCategory(item.id); setLimit(item.id === 'all' ? 10 : 50); }}
-              style={[styles.category, { borderColor: category === item.id ? theme.accent : theme.line, backgroundColor: category === item.id ? theme.accent : 'transparent' }]}>
+              style={[styles.category, { borderColor: category === item.id ? theme.accent : theme.line }]}>
               <ThemedText type="smallBold" style={{ color: category === item.id ? theme.accentInk : theme.text }}>{item.label}</ThemedText>
-            </Pressable>)}
+            </SelectionChip>)}
           </View>
           <View>
-            {places.slice(0, limit).map(place => {
+            {places.slice(0, limit).map((place, index) => {
               const rating = getPlaceReviewRating(city.id, place.id, ratings[place.id]), distanceLabel = formatNearbyDistance(distances.get(place.id) ?? null, tr);
-              return <Pressable key={place.id} analyticsId="places.open" accessibilityRole="button" accessibilityLabel={[place.name, nearby ? distanceLabel : null, tr('지도 보기')].filter(Boolean).join(' · ')}
+              // The first 8 rows rise one after another; the rest (up to 50) fade in together so long lists stay smooth. Rows already shown stay put.
+              return <Reanimated.View key={place.id} entering={reduced ? undefined : index < 8 ? FadeInDown.delay(index * 50).duration(ControlMotion.expandMs) : FadeIn.duration(ControlMotion.settleMs)}><Pressable analyticsId="places.open" accessibilityRole="button" accessibilityLabel={[place.name, nearby ? distanceLabel : null, tr('지도 보기')].filter(Boolean).join(' · ')}
               accessibilityValue={rating.score == null ? undefined : { text: tr(rating.source === 'gling' ? '글링 평균 {0}점, 10점 만점' : '{0}점, 10점 만점', rating.score.toFixed(1)) }}
               onPress={() => { play('selection'); router.push(placeMapRoute(place)); }}
               style={({ pressed }) => [styles.place, { borderBottomColor: theme.line, opacity: pressed ? 0.65 : 1 }]}>
@@ -105,7 +103,7 @@ function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; 
                 {!!place.address && <ThemedText style={styles.address} themeColor="textSecondary" numberOfLines={2}>{place.address}</ThemedText>}
               </View>
               <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={14} tintColor={theme.textSecondary} />
-            </Pressable>; })}
+            </Pressable></Reanimated.View>; })}
           </View>
           {!places.length && <StateCard kind="empty" title={tr("목록에서 찾지 못했어요")} body={tr("검색어를 바꾸거나 다른 분류를 골라보세요.")} />}
           <ThemedText type="small" themeColor="textSecondary">{tr("© OpenStreetMap contributors · {0} 확인 자료", (new Date(CITY_PLACES_COLLECTED_AT).toLocaleDateString(appLocale)))}</ThemedText>
@@ -116,10 +114,7 @@ function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; 
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', paddingHorizontal: Spacing.three, paddingVertical: Spacing.one,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth },
   content: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', padding: Spacing.three, gap: Spacing.three },
-  back: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   title: { fontSize: 24, lineHeight: 34, fontWeight: '700' },
   search: { minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: Spacing.three, fontSize: 16 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
