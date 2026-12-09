@@ -21,7 +21,7 @@ export function MerchantSourceLink({ postId }: { postId: string }) {
   if (result?.id !== postId) return null;
   const label = merchantSourceActionLabel(result.source.original_url);
   return <View style={styles.section}>
-    <ThemedText type="small" themeColor="textSecondary">{result.source.merchant_name} · {result.source.record_kind === 'source' ? tr("대리등록 안내") : tr("비즈니스가 허락한 안내")}</ThemedText>
+    <ThemedText type="small" themeColor="textSecondary">{result.source.merchant_name} · {result.source.record_kind === 'source' ? tr("대신 등록한 안내") : tr("비즈니스가 허락한 안내")}</ThemedText>
     <Pressable accessibilityRole="link" accessibilityLabel={tr("{0} {1}, 외부 페이지 열기", (result.source.merchant_name), (label))} style={({ pressed }) => [styles.button, { borderColor: theme.line, opacity: pressed ? 0.6 : 1 }]}
       onPress={() => {
         play('selection'); setError('');

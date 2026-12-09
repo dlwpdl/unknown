@@ -69,8 +69,8 @@ export default function PublicBusiness() {
 
       <section aria-labelledby="biz-cities"><h2 id="biz-cities">도시별 현황</h2>
         <ul className="biz-cities">
-          <li><strong>밴쿠버</strong> 비즈니스들이 소식과 채용 글을 올리고 있어요.</li>
-          <li><strong>토론토</strong> 비즈니스들이 소식과 채용 글을 올리고 있어요.</li>
+          <li><strong>밴쿠버</strong> 여러 비즈니스가 소식과 직원 구하는 글을 올리고 있어요.</li>
+          <li><strong>토론토</strong> 여러 비즈니스가 소식과 직원 구하는 글을 올리고 있어요.</li>
           <li><strong>몬트리올</strong> 아직 등록된 비즈니스가 없어요. 몬트리올 첫 비즈니스를 찾고 있어요.</li>
         </ul>
       </section>

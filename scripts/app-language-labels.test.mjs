@@ -31,7 +31,7 @@ test('meetup action labels translate fixed Chilling and Meetup terms in both mod
   // The label names the result regardless of consent; consent stays an inline checkbox.
   for (const hostConsent of [false, true]) {
     const scope = { saving: false, pickingCover: false, kindChosen: true, hostConsent };
-    for (const [language, once, group] of [['en', 'Open Chilling', 'Open Group'], ['ko', '칠링 열기', '정기모임 열기']]) {
+    for (const [language, once, group] of [['en', 'Host a hangout', 'Host a recurring meetup'], ['ko', '칠링 열기', '정기모임 열기']]) {
       assert.equal(evaluate(label, language, { ...scope, event: { kind: 'once' } }), once);
       assert.equal(evaluate(label, language, { ...scope, event: { kind: 'group' } }), group);
     }
@@ -110,11 +110,11 @@ test('meetup city, capacity and slot copy preserves word spacing and uses slot u
 
 test('profile and business counters use contextual units rather than a shared reviews suffix', () => {
   assert.equal(renderedText('src/app/user/[id].tsx', ['styles.stats', 'publicProfile.storyCount'], { publicProfile: { storyCount: 3, listingCount: 2, completedCount: 1 }, shownOverview: { savedCount: 4, friendCount: 2, meetupCount: 1 }, count: String, theme: {} }, 'View'), '4Saved places2Friends5Posts1Meetups hosted');
-  assert.equal(renderedText('src/app/user/[id].tsx', ['styles.stats', 'publicProfile.storyCount'], { publicProfile: { storyCount: 3, listingCount: 2, completedCount: 1 }, shownOverview: { savedCount: 4, savedWeekStreak: 2, friendCount: 2, meetupCount: 0 }, count: String, theme: {} }, 'View'), '4Saved places2 wkSaving streak2Friends5Posts0Meetups hosted', 'a visible saving streak sits with the counts');
+  assert.equal(renderedText('src/app/user/[id].tsx', ['styles.stats', 'publicProfile.storyCount'], { publicProfile: { storyCount: 3, listingCount: 2, completedCount: 1 }, shownOverview: { savedCount: 4, savedWeekStreak: 2, friendCount: 2, meetupCount: 0 }, count: String, theme: {} }, 'View'), '4Saved places2-weekSaving streak2Friends5Posts0Meetups hosted', 'a visible saving streak sits with the counts');
   assert.equal(renderedText('src/app/user/[id].tsx', ['styles.stats', 'publicProfile.storyCount'], { publicProfile: { storyCount: 3, listingCount: 2, completedCount: 1 }, shownOverview: null, count: String, theme: {} }, 'View'), '–Saved places–Friends5Posts–Meetups hosted', 'counts still loading show a dash, not zero');
   assert.equal(renderedText('src/app/user/[id].tsx', ['styles.stats', 'publicProfile.storyCount'], { publicProfile: { storyCount: 3, listingCount: 2, completedCount: 1 }, shownOverview: { savedCount: null, friendCount: 2, meetupCount: 3 }, count: String, theme: {} }, 'View'), '2Friends5Posts3Meetups hosted', 'a saved count this viewer may not see leaves no empty stat');
   // The business metric now lives in the membership page's help list as one whole-sentence key.
-  assert.equal(translateUi('en', '로그인 클릭 회원 {0}명 · 익명 클릭 세션 {1}개', 2, 4), 'Members who clicked: 2 · Anonymous sessions that clicked: 4');
+  assert.equal(translateUi('en', '원문을 누른 회원 {0}명 · 로그인 안 한 방문 {1}번', 2, 4), 'Members who clicked: 2 · Anonymous sessions that clicked: 4');
 });
 
 test('the meetup slot summary shows the existing administrator exemption without finite counts', () => {
@@ -126,11 +126,11 @@ test('English wording the owner picked from the 2026-11-01 audit reaches the dic
   for (const [ko, en, ...values] of [
     ['{0}에서 집·일자리·중고 찾기', 'Search homes, jobs & more in Vancouver', 'Vancouver'],
     ['이번 모임 참석 확인 열기', 'Start attendance check'],
-    ['회비', 'Dues'],
+    ['회비', 'Fee'],
     ['로그인 후 확인할 수 있어요', 'Sign in to see this'],
     ['{0}자리 남음', 'Spots left: 2', 2],
     ['호스트 빼고 {0}명', '5 members + host', 5],
-    ['매너 평가', 'Manners rating'],
+    ['매너 평가', 'Conduct rating'],
     ['Lv{0} · {1}', 'Level 2 · ID check', 2, translateUi('en', '신분증 확인')],
     ['현재 등록된 단계 · Lv{0}', 'Current level: 2', 2],
   ]) assert.equal(translateUi('en', ko, ...values), en, ko);

@@ -344,7 +344,7 @@ export function MeetupNoticeManager({ postId }: { postId: string }) {
     <View style={styles.row}>{AUDIENCES.map(([value, label]) =>
       <SelectionChip key={value} analyticsId="meetup.notice.audience" label={tr(label)} selected={audience === value} accessibilityRole="radio" accessibilityState={{ checked: audience === value }}
         onPress={() => { play('selection'); setAudience(value); }} />)}</View>
-    <SectionLabel>{tr('보내는 때')}</SectionLabel>
+    <SectionLabel>{tr('보낼 때')}</SectionLabel>
     <View style={styles.row}>
       <SelectionChip analyticsId="meetup.notice.schedule" label={tr('지금 보내기')} selected={!scheduled} accessibilityRole="radio" accessibilityState={{ checked: !scheduled }} onPress={() => { play('selection'); setScheduled(false); }} />
       <SelectionChip analyticsId="meetup.notice.schedule" label={tr('시간 정해서 보내기')} selected={scheduled} accessibilityRole="radio" accessibilityState={{ checked: scheduled }} onPress={() => { play('selection'); setScheduled(true); }} />

@@ -80,7 +80,7 @@ export function PostLocationPicker({ visible, initialPin, initialLabel = '', cit
   const locate = async (search: boolean) => {
     if (!mapReady || busy || (search && !query.trim())) return;
     if (search && ours.length) { pick(ours[0]); return; }
-    if (search && Platform.OS === 'web') { play('warning'); setMessage('주소 검색은 앱에서 지원해요. 지도에서 원하는 지점을 골라주세요.'); return; }
+    if (search && Platform.OS === 'web') { play('warning'); setMessage('주소 검색은 앱에서만 돼요. 지도에서 원하는 곳을 골라 주세요.'); return; }
     play('selection'); const operation = ++revision.current; setBusy(true); setMessage('');
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -125,7 +125,7 @@ export function PostLocationPicker({ visible, initialPin, initialLabel = '', cit
         </View>
         {ours.length > 0 && !folded && <View style={[styles.results, { backgroundColor: theme.card, borderColor: theme.line }]}>
           <ThemedText type="small" themeColor="textSecondary">{tr("글링 지도에 있는 곳")}</ThemedText>
-          {ours.map(place => <Pressable key={place.id} analyticsId="post.location.search" accessibilityRole="button" accessibilityLabel={`${place.name}, ${place.address}`} accessibilityHint={tr("이 장소를 첨부할 위치로 골라요")}
+          {ours.map(place => <Pressable key={place.id} analyticsId="post.location.search" accessibilityRole="button" accessibilityLabel={`${place.name}, ${place.address}`} accessibilityHint={tr("이 장소를 위치로 붙여요")}
             disabled={!mapReady || busy} onPress={() => pick(place)} style={({ pressed }) => [styles.result, { opacity: !mapReady || busy ? 0.5 : pressed ? 0.82 : 1 }]}>
             <CityPlacePhoto place={place} style={styles.photo} />
             <View style={styles.resultText}><ThemedText type="smallBold" numberOfLines={1}>{place.name}</ThemedText><ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{place.address}</ThemedText></View>
@@ -142,7 +142,7 @@ export function PostLocationPicker({ visible, initialPin, initialLabel = '', cit
           {!pin && <ThemedText type="small" themeColor="textSecondary">{free ? tr("가게를 누르거나, 원하는 지점으로 핀을 옮겨보세요.") : tr("지도의 장소를 누르거나 이름으로 찾아보세요.")}</ThemedText>}
           {/* A spot without a name still says roughly where it is (QA I-compose-08). */}
           {!!area && <ThemedText type="small" themeColor="textSecondary">{tr('{0} 근처', neighborhoodName(area, language))}</ThemedText>}
-          {pin && <ThemedText type="small" themeColor="textSecondary">{tr("글을 게시하면 글과 통합 지도에 이 위치가 공개돼요.")}</ThemedText>}
+          {pin && <ThemedText type="small" themeColor="textSecondary">{tr("글을 올리면 이 위치가 글과 글링 지도에 공개돼요.")}</ThemedText>}
           {!!message && <ThemedText type="small" accessibilityRole="alert">{tr(message)}</ThemedText>}
           <Pressable analyticsId="post.location.confirm" accessibilityRole="button" disabled={!mapReady || !pin || busy} onPress={() => { if (!mapReady || !pin || busy) return; revision.current++; play('selection'); onConfirm(pin, label.trim() || '선택한 위치'); }}
             style={[styles.confirm, clay && { overflow: 'visible', paddingHorizontal: 24 }, { backgroundColor: clay ? 'transparent' : theme.accent, opacity: !mapReady || !pin || busy ? 0.5 : 1 }]}>{clay && <ClayPillFill kind="cta" />}<ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr("이 위치 첨부")}</ThemedText></Pressable>

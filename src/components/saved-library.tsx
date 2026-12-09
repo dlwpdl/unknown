@@ -84,7 +84,7 @@ export function SavedItemCard({ item, folders, disabled = false, compareBusy = f
       { key: 'organize', analyticsId: 'saved.organize', label: ko ? '폴더 정리' : 'Organize', onPress: onOrganize, icon: { ios: 'folder', android: 'folder', web: 'folder' } },
       ...onNote ? [{ key: 'note', analyticsId: 'saved.note', label: item.note ? ko ? '메모 고치기' : 'Edit memo' : ko ? '메모 남기기' : 'Add a memo', onPress: onNote,
         icon: { ios: 'square.and.pencil', android: 'edit_note', web: 'edit_note' } as const }] : [],
-      { key: 'remove', analyticsId: 'saved.remove', label: ko ? '저장 해제' : 'Unsave', danger: true, onPress: onRemove, icon: { ios: 'bookmark.slash', android: 'bookmark_remove', web: 'bookmark_remove' } },
+      { key: 'remove', analyticsId: 'saved.remove', label: ko ? '저장 취소' : 'Unsave', danger: true, onPress: onRemove, icon: { ios: 'bookmark.slash', android: 'bookmark_remove', web: 'bookmark_remove' } },
     ]} />}
     {item.hasWebshop && onCompare && <View style={[styles.offer, { borderTopColor: theme.line }]}>
       <SavedLibraryButton analyticsId="saved.compare" testID={`saved.compare.${item.key}`} label={compareBusy ? ko ? '현재 가격 확인 중…' : 'Checking current prices…' : ko ? '배달/픽업 가격 비교' : 'Compare delivery and pickup prices'} onPress={onCompare} disabled={disabled || compareBusy} primary />

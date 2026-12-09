@@ -40,6 +40,6 @@ test('cover picker preserves draft on cancel, optimizes selection, and supports 
   assert.equal(prepareCalls[0][1].withThumb,true);
   assert.equal(options.preferredAssetRepresentationMode,'compatible');
   const tree=exports.MeetupCoverPicker({...props,value:selected});
-  find(tree,'커버 사진 삭제').props.onPress();assert.equal(selected,null);
+  find(tree,'모임 사진 삭제').props.onPress();assert.equal(selected,null);
   assert.equal(find(exports.MeetupCoverPicker({...props,disabled:true}),'모임 사진 추가').props.disabled,true);
 });

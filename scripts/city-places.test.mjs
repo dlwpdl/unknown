@@ -403,7 +403,7 @@ test('featured places show exact scoped provider counts or an honest unrated sta
         assert.ok(text(tree).includes(`${expected.count.toLocaleString('ko-KR')}개 평가`));
         assert.ok(nodes(tree).some(node => node.type === 'GlingRatingIcon' && node.props.score === expected.score * 2));
       } else {
-        assert.equal(text(tree), '글링 리뷰 보기');
+        assert.equal(text(tree), '글링 후기 보기');
         assert.equal(nodes(tree).some(node => node.type === 'GlingRatingIcon'), false);
       }
     }
@@ -412,7 +412,7 @@ test('featured places show exact scoped provider counts or an honest unrated sta
   assert.equal(ratingsApi.replaceExternalPlaceRatings([]), true);
   const place = data().getCityRecommendations('toronto')[0], unrated = ui.getPlaceReviewRating('toronto', place.id);
   assert.deepEqual([unrated.score, unrated.source, unrated.count, unrated.externalScore, unrated.externalCount], [null, null, null, null, null]);
-  assert.equal(text(ui.PlaceReviewSummary({ rating: unrated, compact: true })), '글링 리뷰 보기');
+  assert.equal(text(ui.PlaceReviewSummary({ rating: unrated, compact: true })), '글링 후기 보기');
 });
 function dailyCatalog() {
   const next = catalog(); next.collectedAt = new Date(fixtureTime).toISOString();

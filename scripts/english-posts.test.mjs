@@ -11,7 +11,7 @@ import { renderPublicPost } from './prerender-public-posts.mjs';
 const RENT = '1c8a66bb-f94b-4b51-bde6-087a92c69aea', JOB = '2d8a66bb-f94b-4b51-bde6-087a92c69aea', MEMBER = '3e8a66bb-f94b-4b51-bde6-087a92c69aea';
 const CINDY = '3e91a11a-cafe-46b3-a318-5d0253cf9301', OTHER = '710e19c5-34b8-4968-b2f4-fbf167859ecf';
 const TEMPLATE = '<!doctype html><html lang="ko"><head><title>글링</title><link rel="stylesheet" href="/_expo/static/css/reader-abc.css"/><link rel="stylesheet" href="/_expo/static/css/global-def.css"/><link rel="stylesheet" href="/_expo/static/css/business-ghi.css"/></head>'
-  + '<body><div id="root"><div class="reader" style="--text:#ECE8E5;--accent:#9283AC;--accentFill:#746486" lang="ko"><img src="/assets/assets/brand/gling-night-wordmark.8139c422.png"/><h1>앱에서 이어가세요.</h1></div></div></body></html>';
+  + '<body><div id="root"><div class="reader" style="--text:#ECE8E5;--accent:#9283AC;--accentFill:#746486" lang="ko"><img src="/assets/assets/brand/gling-night-wordmark.8139c422.png"/><h1>나머지는 앱에서 해요.</h1></div></div></body></html>';
 const post = (id, extra = {}) => ({
   id, cityId: 'toronto', city: '토론토', label: '부동산', tagSlug: 'housing', title: '미드타운 Davisville 스튜디오 월 $1,700, 즉시 입주',
   preview: '렌트 내놓음 · 스튜디오 · $1,700/월\nDavisville 지하철역이 가깝고 학생도 환영한다고 해요.', author: 'Cindy Paik Pro Home Finders',

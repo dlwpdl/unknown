@@ -169,16 +169,16 @@ function readerMarkup(path, { mounted = false, search = '', directPost = false, 
   modules['./shared-post-article'] = article;
   modules['./public-header'] = load('../src/components/public-web/public-header.tsx');
   modules['./meetup-list'] = load('../src/components/public-web/meetup-list.tsx');
+  modules['./app-store-choices'] = load('../src/components/public-web/app-store-choices.tsx');
   const landing = load('../src/components/public-web/shared-post-landing.tsx');
   modules['./shared-post-landing'] = { __esModule: true, default: landing.default };
-  modules['./app-store-choices'] = load('../src/components/public-web/app-store-choices.tsx');
   const component = articlePost ? article.SharedPostArticle : directPost ? landing.default : load('../src/components/public-web/reader.tsx').default;
   return renderToStaticMarkup(React.createElement(component, articlePost ? { post: articlePost } : undefined));
 }
 
 test('legacy static 404 and initial client render agree before the exact post handoff mounts', () => {
   const fallback = readerMarkup('/+not-found');
-  assert.match(fallback, /앱에서 이어가세요/);
+  assert.match(fallback, /나머지는 앱에서 해요/);
   for (const path of [`/share/${id}`, `/post/${id}`]) {
     const initialClient = readerMarkup(path);
     assert.ok(initialClient === fallback, `${path} must hydrate the static 404 markup before selecting its shared landing`);

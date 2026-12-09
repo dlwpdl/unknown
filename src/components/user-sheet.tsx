@@ -259,7 +259,7 @@ function TradeRecord({ trade, onOpenPost }: { trade: TradeProfile; onOpenPost: (
             <View key={review.id} style={styles.review}>
               <ThemedText type="small" numberOfLines={2}>{review.body}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11.5 }}>
-                {review.authorNickname} · {review.wouldDealAgain ? tr("다시 거래하겠다") : tr("다시 거래 안 함")}
+                {review.authorNickname} · {review.wouldDealAgain ? tr("다시 거래할래요") : tr("다시 거래 안 함")}
               </ThemedText>
             </View>
           ))}

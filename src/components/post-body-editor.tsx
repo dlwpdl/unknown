@@ -85,8 +85,8 @@ export function PostBodyEditor({ value = '', onChangeText, editable = true, maxL
           {clay ? <ClayIcon clay="close" size={18} /> : <ThemedText themeColor="textSecondary">×</ThemedText>}
         </Pressable>
       </View>)}
-      {blocked > 0 && <ThemedText type="small" accessibilityRole="alert">{tr('활성화할 수 없는 본문 링크 {0}개가 있어요. 주소를 확인해 주세요.', blocked)}</ThemedText>}
-      {checks.length > blocked && <ThemedText type="small" themeColor="textSecondary">{tr("본문 외부 링크의 악성 여부는 아직 확인하지 못했어요.")}</ThemedText>}
+      {blocked > 0 && <ThemedText type="small" accessibilityRole="alert">{tr('본문에 열 수 없는 링크가 {0}개 있어요. 주소를 확인해 주세요.', blocked)}</ThemedText>}
+      {checks.length > blocked && <ThemedText type="small" themeColor="textSecondary">{tr("본문에 넣은 외부 링크가 안전한지는 아직 확인하지 못했어요.")}</ThemedText>}
     </>;
   return <>
     {renderLayout ? renderLayout({ input: field, actions, attachments: mapped.url || attached.urls.length > 0 || checks.length > 0 ? <View style={styles.attachments}>{attachments}</View> : null }) : <>{field}<View style={styles.attachments}>{actions}{attachments}</View></>}

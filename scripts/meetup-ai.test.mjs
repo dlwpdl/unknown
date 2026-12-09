@@ -173,7 +173,7 @@ test('the one-screen 칠링 opens a normal meetup with its defaults through the 
   const { event, title, body, question, access } = app.writes[0];
   assert.equal(title, '퇴근하고 노을 보러 갈래요?');
   assert.match(body, /^퇴근하고 노을 보러 갈래요\? 내일 저녁 7시에 만나요\. 같이 하실 분은 신청해 주세요\.$/);
-  assert.equal(question, '어떤 분위기의 모임을 기대하세요?');
+  assert.equal(question, '어떤 분위기의 모임이면 좋겠어요?');
   assert.equal(access, 'public');
   assert.equal(event.kind, 'once');
   assert.equal(event.capacity, 6);
@@ -444,7 +444,7 @@ test('selected apply, retry, malformed output and duplicate presses preserve the
   app.preview().props.onToggle('body'); app.preview().props.onToggle('question'); app.preview().props.onApply();
   assert.equal(app.find('모임 제목').props.value, generated.title);
   assert.equal(app.find('모임 소개').props.value, '');
-  assert.equal(app.find('신청할 때 물어볼 질문').props.value, '어떤 분위기의 모임을 기대하세요?');
+  assert.equal(app.find('신청할 때 물어볼 질문').props.value, '어떤 분위기의 모임이면 좋겠어요?');
 });
 
 test('an applied outline longer than 1000 characters can be refined without truncating its facts', () => {
@@ -473,7 +473,7 @@ test('the schedule waits for a chosen kind and a loaded event, keeps its duratio
   const sourceEvent = { id: 'event-race', name: 'Race Festival', country: 'CA', status: 'onsale', startsAt: new Date(Date.now() + 7 * 86400000).toISOString(), ticketUrl: 'https://ticketmaster.ca/example', timeUnconfirmed: false };
   const event = form({ params: { ticketmasterEventId: sourceEvent.id, ticketmasterCityId: 'vancouver' }, sourceEvent });
   assert.ok(dates(event).every(n => n.props.disabled), 'Pickers stay locked until the event prefill lands.');
-  assert.equal(nodes(event.render()).some(n => n.props?.children === '모임 종료는 행사 시작 2시간 뒤로 임시 설정했어요. 실제 만날 시간과 종료 시간을 확인해 주세요.'), false);
+  assert.equal(nodes(event.render()).some(n => n.props?.children === '끝나는 시간은 일단 행사 시작 2시간 뒤로 넣어 뒀어요. 실제로 만나는 시간과 끝나는 시간을 확인해 주세요.'), false);
   event.loadEvent(); await settle();
   assert.ok(dates(event).every(n => !n.props.disabled));
   assert.equal(dates(event)[0].props.value, sourceEvent.startsAt);

@@ -25,10 +25,10 @@ const errors: Record<string, string> = {
   MERCHANT_DRAFT_CHANGED: '소식이 바뀌었어요. 최신 저장본과 사진 순서를 다시 확인하고 승인해 주세요.', MERCHANT_DRAFT_APPROVAL_REQUIRED: '최신 저장본을 먼저 승인해 주세요.',
   NAVER_CONTENT_REVIEW_REQUIRED: '안전 검토가 필요한 소식이에요. 내용을 확인한 뒤 운영자에게 문의해 주세요.', CONTENT_NOT_ALLOWED: '게시 기준에 맞지 않는 내용이에요.',
   NAVER_INVALID_PHOTO: '사진 형식 또는 용량을 확인하지 못했어요. 소식의 사진을 확인해 주세요.', NAVER_PENDING_STORAGE_REQUIRED: '발행 요청을 안전하게 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.',
-  NAVER_PUBLISH_UNCERTAIN: '게시 결과가 불확실해요. 중복 게시를 막기 위해 재발행을 멈췄어요. 카페에서 실제 글을 확인해 주세요.',
-  MERCHANT_OPERATIONS_PAUSED: '중단된 비즈니스는 게시할 수 없어요.', RATE_LIMITED: '오늘 게시 한도 또는 연결 요청 한도에 도달했어요. 잠시 후 다시 확인해 주세요.',
+  NAVER_PUBLISH_UNCERTAIN: '글이 올라갔는지 확실하지 않아요. 두 번 올라가지 않게 다시 보내지 않았어요. 카페에 글이 있는지 확인해 주세요.',
+  MERCHANT_OPERATIONS_PAUSED: '중단된 비즈니스는 게시할 수 없어요.', RATE_LIMITED: '오늘 올릴 수 있는 횟수나 연결 요청 횟수를 다 썼어요. 잠시 후 다시 확인해 주세요.',
 };
-const errorText = (error: unknown) => errors[error instanceof Error ? error.message : ''] ?? '처리하지 못했어요. 입력은 유지했으니 상태를 다시 확인해 주세요.';
+const errorText = (error: unknown) => errors[error instanceof Error ? error.message : ''] ?? '처리하지 못했어요. 적은 내용은 그대로 있으니 상태를 다시 확인해 주세요.';
 
 const NO_PHOTOS: string[] = [];
 export type MerchantNaverCallbackData = { state: string | null; code: string | null; result: string | null };
@@ -97,7 +97,7 @@ export function MerchantNaverCafe(props: Props) {
 }
 function CafeWorkspace({ merchantId, drafts, onChanged, userId }: Props & { userId: string }) {
   const { tr } = useLanguage();
-  const labels = { get prepared() { return tr("발행 준비"); }, get in_flight() { return tr("결과 확인 중"); }, get succeeded() { return tr("게시 완료"); }, get failed() { return tr("게시 거절"); }, get uncertain() { return tr("결과 불확실"); } } as const;
+  const labels = { get prepared() { return tr("발행 준비"); }, get in_flight() { return tr("결과 확인 중"); }, get succeeded() { return tr("게시 완료"); }, get failed() { return tr("게시 거절"); }, get uncertain() { return tr("확인 필요"); } } as const;
   const theme = useTheme(), clayBox = useClayBox(), { play } = useInteractionFeedback();
   const context = `${userId}:${merchantId}`, contextRef = useRef(context);
   useLayoutEffect(() => { contextRef.current = context; return () => { contextRef.current = ''; }; }, [context]);
@@ -188,11 +188,11 @@ function CafeWorkspace({ merchantId, drafts, onChanged, userId }: Props & { user
         if (contextRef.current === context) window.location.assign(target.href);
       }); }} />}
       {status?.connection && <CafeAction label={tr("연결 해제")} disabled={busy} onPress={() => { void run(async () => {
-        if (!await confirm('네이버 연결 해제', '새 게시를 중단하고 글링에 저장한 연결 토큰을 삭제해요. 이미 카페에 올린 글은 유지돼요.')) return;
+        if (!await confirm('네이버 연결 해제', '새 게시를 멈추고 글링에 저장한 연결 정보를 지워요. 이미 카페에 올린 글은 그대로 남아요.')) return;
         play('selection'); const result = await disconnectMerchantNaverCafe(supabase, merchantId);
         if (contextRef.current !== context) return;
         setStatus(await loadMerchantNaverCafe(supabase, merchantId)); play('success');
-        setNotice(result.providerRevoked ? "네이버 연결을 해제했어요." : "글링 연결은 해제했어요. 네이버의 연결된 서비스에서도 권한 해제를 확인해 주세요.");
+        setNotice(result.providerRevoked ? "네이버 연결을 해제했어요." : "글링 연결은 해제했어요. 네이버 '연결된 서비스' 메뉴에서도 해제됐는지 확인해 주세요.");
       }); }} />}
     </View>}
     {error ? <ThemedText accessibilityRole="alert" type="small" themeColor="danger">{tr(error)}</ThemedText> : null}
@@ -207,8 +207,8 @@ function CafeWorkspace({ merchantId, drafts, onChanged, userId }: Props & { user
       } else setNotice(errors.NAVER_PUBLISH_UNCERTAIN);
       await refreshStatus();
     }); }} />}
-    {pending?.observedArticleUrl && <View style={styles.receipt}><ThemedText type="small" themeColor="textSecondary">{tr("네이버가 반환한 링크예요. 글링 서버 기록은 아직 확인되지 않았어요.")}</ThemedText>
-      <CafeAction label={tr("반환된 카페 링크 확인")} disabled={busy} onPress={() => { void run(async () => {
+    {pending?.observedArticleUrl && <View style={styles.receipt}><ThemedText type="small" themeColor="textSecondary">{tr("네이버가 돌려준 링크예요. 글링 서버에는 아직 기록이 확인되지 않았어요.")}</ThemedText>
+      <CafeAction label={tr("네이버가 준 카페 링크 확인")} disabled={busy} onPress={() => { void run(async () => {
         if (!safeArticleUrl(pending.observedArticleUrl!)) throw new Error('INVALID_NAVER_BOARD_URL');
         await Linking.openURL(pending.observedArticleUrl!);
       }); }} />
@@ -266,7 +266,7 @@ function CafeWorkspace({ merchantId, drafts, onChanged, userId }: Props & { user
         if (!safeArticleUrl(request.article_url!)) throw new Error('INVALID_NAVER_BOARD_URL');
         await Linking.openURL(request.article_url!);
       }); }} />}
-      {['in_flight', 'uncertain'].includes(request.status) && <ThemedText type="small" themeColor="textSecondary">{tr("중복을 막기 위해 재발행하지 않아요. 실제 카페 글을 확인한 뒤 운영자에게 결과 확인을 요청해 주세요.")}</ThemedText>}
+      {['in_flight', 'uncertain'].includes(request.status) && <ThemedText type="small" themeColor="textSecondary">{tr("두 번 올라가지 않게 다시 보내지 않아요. 카페에서 실제 글을 확인한 뒤 운영자에게 결과 확인을 요청해 주세요.")}</ThemedText>}
       {request.status === 'failed' && request.error_code !== 'NAVER_PREPARATION_CANCELLED' && <ThemedText type="small" themeColor="textSecondary">{tr("{0} · 카페 가입·게시 권한과 사진을 확인한 뒤 소식을 다시 저장·승인해 주세요.", request.error_code || tr("권한 확인"))}</ThemedText>}
     </View>)}
     {status?.configured && <MerchantHelp items={[tr("카페 가입·등업과 게시판 쓰기 권한은 카페에서 직접 받아 주세요."), tr("발행 전에 저장된 소식과 사진을 표시된 순서대로 확인해요.")]} />}

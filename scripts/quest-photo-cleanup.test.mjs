@@ -37,3 +37,15 @@ test('a failed storage delete does not mark photos deleted', async () => {
   assert.equal((await run()).status, 500);
   assert.equal(calls.some(([name]) => name === 'finish_host_quest_photo_cleanup'), false);
 });
+
+test('the receipt cleanup uses its own claim and finish RPCs', async () => {
+  const receipt = { id: '66666666-6666-4666-8666-666666666666', path: `${host}/77777777-7777-4777-8777-777777777777.webp` };
+  const calls = [];
+  const response = await handleQuestPhotoCleanup(new Request('https://example.test', { method: 'POST', headers: { 'x-push-secret': 's' } }), {
+    secret: 's', rpcs: { claim: 'claim_service_receipt_cleanup', finish: 'finish_service_receipt_cleanup' },
+    rpc: async (name, args) => { calls.push([name, args]); return { error: null, data: name === 'claim_service_receipt_cleanup' ? [receipt] : 1 }; },
+    remove: async (paths) => { calls.push(['remove', paths]); return { error: null }; },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, [['claim_service_receipt_cleanup', { p_limit: 100 }], ['remove', [receipt.path]], ['finish_service_receipt_cleanup', { p_ids: [receipt.id] }]]);
+});

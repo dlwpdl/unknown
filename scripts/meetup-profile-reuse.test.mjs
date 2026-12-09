@@ -191,7 +191,7 @@ test('emptying a required item from its list blocks saving and names what is mis
 });
 
 test('the first-time screen shows the shared explanation once and leaves the optional items for later', async () => {
-  const note = '일반 프로필과 별개로 계정당 하나를 만들고, 모든 모임에서 함께 사용해요.';
+  const note = '일반 프로필과 따로, 계정마다 하나만 만들어서 모든 모임에 같이 써요.';
   const app = profile({ ...saved, intro: '' }); app.render(); await new Promise(setImmediate);
   const tree = app.render();
   assert.equal(nodes(tree).filter(node => node.props?.children === note).length, 1);
