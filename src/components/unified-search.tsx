@@ -166,7 +166,7 @@ export function UnifiedSearchView(props: ViewProps) {
     const values = props.items.filter(item => item.kind === kind).slice(0, 3);
     return values.length ? [{ type: 'heading' as const, kind, full: values.length === 3 }, ...values.map(item => ({ type: 'item' as const, item }))] : [];
   }) : props.items.map(item => ({ type: 'item', item }));
-  const empty = props.loading ? <View style={styles.state}><GlingLoader /><ThemedText accessibilityLiveRegion="polite" themeColor="textSecondary">{ko ? '검색하고 있어요…' : 'Searching…'}</ThemedText></View>
+  const empty = props.loading ? <View style={[styles.state, styles.searching]}><GlingLoader /><ThemedText accessibilityLiveRegion="polite" themeColor="textSecondary">{ko ? '검색하고 있어요…' : 'Searching…'}</ThemedText></View>
     : props.failed ? <View style={styles.state}><StateCard kind="error" title={ko ? '검색 결과를 불러오지 못했어요' : 'Couldn’t load results'} body={ko ? '연결을 확인하고 다시 시도해 주세요.' : 'Check your connection and try again.'} actionLabel={ko ? '다시 시도' : 'Try again'} onAction={props.onRetry} /></View>
     : props.prices.length && props.query.trim() ? <View style={styles.state}><StateCard kind="empty" title={tr('이 가격대에 맞는 곳이 없어요')} body={tr('필터를 풀면 다른 곳도 보여요.')} actionLabel={tr('가격 필터 풀기')} onAction={() => props.onPrices([])} /></View>
       // No results offers the wider search as buttons, not only as advice (QA I-search-03); before typing, a search glyph and plain words (QA I-search-01).
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
   // The row clips sideways scrolling, so vertical padding keeps the clay chip shadow; the margin plus padding equals the wrapped row's gap.
   kindRow: { flexGrow: 0, flexShrink: 0, marginTop: Spacing.two }, kindChips: { gap: Spacing.two, paddingHorizontal: Spacing.four, paddingVertical: Spacing.two },
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.four },
-  results: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.six, paddingTop: Spacing.two }, state: { paddingTop: Spacing.five, gap: Spacing.three },
+  results: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.six, paddingTop: Spacing.two }, state: { paddingTop: Spacing.five, gap: Spacing.three }, searching: { alignItems: 'center' },
   group: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.three }, groupTitle: { flex: 1, minWidth: 0 }, groupMore: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, justifyContent: 'center' },
   recent: { paddingTop: Spacing.two },
   recentRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth },

@@ -14,9 +14,10 @@ test('tab transitions finish on interruption and respect system reduced motion a
     // Blurring while the tab bar still shows this tab means a screen was pushed over it; another key means another tab.
     const leaveForTab = () => { shown = 'other-tab'; }, cameBack = () => { shown = 'this-tab'; };
     vm.runInNewContext(source, { exports, setTimeout: fn => timers.push(fn), clearTimeout: id => { timers[id - 1] = null; }, require(name) {
-      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === 'react') return { useCallback: fn => fn, useRef: current => { refs.push({ current }); return refs.at(-1); }, useState: initial => [typeof initial === 'function' ? initial() : initial, next => moving.push(next)] };
       if (name === 'expo-router') return { useFocusEffect: fn => { focus = fn; }, useNavigation: () => ({ getState: () => ({ index: 0, routes: [{ key: shown }] }) }) };
+      if (name === '@/components/tab-bar-fade') return { TabBarFade: 'TabBarFade' };
       if (name === '@/hooks/use-theme') return { useTheme: () => ({ background: '#fff' }) };
       if (name === 'react-native-reanimated') return { useReducedMotion: () => reducedMotion };
       if (name === 'react-native') return {
