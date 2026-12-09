@@ -665,6 +665,7 @@ export const uiEnglish: Record<string, string> = {
   "로그인하고 매물·거래 위치도 함께 보기 ›": "Sign in to see listings and meeting locations ›",
   "지도 {0}개 · 목록 {1}개": "{0} on map · {1} in list",
   " · 500개까지 표시": " · Up to 500 shown",
+  " · 5,000개까지 표시": " · Up to 5,000 shown",
   " · 더 보기 가능": " · More available",
   "지도 결과 새로고침": "Refresh map results",
   "새로고침으로 다시 시도할 수 있어요.": "Refresh to try again.",
