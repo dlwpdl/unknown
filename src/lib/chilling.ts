@@ -107,13 +107,6 @@ export function chillingSchedule(room: ChillingSchedule, locale = getLocale()): 
 }
 
 // Readable zone name ("태평양 표준시") instead of the raw IANA id shown to members.
-// UTC offset of a zone at an instant, from the zone's own wall-clock parts (works without the newer shortOffset names).
-function zoneOffsetMinutes(at: Date, timeZone: string): number {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
-    .formatToParts(at).map(part => [part.type, Number(part.value)]));
-  return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(at.getTime() / 60000) * 60000) / 60000);
-}
-
 export function chillingTimezoneLabel(room: ChillingSchedule, locale = getLocale()): string | null {
   const zone = room.timezone;
   if (!zone) return null;
@@ -125,13 +118,8 @@ export function chillingTimezoneLabel(room: ChillingSchedule, locale = getLocale
       const index = parts.findIndex(part => part.type === 'timeZoneName');
       return index < 0 ? zone : parts.slice(index).map(part => part.value).join('').trim();
     };
-    const label = name('long');
-    // Hermes can name the summer time in winter. Compare with the zone's smaller (standard) offset that year; if the name says the other season, use the season-free name ("태평양 시간").
-    const year = at.getUTCFullYear(), standard = Math.min(zoneOffsetMinutes(new Date(Date.UTC(year, 0, 1)), zone), zoneOffsetMinutes(new Date(Date.UTC(year, 6, 1)), zone));
-    const summer = zoneOffsetMinutes(at, zone) > standard;
-    const namesSummer = /하계|서머|daylight|summer/i.test(label);
-    if (summer === namesSummer) return label;
-    try { return name('longGeneric'); } catch { return label; }
+    // BC has kept UTC-7 all year since 2026-11-01, so seasonal names ("Pacific Daylight Time" in December) read wrong; the season-free name is always true.
+    try { return name('longGeneric'); } catch { return name('long'); }
   } catch { return zone; }
 }
 
