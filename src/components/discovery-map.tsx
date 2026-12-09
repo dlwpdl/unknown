@@ -15,7 +15,7 @@ import { discoveryMapHtml, discoveryMapMessage, discoveryMapScript, discoveryMar
 export type { DiscoveryCity, DiscoveryMarker } from '@/lib/discovery-map-html';
 type Props = {
   markers: DiscoveryMarker[]; cityName: string; selectedId?: string | null;
-  center?: { latitude: number; longitude: number; requestId?: number } | null; onSelect: (id: string) => void; onMoved?: (bounds: DiscoveryBounds, zoom?: number) => void;
+  center?: { latitude: number; longitude: number; requestId?: number; zoom?: number } | null; onSelect: (id: string) => void; onMoved?: (bounds: DiscoveryBounds, zoom?: number) => void;
   /** City pills for the far zoom stage; tapping another open city calls onCity. */
   cities?: DiscoveryCity[]; onCity?: (id: string) => void;
   userLocation?: { latitude: number; longitude: number } | null;
@@ -30,10 +30,12 @@ type Props = {
   loading?: boolean;
   /** A small preview: no zoom buttons, and it opens framed on its first markers (QA A-prof-01). */
   preview?: boolean;
+  /** Keep this page when the city changes and move it to the new city instead of loading a new one (the map tab: a new page took 4.7–6.6s). */
+  keepPage?: boolean;
 };
 
 export function DiscoveryMap(props: Props) {
-  return <Canvas key={props.cityName} {...props} />;
+  return <Canvas key={props.keepPage ? undefined : props.cityName} {...props} />;
 }
 
 const NO_CITIES: DiscoveryCity[] = [];
@@ -42,6 +44,8 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
   const theme = useTheme(), clay = useClay(), dark = useDark() ? theme : undefined, { play } = useInteractionFeedback();
   const native = useRef<WebView<unknown>>(null), web = useRef<HTMLIFrameElement>(null), id = useId();
   const sentMarkers = useRef<{ sessionId: string; key: string } | null>(null);
+  // The page drops scripts sent before it loads, and its load sends everything anyway, so skip building those (6 dropped 86KB scripts on a first open).
+  const loaded = useRef(false);
   const [seed] = useState({ markers, cityName, selectedId, center, userLocation, topInset, bottomInset, zoom, controls: !preview, fit: preview });
   const [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
   // The page this map last heard 'ready' from; a new page (retry, language, 2D·3D) loads under the cover again.
@@ -65,6 +69,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
     catch { return null; }
   }, [seed, citiesKey, language, sessionId, parentOrigin, clay, dark]);
   const source = useMemo(() => ({ html: html ?? '' }), [html]);
+  const cityId = cities.find(city => city.englishName === cityName)?.id ?? null;
   const ready = !!html && readyHtml === html;
   const markerData = useMemo(() => {
     try { const safe = discoveryMarkers(markers); return { markers: safe, key: JSON.stringify(safe) }; }
@@ -72,11 +77,11 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
   }, [markers]);
   const update = useMemo(() => {
     try {
-      const state = { selectedId, center: center && { latitude: center.latitude, longitude: center.longitude, ...(center.requestId !== undefined ? { requestId: center.requestId } : {}) },
+      const state = { city: cityId, selectedId, center: center && { latitude: center.latitude, longitude: center.longitude, ...(center.requestId !== undefined ? { requestId: center.requestId } : {}), ...(center.zoom !== undefined ? { zoom: center.zoom } : {}) },
         userLocation: userLocation && { latitude: userLocation.latitude, longitude: userLocation.longitude }, heading, topInset, bottomInset };
       return { state, script: discoveryMapScript(state, sessionId) };
     } catch { return null; }
-  }, [selectedId, center, userLocation, heading, topInset, bottomInset, sessionId]);
+  }, [cityId, selectedId, center, userLocation, heading, topInset, bottomInset, sessionId]);
   // WebView/GPU startup can stall before the page's own timeout ever runs; the page's progress messages restart this wait, so a slow first download is not a failure.
   const stall = useRef<ReturnType<typeof setTimeout>>(undefined);
   const watch = useCallback(() => { clearTimeout(stall.current); stall.current = setTimeout(() => setFailed(true), 15000); }, []);
@@ -89,7 +94,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
       if (!target) return;
       target.postMessage({ type: 'discovery.update', sessionId, state }, parentOrigin === 'null' ? '*' : parentOrigin);
     } else {
-      if (!native.current) return;
+      if (!native.current || !loaded.current) return;
       native.current.injectJavaScript(includeMarkers ? discoveryMapScript(state, sessionId) : update.script);
     }
     sentMarkers.current = { sessionId, key: markerData.key };
@@ -98,7 +103,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
     if (!update || !markerData) return;
     const message = discoveryMapMessage(raw, sessionId, markerData.markers, (JSON.parse(citiesKey) as DiscoveryCity[]).filter(city => city.open).map(city => city.id));
     if (!message) return;
-    if (message.type === 'ready') { setReadyHtml(html); setFailed(false); sync(true); }
+    if (message.type === 'ready') { loaded.current = true; setReadyHtml(html); setFailed(false); sync(true); }
     else if (message.type === 'progress') { if (active && !ready) watch(); }
     else if (message.type === 'error') setFailed(true);
     else if (message.type === 'select') onSelect(message.id);
@@ -134,7 +139,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
         style={styles.map} scrollEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
         allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false} mixedContentMode="never"
         onShouldStartLoadWithRequest={request => request.url === 'about:blank'} setSupportMultipleWindows={false}
-        onLoadEnd={() => sync(true)} onError={() => setFailed(true)} onHttpError={() => setFailed(true)} onMessage={event => receive(event.nativeEvent.data)} />)}
+        onLoadStart={() => { loaded.current = false; }} onLoadEnd={() => { loaded.current = true; sync(true); }} onError={() => setFailed(true)} onHttpError={() => setFailed(true)} onMessage={event => receive(event.nativeEvent.data)} />)}
     {/* Loading and failure never show together (QA C14-1): until the page is ready the cover hides the blank page in the app's own colour. */}
     {!broken && (!ready || loading) && <View pointerEvents="none" style={[styles.cover, { paddingTop: topInset, paddingBottom: bottomInset }, !ready && { backgroundColor: theme.background }]}>
       <GlingLoader accessibilityLabel={ready ? '지도 결과 불러오는 중' : '지도 불러오는 중'} />

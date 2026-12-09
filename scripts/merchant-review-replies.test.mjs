@@ -153,8 +153,8 @@ test('inbox defaults to reviews needing a reply, keeps the open draft listed, an
   assert.deepEqual(ids(), ['waiting']);
   assert.ok(!text(root).includes('받은 후기'));
   assert.deepEqual(nodes(root).filter(node => node.type === 'Stat').map(({ props }) => [props.label, props.value]),
-    [['불러온 후기', '3개'], ['답글 필요', '1개'], ['불러온 후기 평균', '7.5 / 10']]);
-  assert.ok(nodes(root).find(node => node.type === 'Help').props.items.some(item => item.includes('증빙 원본은 비즈니스에 공개되지 않아요')));
+    [['불러온 후기', '3개'], ['답변 필요', '1개'], ['불러온 후기 평균', '7.5 / 10']]);
+  assert.ok(nodes(root).find(node => node.type === 'Help').props.items.some(item => item.includes('증빙 원본은 비즈니스에 보여 주지 않아요')));
   edit(root, 'waiting').props.onPress(); root = view.render('ScopedInbox', { bare: true });
   nodes(root).find(node => node.type === 'TextInput').props.onChangeText('감사합니다'); root = view.render('ScopedInbox', { bare: true });
   nodes(root).find(node => node.type === 'Segments').props.onChange('all'); root = view.render('ScopedInbox', { bare: true });

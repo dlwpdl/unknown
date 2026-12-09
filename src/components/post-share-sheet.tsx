@@ -97,7 +97,7 @@ function ShareSheetContent({ post, visible, onClose, onShared }: ShareSheetProps
     } catch {
       if (active.current) {
         setUncertain(values => [...values, conversation.id]);
-        setNotice("전송 결과를 확인하지 못했어요. 같은 대화로 다시 보내기 전에 대화 내용을 확인해주세요."); play('warning');
+        setNotice("보내졌는지 확인하지 못했어요. 같은 대화에 다시 보내기 전에 대화방에서 먼저 확인해 주세요."); play('warning');
       }
     } finally { pending.current = false; if (active.current) setBusy(false); }
   }
@@ -140,7 +140,7 @@ function ShareSheetContent({ post, visible, onClose, onShared }: ShareSheetProps
           {inbox?.conversations.filter(c => c.status === 'active').map(conversation => {
             const done = sent.includes(conversation.id), unconfirmed = uncertain.includes(conversation.id), disabled = requesting || done || unconfirmed;
             return <Pressable key={conversation.id} analyticsId="post.share.conversation" accessibilityRole="button"
-              accessibilityLabel={tr("{0} {1}", conversation.title, tr(done ? '전송 완료' : unconfirmed ? '전송 확인 필요' : '대화로 보내기'))} disabled={disabled} accessibilityState={{ disabled }}
+              accessibilityLabel={tr("{0} {1}", conversation.title, tr(done ? '전송 완료' : unconfirmed ? '보냈는지 확인' : '대화로 보내기'))} disabled={disabled} accessibilityState={{ disabled }}
               onPress={() => void send(conversation)} style={({ pressed }) => [styles.conversation, { backgroundColor: pressed ? theme.backgroundElement : 'transparent', opacity: requesting ? 0.6 : 1 }]}>
               <View accessible={false} style={[styles.avatar, { backgroundColor: theme.backgroundElement }]}>{conversation.kind === 'group'
                 ? <SymbolView name={{ ios: 'person.2', android: 'groups', web: 'groups' }} size={20} tintColor={theme.textSecondary} accessible={false} />
@@ -151,12 +151,12 @@ function ShareSheetContent({ post, visible, onClose, onShared }: ShareSheetProps
               <View style={[styles.sendMarker, clay && styles.sendMarkerClay, { backgroundColor: done || unconfirmed || clay ? 'transparent' : theme.backgroundElement }]}>{clay && !(done || unconfirmed) && <ClayPillFill kind="white" />}<ThemedText type="small" themeColor={done ? 'accent' : 'textSecondary'}>{tr(done ? tr("✓ 보냈어요") : unconfirmed ? tr("확인 필요") : tr("보내기"))}</ThemedText></View>
             </Pressable>;
           })}
-          {uncertain.map(id => <Pressable key={id} analyticsId="post.share.verify-chat" accessibilityRole="button" accessibilityLabel={tr("전송 결과를 대화에서 확인")} disabled={requesting} accessibilityState={{ disabled: requesting }}
-            onPress={() => { if (pending.current) return; play('selection'); onClose(); router.push({ pathname: '/chat', params: { conversationId: id, ...(business ? { businessId: business.id } : {}) } }); }} style={control}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold">{tr("대화를 열어 전송 결과 확인")}</ThemedText></Pressable>)}
+          {uncertain.map(id => <Pressable key={id} analyticsId="post.share.verify-chat" accessibilityRole="button" accessibilityLabel={tr("대화에서 보냈는지 확인")} disabled={requesting} accessibilityState={{ disabled: requesting }}
+            onPress={() => { if (pending.current) return; play('selection'); onClose(); router.push({ pathname: '/chat', params: { conversationId: id, ...(business ? { businessId: business.id } : {}) } }); }} style={control}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold">{tr("대화 열어서 보냈는지 확인")}</ThemedText></Pressable>)}
         </ScrollView>
         <View style={[styles.footer, { borderColor: theme.line }]}>
           {!!notice && <ThemedText type="small" accessibilityLiveRegion="polite" themeColor="textSecondary">{typeof notice === 'string' ? tr(notice) : tr('{0} 대화로 보냈어요.', notice.conversationTitle)}</ThemedText>}
-          <ThemedText type="small" themeColor="textSecondary">{tr(invite ? tr("초대받은 사람도 로그인 후 참여 신청과 호스트 승인이 필요해요. 상세 집결 정보는 승인된 모임 대화에서만 확인해요.") : tr("받는 사람은 글링에 로그인하면 전체 글을 볼 수 있어요."))}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr(invite ? tr("초대받은 사람도 로그인해서 참여 신청을 하고 호스트 승인을 받아야 해요. 모이는 곳은 승인된 사람만 모임 대화에서 볼 수 있어요.") : tr("받는 사람은 글링에 로그인하면 전체 글을 볼 수 있어요."))}</ThemedText>
           <Pressable analyticsId="post.share.external" accessibilityRole="button" accessibilityLabel={tr(invite ? tr("초대 링크 공유") : tr("다른 앱으로 공유"))} disabled={requesting} accessibilityState={{ disabled: requesting }} onPress={() => void external()}
             style={[styles.button, styles.external, clay && styles.externalClay, { backgroundColor: clay ? 'transparent' : theme.accent, borderColor: clay ? 'transparent' : theme.accent }]}>{clay && <ClayPillFill kind="cta" />}<SymbolView name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }} size={20} tintColor={theme.accentInk} accessible={false} /><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr(invite ? tr("초대 링크 공유") : tr("다른 앱으로 공유"))}</ThemedText></Pressable>
           {Platform.OS === 'web' && <Pressable analyticsId="post.share.copy" accessibilityRole="button" disabled={requesting} accessibilityState={{ disabled: requesting }} onPress={() => void external(true)} style={control}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold">{tr("링크 복사")}</ThemedText></Pressable>}

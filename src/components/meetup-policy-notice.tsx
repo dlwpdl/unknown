@@ -32,6 +32,6 @@ export function MeetupPolicyNotice({ mode, general = true }: { mode: MeetupPolic
   }, [userId]));
   if (!userId) return null;
   const message = state?.userId !== userId ? '이용 상태를 확인하고 있어요…'
-    : state.policy ? meetupPolicyNotice(state.policy, mode, now, appLocale) ?? (!general ? null : mode === 'leave' ? t.meetup.leaveBody : mode === 'close' ? t.meetup.endBody : null) : '이용 상태를 확인하지 못했어요. 실제 제한 여부는 요청할 때 다시 확인해요. 신고·차단·나가기는 가능해요.';
+    : state.policy ? meetupPolicyNotice(state.policy, mode, now, appLocale) ?? (!general ? null : mode === 'leave' ? t.meetup.leaveBody : mode === 'close' ? t.meetup.endBody : null) : '이용 상태를 확인하지 못했어요. 제한됐는지는 요청할 때 다시 확인해요. 신고·차단·나가기는 할 수 있어요.';
   return message ? <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 14, lineHeight: 22 }} accessibilityLiveRegion="polite">{tr(message)}</ThemedText> : null;
 }

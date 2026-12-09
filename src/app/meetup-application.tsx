@@ -115,7 +115,7 @@ function Application({ requestId }: { requestId: string }) {
   const confirmReject = () => {
     play('selection');
     if (Platform.OS === 'web') { if (globalThis.confirm(tr('이 참여 신청을 거절할까요?'))) void respond('rejected'); }
-    else Alert.alert(tr("참여 신청 거절"), tr("신청자에게 결과를 알리고 프로필 열람을 종료해요."), [{ text: tr("돌아가기"), style: 'cancel' }, { text: tr("거절하기"), style: 'destructive', onPress: () => void respond('rejected') }]);
+    else Alert.alert(tr("참여 신청 거절"), tr("신청자에게 결과를 알리고, 프로필은 더 볼 수 없게 돼요."), [{ text: tr("돌아가기"), style: 'cancel' }, { text: tr("거절하기"), style: 'destructive', onPress: () => void respond('rejected') }]);
   };
   const openInbox = () => { play('selection'); router.replace({ pathname: '/chat', params: { view: 'requests' } }); };
   return <ThemedView style={styles.fill}><SafeAreaView style={styles.fill}>
@@ -142,13 +142,13 @@ function Application({ requestId }: { requestId: string }) {
         </View>
       </View>
       {application.request?.host_id === me.id && <MeetupLanguageCounts postId={application.postId} requestId={requestId} />}
-      <View style={[styles.answerCard, clayBox ? { overflow: 'visible' } : { backgroundColor: theme.card }]}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="smallBold" themeColor="accent">{tr("호스트 질문에 대한 답변")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{application.question}</ThemedText><ThemedText style={styles.answer}>{application.answer}</ThemedText></View>
+      <View style={[styles.answerCard, clayBox ? { overflow: 'visible' } : { backgroundColor: theme.card }]}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="smallBold" themeColor="accent">{tr("호스트 질문에 쓴 답")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{application.question}</ThemedText><ThemedText style={styles.answer}>{application.answer}</ThemedText></View>
       <View style={styles.headingRow}><ThemedText type="smallBold">{tr("함께할 사람의 모임 프로필")}</ThemedText>
         <Tag label={tr("신청 당시")} /></View>
       <ChillingProfileCard profile={application.profile} />
       {!own && manner && <MannerSummary summary={manner} />}
       <InfoNote>{tr("이름·사진·소개·답변은 신청할 때 보낸 그대로예요. 그 뒤에 프로필을 고쳐도 여기는 바뀌지 않아요.")}</InfoNote>
-    </> : <StateCard kind={error ? 'error' : requestStatus?.status === 'approved' ? 'success' : 'blocked'} title={error ? tr("신청 정보를 불러오지 못했어요") : requestStatus ? { pending: tr("신청은 승인 대기 중이에요"), approved: tr("이미 승인된 신청이에요"), rejected: tr("거절된 신청이에요"), cancelled: requestUnanswered(requestStatus) ? tr("호스트 답이 없어 신청이 닫혔어요") : tr("취소된 신청이에요") }[requestStatus.status] : tr("신청 프로필을 볼 수 없어요")} body={tr(error || '공유된 신청 프로필은 현재 열람할 수 없어요.')} actionLabel={error ? tr('다시 불러오기') : undefined} onAction={() => setRetry(x => x + 1)} />}
+    </> : <StateCard kind={error ? 'error' : requestStatus?.status === 'approved' ? 'success' : 'blocked'} title={error ? tr("신청 정보를 불러오지 못했어요") : requestStatus ? { pending: tr("신청은 승인 대기 중이에요"), approved: tr("이미 승인된 신청이에요"), rejected: tr("거절된 신청이에요"), cancelled: requestUnanswered(requestStatus) ? tr("호스트 답이 없어 신청이 닫혔어요") : tr("취소된 신청이에요") }[requestStatus.status] : tr("신청 프로필을 볼 수 없어요")} body={tr(error || '이 신청 프로필은 지금 볼 수 없어요.')} actionLabel={error ? tr('다시 불러오기') : undefined} onAction={() => setRetry(x => x + 1)} />}
     {!!actionError && <Pressable analyticsId="app_meetup-application.pressable.2" onPress={() => { play('selection'); setRetry(x => x + 1); }} style={[styles.button, clay && styles.clayPad]} accessibilityRole="button">{clay && <ClayPillFill kind="white" />}<ThemedText themeColor="accent">{tr("현재 상태 다시 확인")}</ThemedText></Pressable>}
   </ScrollView>}
   {!loading && canRespond && <View style={[styles.footer, { backgroundColor: theme.background, borderColor: theme.line }]}>

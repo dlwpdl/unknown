@@ -119,6 +119,11 @@ const NOTIFICATION_PATTERNS: Record<string, Pattern[]> = {
   ],
   // Reply to a member's import request: 20261104232000_place_suggestions.sql.
   place_suggestion_added: [[/^요청하신 ‘(.+)’, 글링 지도에 올리고 저장해 뒀어요\.$/, m => `“${m[1]}”, the place you asked for, is on the gling map now. We saved it for you.`]],
+  // Reply to a member's receipt price: 20261208120000_service_price_reports.sql (rejection reasons from the admin queue).
+  service_price_reviewed: [
+    [/^보내 주신 ‘(.+)’ 영수증 가격을 비교 창에 넣었어요\.$/, m => `The price from your receipt for “${m[1]}” is in the compare view now.`],
+    [/^보내 주신 ‘(.+)’ 영수증은 이번에 반영하지 못했어요\. (.+)$/, m => `We couldn't use your receipt for “${m[1]}” this time. ${({ '영수증이 흐려요': 'The receipt is blurry.', '금액이 달라요': "The amount doesn't match.", '다른 비즈니스예요': "It's from a different business.", '카드번호가 보여요': 'The card number is visible.' } as Record<string, string>)[m[2]] ?? ''}`.trim()],
+  ],
   admin_digest: [
     [/^새로 가입한 사람 (\d+)명, 운영 모임 참여 신청 (\d+)건이 있어요\.$/, m => `${m[1]} new ${m[1] === '1' ? 'member' : 'members'} and ${m[2]} ${m[2] === '1' ? 'request' : 'requests'} to join Gling-run meetups.`],
     [/^새로 가입한 사람이 (\d+)명 있어요\.$/, m => `${m[1]} new ${m[1] === '1' ? 'member' : 'members'} joined.`],

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Server contract: supabase/migrations/20261029140000_host_loyalty.sql. Badge counts arrive as levels (0/1/5/10/25).
-export type BadgeLevels = { attended: number; hosted: number };
+export type BadgeLevels = { attended: number; hosted: number; prices?: number };
 export type AnnouncementAudience = 'members' | 'pending' | 'waitlist';
 export type MeetupLoyalty = {
   isHost: boolean; hostTier: string; kind: 'once' | 'group'; ended: boolean;
@@ -40,9 +40,11 @@ export const REGULAR_ATTENDANCE = 3;
 
 const ATTENDED: Record<number, string> = { 1: '첫 모임 참석', 5: '모임 5번 참석', 10: '모임 10번 참석', 25: '모임 25번 참석' };
 const HOSTED: Record<number, string> = { 1: '첫 모임 호스트', 5: '모임 5번 연 호스트', 10: '모임 10번 연 호스트', 25: '모임 25번 연 호스트' };
+// 영수증으로 알려 준 생활 서비스 가격이 운영팀 확인을 통과한 횟수 (20261208120000_service_price_reports.sql).
+const PRICES: Record<number, string> = { 1: '가격 제보 첫 반영', 5: '가격 제보 5번 반영', 10: '가격 제보 10번 반영', 25: '가격 제보 25번 반영' };
 /** Korean source labels (tr() keys) for the highest level of each badge; hosting first. */
 export function badgeLabels(levels: Partial<BadgeLevels> | undefined): string[] {
-  return [HOSTED[levels?.hosted ?? 0], ATTENDED[levels?.attended ?? 0]].filter((label): label is string => !!label);
+  return [HOSTED[levels?.hosted ?? 0], ATTENDED[levels?.attended ?? 0], PRICES[levels?.prices ?? 0]].filter((label): label is string => !!label);
 }
 
 const ERRORS: Record<string, string> = {

@@ -121,7 +121,7 @@ test('a profile without a review source shows a settled empty state instead of a
   assert.equal(view.calls.length, 0, 'No review request without a linked source');
   control(root, 'company.tab.reviews').props.onPress(); root = view.render();
   assert.equal(control(root, 'company.tab.reviews').props.accessibilityState.selected, true);
-  assert.match(text(root), /아직 표시할 후기가 없어요/);
+  assert.match(text(root), /아직 후기가 없어요/);
   assert.equal(nodes(root).filter(node => node.type === 'Reviews').length, 0);
 });
 

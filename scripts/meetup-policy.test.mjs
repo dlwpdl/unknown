@@ -9,7 +9,7 @@ test('warns before the next qualifying action and distinguishes hosting from par
   assert.match(meetupPolicyNotice({ ...clear, leaves24h: 2 }, 'leave', now), /12시간/);
   assert.equal(meetupPolicyNotice({ ...clear, leaves24h: 2 }, 'host', now), null);
   assert.match(meetupPolicyNotice({ ...clear, closures7d: 1 }, 'close', now), /24시간/);
-  assert.match(meetupPolicyNotice({ ...clear, creates7d: 9 }, 'once', now), /1회/);
+  assert.match(meetupPolicyNotice({ ...clear, creates7d: 9 }, 'once', now), /1번/);
 });
 test('shows the later release when two hosting limits overlap, hides elapsed restrictions', () => {
   const early = '2026-09-18T01:00:00Z', late = '2026-09-19T03:15:00Z';

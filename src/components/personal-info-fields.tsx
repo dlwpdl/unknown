@@ -27,7 +27,7 @@ export function PersonalInfoFields({ value, onChange, disabled = false, showCons
   return <View style={styles.section}>
     <ThemedText type="smallBold" accessibilityRole="header" aria-level={2}>{tr("비공개 계정 정보 · 선택")}</ThemedText>
     {/* The consent notice below says the same and more, so the short version shows only without it (QA A-set-08). */}
-    {!showConsent && <ThemedText type="small" themeColor="textSecondary">{tr("생년월일은 모임의 권장 연령대 안내에 사용해요. 이름은 비공개 계정 확인용이에요. 입력하지 않아도 가입하거나 모임에 신청할 수 있어요.")}</ThemedText>}
+    {!showConsent && <ThemedText type="small" themeColor="textSecondary">{tr("생년월일은 모임마다 권장 나이대를 알려 드릴 때 써요. 이름은 계정 확인에 쓰고 공개하지 않아요. 안 적어도 가입하고 모임에 신청할 수 있어요.")}</ThemedText>}
     <View style={styles.field}>
       <ThemedText type="smallBold">{tr("이름")}</ThemedText>
       <TextInput value={value.fullName} onChangeText={(fullName) => onChange({ ...value, fullName })} onBlur={() => setTouched(true)}
@@ -41,7 +41,7 @@ export function PersonalInfoFields({ value, onChange, disabled = false, showCons
         editable={!disabled} accessibilityLabel={tr("비공개 생년월일, 연도 네 자리-월 두 자리-일 두 자리")} placeholder="YYYY-MM-DD" placeholderTextColor={theme.textSecondary}
         keyboardType="number-pad" autoComplete="off" autoCorrect={false} autoCapitalize="none" maxLength={10}
         style={[styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }]} />
-      {age != null && <ThemedText type="small" themeColor="textSecondary">{tr('만 {0}세 · 본인 입력 · 미인증', age)}</ThemedText>}
+      {age != null && <ThemedText type="small" themeColor="textSecondary">{tr('만 {0}세 · 직접 입력 · 확인 안 됨', age)}</ThemedText>}
     </View>
     {touched && error && <ThemedText type="small" accessibilityRole="alert" style={{ color: theme.danger }}>{tr(error)}</ThemedText>}
     <View style={styles.field}>

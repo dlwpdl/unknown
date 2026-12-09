@@ -105,5 +105,5 @@ test('work review without evidence remains a private saved review and an incorre
   assert.equal(view.calls.uploaded.length, 0);
   assert.equal(view.calls.writes[0][4], '');
   assert.equal(view.calls.writes[0][5], 'employment');
-  assert.ok(nodes(view.render()).some(node => typeof node.props?.children === 'string' && node.props.children.includes('나에게만 저장')));
+  assert.ok(nodes(view.render()).some(node => typeof node.props?.children === 'string' && node.props.children.includes('나만 볼 수 있어요')));
 });

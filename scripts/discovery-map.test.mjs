@@ -171,6 +171,7 @@ function canvas(markers = [marker], providedHtml, extra = {}, globals = {}) {
     getSource(id) { return sources[id]; }
     setFilter(id, filter) { layers.find(layer => layer.id === id).filter = filter; }
     easeTo(camera) { cameras.push(camera); }
+    jumpTo(camera) { cameras.push({ ...camera, jump: true }); }
     getZoom() { return this.zoom; }
     getCanvas() { return { style: {} }; }
     queryRenderedFeatures(_point, options) { this.queryOptions = options; return this.hits ?? []; }
@@ -207,6 +208,23 @@ test('a passing map error while loading never shows the failure; one that outlas
   const stuck = run();
   stuck.c.listeners.error({}); stuck.grace()[0].fn();
   assert.equal(stuck.errors(), 1, 'still not loaded after the grace: show the failure');
+});
+
+test('the map tab keeps its page when the city changes: the page jumps to the new city and marks its pill (city switch 4.7–6.6s, 2026-12-09)', () => {
+  const cities = [{ id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver', open: true }, { id: 'toronto', name: '토론토', englishName: 'Toronto', open: true }];
+  const c = canvas([marker], undefined, { cities });
+  const send = update => vm.runInNewContext(discoveryMapScript({ markers: [marker], selectedId: null, center: null, userLocation: null, ...update }, sessionId), { window: c.window });
+  send({ city: 'vancouver' });
+  assert.equal(c.cameras.length, 0, 'the city it opened with does not move the camera');
+  send({ city: 'toronto', markers: [{ ...marker, id: 'place:t', latitude: 43.65, longitude: -79.38 }] });
+  assert.deepEqual([Array.from(c.cameras.at(-1).center), c.cameras.at(-1).zoom, c.cameras.at(-1).jump], [[-79.38, 43.65], 11, true]);
+  assert.deepEqual(Array.from(c.sources.discovery.data.features, f => f.properties.id), ['place:t'], 'the new city pins replace the old ones');
+  send({ city: 'toronto' }); assert.equal(c.cameras.length, 1, 'the same city again leaves a pan alone');
+  c.map.zoom = 5; c.listeners.zoom();
+  const tap = id => c.listeners['document:click']({ target: { closest: selector => selector === '.city-pill' ? { getAttribute: () => id } : null } });
+  tap('toronto'); assert.equal(c.cameras.at(-1).zoom, 11, 'the new city pill now zooms in');
+  tap('vancouver'); assert.deepEqual(c.messages.at(-1), { type: 'city', id: 'vancouver', sessionId }, 'the old one opens it');
+  assert.throws(() => discoveryMapScript({ markers: [], city: 'Toronto' }, sessionId), /INVALID_DISCOVERY_CITY/);
 });
 
 test('a slow first download is not a failure: progress pushes the 15s wait back, cancels an error grace and tells the app it is alive (corner check m00 11-13)', () => {
@@ -345,6 +363,16 @@ test('each explicit current-location request recenters even when GPS coordinates
   vm.runInNewContext(discoveryMapScript({ ...state, center: { ...state.center, requestId: 2 } }, sessionId), { window: c.window });
   assert.equal(c.cameras.length, count + 1, 'pressing My Location again returns to the same GPS point');
   assert.deepEqual(Array.from(c.cameras.at(-1).center), [-123.12, 49.28]);
+});
+
+test('a center with a zoom sets that zoom once, and a bad zoom is refused', () => {
+  const c = canvas();
+  const state = { markers: [marker], selectedId: null, center: { latitude: 49.28, longitude: -123.12, requestId: 1, zoom: 14.5 } };
+  vm.runInNewContext(discoveryMapScript(state, sessionId), { window: c.window });
+  assert.equal(c.cameras.at(-1).zoom, 14.5);
+  vm.runInNewContext(discoveryMapScript({ ...state, center: { latitude: 49.28, longitude: -123.12, requestId: 2 } }, sessionId), { window: c.window });
+  assert.equal(c.cameras.at(-1).zoom, undefined, 'a plain recentre keeps the member zoom');
+  assert.throws(() => discoveryMapScript({ ...state, center: { ...state.center, zoom: 40 } }, sessionId), /INVALID_DISCOVERY_CENTER/);
 });
 
 test('unchanged inset does not interrupt camera motion, and resized cards finish recentering the current target', () => {

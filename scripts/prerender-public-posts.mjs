@@ -148,7 +148,7 @@ export function redirectPage(target, title = '글링') {
 }
 
 // Swaps the shell's page metadata for `head` and puts the crawler copy `body` first in <body>.
-// The 404 shell carries the reader's "앱에서 이어가세요." heading; demote it so the page keeps the body's single H1.
+// The 404 shell carries the reader's "나머지는 앱에서 해요." heading; demote it so the page keeps the body's single H1.
 export function withStaticPage(template, head, body) {
   // Attribute order differs between Expo versions (data-rh may come first), so match the attribute anywhere in the tag.
   const stripped = template.replace(/<title[^>]*>[^<]*<\/title>|<meta\b[^>]*\b(?:name="(?:description|robots|apple-itunes-app|twitter:[^"]*)"|property="og:[^"]*")[^>]*\/?>|<link\b[^>]*\brel="canonical"[^>]*\/?>|<script\b[^>]*\btype="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g, '')
