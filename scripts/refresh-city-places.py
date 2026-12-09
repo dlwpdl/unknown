@@ -15,13 +15,31 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = 'wjvahbdwmctzpkndqaxa'
-# Same limit as the octet_length(payload::text) check in supabase/migrations/20261018040000_city_place_catalog.sql; raise both together.
-CATALOG_DB_LIMIT = 2_000_000
+# Same limit as the octet_length(payload::text) check in supabase/migrations/20261206140000_city_place_catalog_split.sql; raise both together.
+CATALOG_DB_LIMIT = 16_000_000
 
 def https(value):
     if not isinstance(value, str) or len(value) > 2500: return False
     u = urlsplit(value)
     return u.scheme == 'https' and bool(u.hostname) and not u.username and not u.password
+
+# Same paths the app's instagramPostLink refuses (supabase/functions/_shared/post-links.ts).
+IG_RESERVED = {'accounts','oauth','redirect','linkshim','p','reel','reels','stories','explore','direct','tv','about','developer','developers','legal','privacy','terms','login','challenge','web','api'}
+
+def osm_phone(value):
+    """First number of an OSM phone tag, in the shape merchantPhoneUrl (src/lib/merchant-source.ts) accepts."""
+    if not isinstance(value, str): return None
+    phone = value.split(';')[0].strip()
+    return phone if len(phone) <= 40 and re.fullmatch(r'\+?[0-9(). -]+', phone) and 7 <= len(re.sub(r'\D', '', phone)) <= 15 else None
+
+def osm_instagram(value):
+    """An OSM contact:instagram tag (URL, @handle or handle) as the profile URL the app shows."""
+    if not isinstance(value, str) or len(value) > 200: return None
+    v = value.strip()
+    m = re.fullmatch(r'(?:https?://)?(?:www\.)?instagram\.com/([A-Za-z0-9_.]+)/?(?:\?[^\s]*)?', v) or re.fullmatch(r'@?([A-Za-z0-9_.]+)', v)
+    handle = m.group(1).lower() if m else None
+    if not handle or '..' in handle or handle in IG_RESERVED or not re.fullmatch(r'[a-z0-9_](?:[a-z0-9_.]{0,28}[a-z0-9_])?', handle): return None
+    return f'https://www.instagram.com/{handle}/'
 
 def instant(value):
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
@@ -68,8 +86,8 @@ def build_catalog(seed, elements, now):
     if type(selection_revision) is not int or not 0 <= selection_revision <= 9007199254740991: raise ValueError('INVALID_SELECTION_REVISION')
     if not elements: raise ValueError('EMPTY_OSM_RESPONSE')
     for city in seed['cities'].values():
-        # extraPlaces: a city's places past the 200 that 1.4.4/1.4.5 accept; morePlaces: past the 500 that 1.5.1 and earlier accept. Older apps ignore each field.
-        for field, limit in [('regionalPlaces', 200), ('extraPlaces', 300), ('morePlaces', 500)]:
+        # extraPlaces: a city's places past the 200 that 1.4.4/1.4.5 accept; morePlaces: past the 500 that 1.5.1 and earlier accept, up to 5,000 a city that 1.7.0+ accepts (minimum build 87 on both stores). Older apps ignore each field.
+        for field, limit in [('regionalPlaces', 200), ('extraPlaces', 300), ('morePlaces', 4500)]:
             rows = city.get(field, [])
             if not isinstance(rows, list) or len(rows) > limit or any(not isinstance(p, dict) or not isinstance(p.get('id'), str) for p in rows): raise ValueError('INVALID_PLACE_CATALOG')
     expected = {p['id'] for city in seed['cities'].values() for p in [*city['places'], *city.get('regionalPlaces', []), *city.get('extraPlaces', []), *city.get('morePlaces', [])]}
@@ -103,6 +121,16 @@ def build_catalog(seed, elements, now):
             if 'priceLevel' in original:  # optional 1-4 ($-$$$$) from a cited source; older apps ignore it
                 if original['priceLevel'] not in [1, 2, 3, 4] or isinstance(original['priceLevel'], bool): raise ValueError('INVALID_PLACE_PRICE')
                 p['priceLevel'] = original['priceLevel']
+            # optional map states from a cited source (CityPlace.opened / .hot in src/lib/city-places.ts); older apps ignore them
+            for state, date_key, names in [('opened', 'on', []), ('hot', 'since', ['sourceName'])]:
+                if state not in original: continue
+                value = original[state]
+                if not isinstance(value, dict) or set(value) != {date_key, 'sourceUrl', *names} or not https(value['sourceUrl']) \
+                        or not isinstance(value[date_key], str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value[date_key]) \
+                        or any(not isinstance(value[k], str) or not value[k].strip() or len(value[k]) > 80 or re.search(r'[\x00-\x1f\x7f]', value[k]) for k in names): raise ValueError('INVALID_PLACE_' + state.upper())
+                try: datetime.strptime(value[date_key], '%Y-%m-%d')
+                except ValueError: raise ValueError('INVALID_PLACE_' + state.upper())
+                p[state] = dict(value)
             if 'subcategories' in original:  # optional map sub-filters, see PLACE_SUBCATEGORIES in src/lib/discovery.ts
                 values = original['subcategories']
                 if not isinstance(values, list) or len(values) > 12 or len(set(values)) != len(values) or any(not isinstance(v, str) or not 0 < len(v) <= 40 or re.search(r'[\x00-\x1f\x7f]', v) for v in values): raise ValueError('INVALID_PLACE_SUBCATEGORIES')
@@ -120,6 +148,10 @@ def build_catalog(seed, elements, now):
                 website = tags.get('website', tags.get('contact:website'))
                 # Regional links were reviewed by hand; an OSM website can point at a lapsed or hijacked domain.
                 if https(website) and ident in own_ids: p['website'] = website
+                # 장소 화면 전화·인스타 버튼 (owner 2026-11-05 P3): only the city's own places, like the website above; the app hides the button when absent.
+                phone, instagram = osm_phone(tags.get('phone', tags.get('contact:phone'))), osm_instagram(tags.get('contact:instagram'))
+                if phone and ident in own_ids: p['phone'] = phone
+                if instagram and ident in own_ids: p['instagram'] = instagram
                 street, number = tags.get('addr:street'), tags.get('addr:housenumber')
                 if ident in own_ids and all(isinstance(v, str) and 0 < len(v) <= 300 and not re.search(r'[\x00-\x1f\x7f]', v) for v in [street, number]):
                     p['address'] = (number+' '+street)[:1000]
@@ -137,9 +169,13 @@ def build_catalog(seed, elements, now):
         if 'regionalPlaces' in city: result['cities'][city_id]['regionalPlaces'] = regional_places
         if 'extraPlaces' in city: result['cities'][city_id]['extraPlaces'] = extra_places
         if 'morePlaces' in city: result['cities'][city_id]['morePlaces'] = more_places
+        # 생활 서비스 (1.8.1) is loaded by scripts/publish-city-services.py; the daily refresh carries it unchanged.
+        if 'services' in city:
+            if not isinstance(city['services'], list): raise ValueError('INVALID_CITY_SERVICES')
+            result['cities'][city_id]['services'] = city['services']
         for field in ['recommendations', *[f for f in ['diningRecommendations', 'extraRecommendations', 'moreRecommendations'] if f in city]]:
             picks = city.get(field, [])
-            if not isinstance(picks, list) or len(picks) > {'diningRecommendations': 200, 'extraRecommendations': 300, 'moreRecommendations': 500}.get(field, 50): raise ValueError('CITY_RECOMMENDATIONS_NOT_VERIFIED')
+            if not isinstance(picks, list) or len(picks) > {'diningRecommendations': 200, 'extraRecommendations': 300, 'moreRecommendations': 4500}.get(field, 50): raise ValueError('CITY_RECOMMENDATIONS_NOT_VERIFIED')
             targets = {p['id'] for p in {'extraRecommendations': extra, 'moreRecommendations': more}.get(field, city['places'])}
             # A pick follows its place: one dropped from the published list (closed, or already in an earlier list) drops its pick too.
             shown = {p['id'] for p in {'extraRecommendations': extra_places, 'moreRecommendations': more_places}.get(field, places)}
@@ -170,7 +206,7 @@ def build_catalog(seed, elements, now):
             result['cities'][city_id]['extraPhotos'] = deepcopy([photo for photo in rows if photo['placeId'] in current])
         if 'morePhotos' in city:
             rows = city['morePhotos']
-            validate_photos(rows, city_id, {p['id'] for p in city.get('morePlaces', [])}, limit=500)
+            validate_photos(rows, city_id, {p['id'] for p in city.get('morePlaces', [])}, limit=4500)
             current = {p['id'] for p in result['cities'][city_id].get('morePlaces', [])}
             result['cities'][city_id]['morePhotos'] = deepcopy([photo for photo in rows if photo['placeId'] in current])
     if 'photoCatalog' in seed:
@@ -210,8 +246,8 @@ def http(url, body, headers):
     cert = Path('/etc/ssl/cert.pem')
     context = ssl.create_default_context(cafile=str(cert) if cert.exists() else None)
     with urlopen(Request(url, data=body, headers=headers, method='GET' if body is None else 'POST'), context=context, timeout=60) as response:
-        raw = response.read(8_000_001)  # the published catalog was 1.6 MB on 2026-11-11 and grows with every discovered place
-    if len(raw) > 8_000_000: raise ValueError('PLACE_RESPONSE_TOO_LARGE')
+        raw = response.read(20_000_001)  # reads back the published catalog, which the database caps at 16 MB of jsonb text
+    if len(raw) > 20_000_000: raise ValueError('PLACE_RESPONSE_TOO_LARGE')
     return json.loads(raw)
 
 def current_catalog():
@@ -257,16 +293,25 @@ def operations_token():
     if key.returncode or not key.stdout.strip(): raise ValueError('SUPABASE_CONNECTION_REQUIRED')
     return key.stdout.strip()
 
+# The query API refuses request bodies over 3 MiB (413, measured 2026-12-06), so the catalog goes up in parts that stay
+# under it even at 4 UTF-8 bytes a character, and the database publishes the joined text only when its sha256 matches.
+PUBLISH_PART = 700_000
+
 def publish(payload, token=None):
     token = token or operations_token()
     body = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-    tag = '$city_' + hashlib.sha256(body.encode()).hexdigest()[:16] + '$'
-    if tag in body: raise ValueError('INVALID_PLACE_PAYLOAD')
-    query = f"""insert into private.city_place_catalog as current(id,payload,refreshed_on)
-      values(true,{tag}{body}{tag}::jsonb,(now() at time zone 'America/Vancouver')::date)
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    tag = '$city_' + digest[:16] + '$'
+    if tag[:-1] in body: raise ValueError('INVALID_PLACE_PAYLOAD')  # a part ending in the tag's start would close the quote early
+    send = lambda query: http(f'https://api.supabase.com/v1/projects/{PROJECT}/database/query', json.dumps({'query':query}, ensure_ascii=False).encode(), {'Content-Type':'application/json','Authorization':'Bearer '+token})
+    for part, start in enumerate(range(0, len(body), PUBLISH_PART)):
+        send(f"insert into private.city_place_catalog_upload(upload_id,part,body) values('{digest}',{part},{tag}{body[start:start+PUBLISH_PART]}{tag}) on conflict do nothing;")
+    return send(f"""with whole as (select string_agg(body,'' order by part) body from private.city_place_catalog_upload where upload_id='{digest}')
+      insert into private.city_place_catalog as current(id,payload,refreshed_on)
+      select true,body::jsonb,(now() at time zone 'America/Vancouver')::date from whole where encode(sha256(convert_to(body,'UTF8')),'hex')='{digest}'
       on conflict(id) do update set payload=excluded.payload,refreshed_on=excluded.refreshed_on,updated_at=now()
-      where current.refreshed_on < excluded.refreshed_on returning refreshed_on;"""
-    return http(f'https://api.supabase.com/v1/projects/{PROJECT}/database/query', json.dumps({'query':query}).encode(), {'Content-Type':'application/json','Authorization':'Bearer '+token})
+      where current.refreshed_on < excluded.refreshed_on returning refreshed_on;
+      delete from private.city_place_catalog_upload where upload_id='{digest}' or created_at < now() - interval '2 days';""")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -298,7 +343,7 @@ def main():
         for field in ['photoCatalog', 'externalRatings']:
             if field not in seed and field in previous: seed[field] = deepcopy(previous[field])
         for city_id, city in seed['cities'].items():
-            for field in ['regionalPlaces', 'regionalPhotos', 'extraPlaces', 'extraRecommendations', 'extraPhotos', 'morePlaces', 'moreRecommendations', 'morePhotos']:
+            for field in ['regionalPlaces', 'regionalPhotos', 'extraPlaces', 'extraRecommendations', 'extraPhotos', 'morePlaces', 'moreRecommendations', 'morePhotos', 'services']:
                 if field not in city and field in previous['cities'][city_id]: city[field] = deepcopy(previous['cities'][city_id][field])
             known = {p['id'] for p in city['places']}
             city['places'] += [p for p in previous['cities'][city_id]['places'] if p['id'] not in known]

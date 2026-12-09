@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { chillingAvailability } from './chilling.ts';
 import { hideContent, showContent } from './content-visibility.ts';
 import { isThumbPath, MAX_IMAGE_BYTES, MAX_POST_IMAGES, thumbPathFor } from './image-upload.ts';
+import { merchantEventId } from './merchant-source.ts';
 import { normalizePoll, type PollDraft } from './post-polls.ts';
 import { chatImagePaths } from './chat-details.ts';
 import { mapBusinessConversation } from './business-chat.ts';
@@ -29,13 +30,13 @@ export function isContentRejected(error: unknown) {
 
 export function getCommunityActionError(error: unknown) {
   const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : '';
-  return (['MEETUP_HOST_CAPACITY_LIMIT', 'MEETUP_JOIN_RESTRICTED', 'MEETUP_HOST_RESTRICTED', 'CHILLING_CREATE_LIMIT', 'REQUESTER_MEETUP_LIMIT_REACHED', 'MEETUP_LIMIT_REACHED', 'MEETUP_CLOSED', 'DAILY_CONVERSATION_LIMIT_REACHED', 'OTHER_CONVERSATION_LIMIT_REACHED', 'CONVERSATION_LIMIT_REACHED', 'REQUEST_COOLDOWN', 'PENDING_REQUEST_LIMIT', 'REQUEST_EXPIRED', 'CONVERSATION_NOT_ACTIVE', 'REQUEST_ALREADY_RESOLVED', 'RATE_LIMITED', 'LISTING_LIMIT_REACHED', 'DUPLICATE_LISTING', 'DUPLICATE_POST', 'BUSINESS_BUMP_COOLDOWN', 'BUSINESS_MONTHLY_LIMIT_REACHED', 'DUPLICATE_PROMOTION', 'BUMP_COOLDOWN', 'LISTING_NOT_OPEN', 'BUSINESS_TAG_RESERVED'] as const)
+  return (['MEETUP_HOST_CAPACITY_LIMIT', 'MEETUP_JOIN_RESTRICTED', 'MEETUP_HOST_RESTRICTED', 'CHILLING_CREATE_LIMIT', 'REQUESTER_MEETUP_LIMIT_REACHED', 'MEETUP_LIMIT_REACHED', 'MEETUP_CLOSED', 'DAILY_CONVERSATION_LIMIT_REACHED', 'OTHER_CONVERSATION_LIMIT_REACHED', 'CONVERSATION_LIMIT_REACHED', 'REQUEST_COOLDOWN', 'PENDING_REQUEST_LIMIT', 'REQUEST_EXPIRED', 'CONVERSATION_NOT_ACTIVE', 'REQUEST_ALREADY_RESOLVED', 'RATE_LIMITED', 'LISTING_LIMIT_REACHED', 'DUPLICATE_LISTING', 'DUPLICATE_POST', 'BUSINESS_BUMP_COOLDOWN', 'BUSINESS_MONTHLY_LIMIT_REACHED', 'DUPLICATE_PROMOTION', 'BUMP_COOLDOWN', 'LISTING_NOT_OPEN', 'BUSINESS_TAG_RESERVED', 'RENT_POSTING_BLOCKED'] as const)
     .find((code) => message.includes(code)) ?? null;
 }
 
 export type PostDraftImage = { base64: string; mimeType: string; thumbBase64?: string; width?: number; height?: number };
-export type ReportTarget = 'user' | 'post' | 'comment' | 'message' | 'merchant_review' | 'merchant_review_reply' | 'meetup_review' | 'live_bubble';
-export type ReportReason = 'spam' | 'harassment' | 'hate' | 'sexual' | 'privacy' | 'other';
+export type ReportTarget = 'user' | 'post' | 'comment' | 'message' | 'merchant_review' | 'merchant_review_reply' | 'meetup_review' | 'live_bubble' | 'business';
+export type ReportReason = 'spam' | 'harassment' | 'hate' | 'sexual' | 'privacy' | 'other' | 'scam';
 
 export type ConversationPreview = {
   id: string;
@@ -105,12 +106,14 @@ export type MeetupRequest = {
   requester_id: string;
   message: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  /** A cancelled request the server closed itself: no host answer in a week, or the meetup is gone. Null for people's own cancels. */
+  expired_reason?: 'no_answer' | 'meetup_closed' | null;
   created_at: string;
   requester: { nickname: string; verification_level: number } | null;
   post: { title: string; room?: RoomPreview | null } | null;
 };
 
-export type MyMeetup = { id: string; authorId: string; title: string; cityId: string; room: RoomPreview; role: 'host' | MeetupRequest['status'] | 'closed'; conversationId: string | null };
+export type MyMeetup = { id: string; authorId: string; title: string; cityId: string; room: RoomPreview; role: 'host' | MeetupRequest['status'] | 'unanswered' | 'closed'; conversationId: string | null };
 
 export type ProfileSummary = {
   cityId: string;
@@ -168,6 +171,20 @@ export async function uploadPostMedia(client: SupabaseClient, uploads: PostUploa
     if (uploaded.length) await client.storage.from('post-images').remove(uploaded).catch(() => {});
     throw error;
   }
+}
+
+// 사진 확인: the note photo goes to the private bucket under the author's own folder and is linked to the 렌트 post.
+// Only the author and an MFA admin can open it; the post itself only ever learns the review date.
+export async function submitListingPhotoCheck(client: SupabaseClient, userId: string, postId: string, image: { base64: string; mimeType: string }) {
+  if (image.mimeType !== 'image/webp') throw new Error('IMAGE_UNSUPPORTED');
+  const bytes = Uint8Array.from(atob(image.base64), (character) => character.charCodeAt(0)).buffer;
+  if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES) throw new Error('IMAGE_TOO_LARGE');
+  const path = `${userId}/${merchantEventId()}.webp`;
+  const bucket = client.storage.from('listing-checks');
+  const uploaded = await bucket.upload(path, bytes, { contentType: 'image/webp', upsert: false });
+  if (uploaded.error) throw new Error(uploaded.error.message);
+  const linked = await client.rpc('submit_listing_photo_check', { p_post_id: postId, p_path: path });
+  if (linked.error) { await bucket.remove([path]).catch(() => undefined); throw new Error(linked.error.message); }
 }
 
 export async function uploadPostImages(client: SupabaseClient, userId: string, images: PostDraftImage[]) {
@@ -360,7 +377,7 @@ export async function reportContent(
     details: details.trim() || null,
   });
   if (result.error) throw result.error;
-  if (targetType !== 'user') hideContent(viewerId, targetType, targetId);
+  if (targetType !== 'user' && targetType !== 'business') hideContent(viewerId, targetType, targetId);
   return result.data as string;
 }
 
@@ -756,7 +773,7 @@ export async function loadMyMeetups(client: SupabaseClient, userId: string): Pro
   const [owned, requested, rooms] = await Promise.all([
     client.from('posts').select(fields).eq('author_id', userId).eq('status', 'published')
       .not('room_preview', 'is', null).order('created_at', { ascending: false }),
-    client.from('meetup_requests').select(`status,ended_with_meetup,post:posts!meetup_requests_post_id_fkey(${fields})`)
+    client.from('meetup_requests').select(`status,expired_reason,ended_with_meetup,post:posts!meetup_requests_post_id_fkey(${fields})`)
       .eq('requester_id', userId).in('status', ['approved', 'pending', 'rejected', 'cancelled'])
       .order('status').order('created_at', { ascending: false }),
     client.from('conversations').select('id,group_post_id').eq('kind', 'group').eq('status', 'active'),
@@ -767,23 +784,23 @@ export async function loadMyMeetups(client: SupabaseClient, userId: string): Pro
   const roomIds = new Map((rooms.data ?? []).map((room) => [room.group_post_id, room.id]));
   type Row = { id: string; author_id: string; title: string; city_id: string; status: string; room_preview: RoomPreview | null };
   const entries = [
-    ...((owned.data ?? []) as unknown as Row[]).map((post) => ({ post, role: 'host' as const, endedWithMeetup: false })),
-    ...((requested.data ?? []) as unknown as { post: Row | null; status: MeetupRequest['status']; ended_with_meetup?: boolean }[])
-      .map(({ post, status, ended_with_meetup }) => ({ post, role: status, endedWithMeetup: ended_with_meetup === true })),
+    ...((owned.data ?? []) as unknown as Row[]).map((post) => ({ post, role: 'host' as const, unanswered: false, endedWithMeetup: false })),
+    ...((requested.data ?? []) as unknown as { post: Row | null; status: MeetupRequest['status']; expired_reason?: string | null; ended_with_meetup?: boolean }[])
+      .map(({ post, status, expired_reason, ended_with_meetup }) => ({ post, role: status, unanswered: status === 'cancelled' && expired_reason === 'no_answer', endedWithMeetup: ended_with_meetup === true })),
   ];
   // Ended meetups (host closed it, which cancels members, or a 칠링 past its end) read as 종료된 모임, not as the member's own cancellation.
   const now = Date.now();
-  const resolved = entries.flatMap(({ post, role, endedWithMeetup }) => {
+  const resolved = entries.flatMap(({ post, role, unanswered, endedWithMeetup }) => {
     if (post?.status !== 'published' || !post.room_preview) return [];
     const closed = post.room_preview.closed === true;
     const ended = chillingAvailability(post.room_preview, now) === 'ended';
-    const status: MyMeetup['role'] = (closed && (role === 'host' || role === 'approved' || role === 'cancelled')) || (ended && (role === 'host' || role === 'approved')) ? 'closed' : role;
+    const status: MyMeetup['role'] = (closed && (role === 'host' || role === 'approved' || role === 'cancelled')) || (ended && (role === 'host' || role === 'approved')) ? 'closed' : unanswered && !closed && !ended ? 'unanswered' : role;
     if (closed && status !== 'closed' && status !== 'rejected' && status !== 'cancelled') return [];
     // Mirrors private.can_read_conversation: the host, approved members, and members who were approved when the host ended it keep a read-only room.
     const readable = role === 'host' || role === 'approved' || (role === 'cancelled' && endedWithMeetup && closed);
     return [{ id: post.id, authorId: post.author_id, title: post.title, cityId: post.city_id, room: post.room_preview, role: status, conversationId: readable ? roomIds.get(post.id) ?? null : null }];
   });
-  const rank = (role: MyMeetup['role']) => role === 'closed' ? 2 : role === 'rejected' || role === 'cancelled' ? 1 : 0;
+  const rank = (role: MyMeetup['role']) => role === 'closed' ? 2 : role === 'rejected' || role === 'cancelled' || role === 'unanswered' ? 1 : 0;
   return resolved.sort((a, b) => rank(a.role) - rank(b.role));
 }
 
@@ -977,7 +994,8 @@ export async function editComment(client: SupabaseClient, commentId: string, bod
 
 // 제목·본문·선택한 사진만 고친다. 정렬 시각·조회수·해시태그는 컬럼 권한이 없어 클라이언트에서 닿지 않으므로
 // 수정해도 피드에서 끌어올려지지 않는다.
-export async function editPost(client: SupabaseClient, postId: string, patch: { title: string; body: string },
+// listingDetails rewrites the card together with the body that carries its first line; price is sent only when it changed.
+export async function editPost(client: SupabaseClient, postId: string, patch: { title: string; body: string; listingDetails?: ListingDetails; price?: number | null },
   replacement?: { userId: string; images: (PostDraftImage | { path: string })[] }, merchantId?: string) {
   if (replacement && replacement.images.length > MAX_POST_IMAGES) throw new Error('TOO_MANY_IMAGES');
   if (replacement?.images.some(image => 'path' in image && ((!merchantId && !image.path.startsWith(`${replacement.userId}/`))
@@ -989,7 +1007,8 @@ export async function editPost(client: SupabaseClient, postId: string, patch: { 
     p_merchant_id: merchantId, p_post_id: postId, p_title: patch.title.trim(), p_body: patch.body.trim(),
     ...(imagePaths ? { p_image_paths: imagePaths } : {}),
   }) : await client.from('posts')
-    .update({ title: patch.title.trim(), body: patch.body.trim(), ...(imagePaths ? { image_paths: imagePaths } : {}) })
+    .update({ title: patch.title.trim(), body: patch.body.trim(), ...(imagePaths ? { image_paths: imagePaths } : {}),
+      ...(patch.listingDetails ? { listing_details: patch.listingDetails } : {}), ...(patch.price !== undefined ? { price: patch.price } : {}) })
     .eq('id', postId).select('id').single();
   if (result.error) {
     // Only a definite server rejection permits deleting the newly uploaded files.

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import * as supabaseJs from '@supabase/supabase-js';
 import * as kakao from '../src/lib/kakao-auth.ts';
 import * as nickname from '../src/lib/nickname.ts';
 import * as chatIdentity from '../src/lib/chat-identity.ts';
@@ -16,6 +17,11 @@ const session = id => ({ access_token: `token-${id}`, user: { id, last_sign_in_a
 const profile = (id, patch = {}) => ({ id, nickname: `${id} 이웃`, city_id: 'vancouver', avatar_path: null, verification_level: 1,
   account_status: 'active', ai_safety_consent_at: '2026-10-11T18:00:00Z', ...patch });
 
+const signOuts = [];
+let signOutFails = false;
+// What the next refreshSession answers; by default the auth server rejects the refresh token.
+let refreshError = () => new supabaseJs.AuthApiError('Invalid Refresh Token: Refresh Token Not Found', 400, 'refresh_token_not_found');
+const refreshes = [];
 // Run AuthProvider's real restore/profile effects with controllable network ordering.
 function mount(initialSession = session('member')) {
   const state = [], reads = [], storage = new Map(); let index = 0, effects = [], tree, currentSession = initialSession, onAuthChange, authExpired;
@@ -39,7 +45,7 @@ function mount(initialSession = session('member')) {
     rpc: async (name, args) => name === 'change_profile_nickname' ? { data: { id: args.p_user_id, nickname: args.p_nickname }, error: null } : { error: null },
     auth: { getSession: async () => ({ data: { session: currentSession } }),
       onAuthStateChange(callback) { onAuthChange = callback; return { data: { subscription: { unsubscribe() {} } } }; },
-      startAutoRefresh() {}, stopAutoRefresh() {}, signOut: async () => { currentSession = null; onAuthChange('SIGNED_OUT', null); return {}; } },
+      startAutoRefresh() {}, stopAutoRefresh() {}, refreshSession: async () => { refreshes.push(1); await tick(); return { data: {}, error: refreshError() }; }, signOut: async options => { signOuts.push(options); if (signOutFails) return { error: new Error('offline') }; currentSession = null; onAuthChange('SIGNED_OUT', null); return {}; } },
   };
   const jsx = (type, props, key) => ({ type, props, key }), play = () => {};
   const imports = {
@@ -57,7 +63,7 @@ function mount(initialSession = session('member')) {
     '@/lib/account-security-device': { registerSecurityDevice: async () => {} }, '@/lib/invites': { claimRememberedInvite: async () => null }, '@/lib/linked-accounts': { clearLinkedSessions: async () => {} }, '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play }) },
     '@/lib/feed-data': { setBusinessImageSession }, '@/lib/chat-identity': chatIdentity, '@/lib/nickname': nickname, '@/lib/kakao-auth': kakao, '@/lib/contact': { CONTACT_EMAIL: 'fixture@example.invalid' },
     '@/lib/location-provider': { CommunityLocationProvider: 'CommunityLocationProvider' }, '@/lib/mock': { CITIES: [{ id: 'vancouver' }] },
-    '@/lib/supabase': { supabase, AUTH_EXPIRED_EVENT: 'authExpired' }, '@/lib/push-notifications': { unregisterPushDevice: async () => {} },
+    '@/lib/supabase': { supabase, AUTH_EXPIRED_EVENT: 'authExpired' }, '@supabase/supabase-js': supabaseJs, '@/lib/push-notifications': { unregisterPushDevice: async () => {} },
     '@/lib/trust': { shouldCelebrateVerificationUpgrade: () => false },
   };
   const exports = {};
@@ -69,7 +75,7 @@ function mount(initialSession = session('member')) {
   render();
   return { reads, render, nodes: () => nodes(tree), async settle() { for (let i = 0; i < 4; i++) { await tick(); render(); } return tree.props.value; },
     changeSession(next,event=next ? 'SIGNED_IN' : 'SIGNED_OUT') { currentSession = next; onAuthChange(event, next); return render(); },
-    expire() { authExpired(); render(); return tree; }, unmount() { state.forEach(hook => hook?.cleanup?.()); } };
+    async expire(times = 1) { for (let i = 0; i < times; i++) authExpired(); for (let i = 0; i < 6; i++) { await tick(); render(); } return tree; }, unmount() { state.forEach(hook => hook?.cleanup?.()); } };
 }
 const onboarding = harness => harness.nodes().find(node => node.type === 'ProfileOnboarding');
 
@@ -178,21 +184,70 @@ const loginReason = harness => { const panel = harness.nodes().find(node => node
 
 test('"로그인이 풀렸어요" is only for a session that really dropped, not for leaving on purpose', async context => {
   const lost = mount(); context.after(() => lost.unmount()); await lost.settle();
-  lost.expire(); assert.equal(loginReason(lost), '세션 만료', 'a live session rejected by the server');
-  lost.expire(); assert.equal(loginReason(lost), '세션 만료', 'later failed requests keep the notice up');
+  await lost.expire(); assert.equal(loginReason(lost), '세션 만료', 'a live session rejected by the server');
+  await lost.expire(); assert.equal(loginReason(lost), '세션 만료', 'later failed requests keep the notice up');
 
   const left = mount(); context.after(() => left.unmount()); let auth = await left.settle();
   await auth.signOut(); await left.settle();
-  left.expire(); assert.equal(loginReason(left), undefined, 'requests failing right after a direct logout');
+  await left.expire(); assert.equal(loginReason(left), undefined, 'requests failing right after a direct logout');
 
   const guest = mount(null); context.after(() => guest.unmount()); await guest.settle();
-  guest.expire(); assert.equal(loginReason(guest), undefined, 'a guest never had a session to lose');
+  await guest.expire(); assert.equal(loginReason(guest), undefined, 'a guest never had a session to lose');
 
   const back = mount(null); context.after(() => back.unmount()); await back.settle();
-  back.changeSession(session('member')); back.expire(); assert.equal(loginReason(back), '세션 만료', 'signing in arms the notice again');
+  back.changeSession(session('member')); await back.expire(); assert.equal(loginReason(back), '세션 만료', 'signing in arms the notice again');
 
   const deleting = mount(); context.after(() => deleting.unmount()); auth = await deleting.settle();
-  auth.expectSignOut(true); deleting.expire(); assert.equal(loginReason(deleting), undefined, 'account deletion invalidates its own session');
+  auth.expectSignOut(true); await deleting.expire(); assert.equal(loginReason(deleting), undefined, 'account deletion invalidates its own session');
   const failed = mount(); context.after(() => failed.unmount()); auth = await failed.settle();
-  auth.expectSignOut(true); auth.expectSignOut(false); failed.expire(); assert.equal(loginReason(failed), '세션 만료', 'deletion failed, the member is still signed in');
+  auth.expectSignOut(true); auth.expectSignOut(false); await failed.expire(); assert.equal(loginReason(failed), '세션 만료', 'deletion failed, the member is still signed in');
+});
+
+test('a stale token keeps the login when the refresh works or only the network failed', async context => {
+  const loginOpen = harness => harness.nodes().some(node => node.type === 'LoginPanel');
+  const keep = async (error, label) => {
+    refreshError = error; refreshes.length = 0; signOuts.length = 0;
+    const harness = mount(); context.after(() => harness.unmount()); await harness.settle();
+    await harness.expire(3);
+    assert.equal(refreshes.length, 1, `${label}: several 401s together refresh once`);
+    assert.equal(signOuts.length, 0, `${label}: the session stays`);
+    assert.equal(loginOpen(harness), false, `${label}: no login sheet`);
+  };
+  try {
+    await keep(() => null, 'refresh succeeded');
+    await keep(() => new supabaseJs.AuthRetryableFetchError('Network request failed', 0), 'offline after returning from the background');
+    await keep(() => new supabaseJs.AuthRetryableFetchError('Bad Gateway', 502), 'auth server hiccup');
+    await keep(() => new supabaseJs.AuthRefreshDiscardedError(), 'refresh raced another sign-in');
+    await keep(() => new supabaseJs.AuthApiError('Too many requests', 429, 'over_request_rate_limit'), 'rate limited');
+  } finally {
+    refreshError = () => new supabaseJs.AuthApiError('Invalid Refresh Token: Refresh Token Not Found', 400, 'refresh_token_not_found');
+  }
+  refreshes.length = 0; signOuts.length = 0;
+  const dead = mount(); context.after(() => dead.unmount()); await dead.settle();
+  await dead.expire(3);
+  assert.equal(refreshes.length, 1); assert.deepEqual(JSON.parse(JSON.stringify(signOuts)), [{ scope: 'local' }], 'a rejected refresh token signs out once');
+  assert.equal(loginReason(dead), '세션 만료');
+  refreshes.length = 0;
+  const guest = mount(null); context.after(() => guest.unmount()); await guest.settle();
+  await guest.expire(); assert.equal(refreshes.length, 0, 'a guest has nothing to refresh'); assert.equal(loginReason(guest), undefined);
+});
+
+test('logging out ends only this device session, not the member\'s other phones or the web', async context => {
+  const harness = mount(); context.after(() => harness.unmount()); const auth = await harness.settle();
+  signOuts.length = 0;
+  await auth.signOut();
+  assert.deepEqual(JSON.parse(JSON.stringify(signOuts)), [{ scope: 'local' }]);
+});
+
+test('sign out everywhere, the admin dashboard and the business web revoke every session of the account', async context => {
+  const harness = mount(); context.after(() => harness.unmount()); const auth = await harness.settle();
+  signOuts.length = 0;
+  // A failed revoke reports false, so settings stays and says so instead of leaving as if every session ended.
+  signOutFails = true;
+  try { assert.equal(await auth.signOut('global'), false); } finally { signOutFails = false; }
+  assert.equal(await auth.signOut('global'), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(signOuts)), [{ scope: 'global' }, { scope: 'global' }]);
+  const read = path => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+  for (const path of ['components/admin/admin-screen.tsx', 'components/admin/admin-mfa-gate.tsx', 'merchant-web/index.tsx']) assert.match(read(path), /signOut\('global'\)/, path);
+  assert.match(read('app/profile/settings.tsx'), /if \(!\(await signOut\('global'\)\)\)/, 'settings leaves only after every session is revoked');
 });

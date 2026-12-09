@@ -76,7 +76,7 @@ test('the combined screen includes its current-city catalog while backend rows a
   vm.runInNewContext(compile(`exports.run = () => { ${mapSource.slice(start, end)} return items; };`), {
     exports, useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, current: null, catalogItems: [discovery.discoveryPlace(place)], city: { id: place.cityId }, now: Date.now(), selectedFilters: [], query: '', days: [],
     hidden: () => false, discoveryEvent: () => null, discoveryEventOnDays: discovery.discoveryEventOnDays, mergeCityTop25: discovery.mergeCityTop25, discoveryMatches: discovery.discoveryMatches,
-    PRICE_FILTERS: discovery.PRICE_FILTERS, PLACE_SUBCATEGORIES: discovery.PLACE_SUBCATEGORIES, discoveryRefines: discovery.discoveryRefines, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null,
+    PLACE_STATUS: discovery.PLACE_STATUS, placeStatuses: discovery.placeStatuses, friendsScope: false, friendsResult: null, mineKey: '', PLACE_SUBCATEGORIES: discovery.PLACE_SUBCATEGORIES, discoveryRefines: discovery.discoveryRefines, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null,
   });
   assert.equal(exports.run().length, 1);
   assert.equal(exports.run()[0].sourceId, place.id);
@@ -150,7 +150,7 @@ test('a partner detail map target and its curated marker use the same normalized
   const start = mapSource.indexOf('  const placesRevision = '), end = mapSource.indexOf('  useEffect(() => {', start);
   assert.ok(start > 0 && end > start);
   const exports = {}, context = { exports, useMemo: fn => fn(), useCityPlacesRevision() {}, city: { id: route.params.cityId }, placeId: route.params.placeId,
-    getCityDiscoveryPlaces: () => [], getCityPlaces: () => [], discoveryPlace: discovery.discoveryPlace, DELIVERY_PARTNERS, deliveryPartnerPlace };
+    getCityDiscoveryPlaces: () => [], getCityPlaces: () => [], getCityServices: () => [], discoveryPlace: discovery.discoveryPlace, DELIVERY_PARTNERS, deliveryPartnerPlace };
   vm.runInNewContext(compile(`exports.run = () => { ${mapSource.slice(start, end)} return { targetId, targetItem, catalogItems }; };`), context);
   const result = exports.run();
   assert.equal(result.targetId, expected.id);

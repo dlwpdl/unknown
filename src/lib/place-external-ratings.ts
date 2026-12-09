@@ -34,11 +34,12 @@ function validRating(rating: ExternalPlaceRating): boolean {
 
 }
 
-export function replaceExternalPlaceRatings(value: unknown): boolean {
-  if (!Array.isArray(value) || value.length > 4000 || !value.every(validRating)) return false;
+/** Replaces every rating, or with `cityId` only that city's (a one-city catalog slice carries only its own). */
+export function replaceExternalPlaceRatings(value: unknown, cityId?: string): boolean {
+  if (!Array.isArray(value) || value.length > 4000 || !value.every(validRating) || (cityId !== undefined && value.some(row => row.cityId !== cityId))) return false;
   const identities = value.map(row => `${row.cityId}/${row.placeId}/${row.provider}`);
   if (new Set(identities).size !== identities.length) return false;
-  ratingsSnapshot = value;
+  ratingsSnapshot = cityId === undefined ? value : [...ratingsSnapshot.filter(row => row.cityId !== cityId), ...value];
   return true;
 }
 

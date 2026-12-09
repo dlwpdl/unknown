@@ -30,13 +30,13 @@ function updateGate({ dev = false, os = 'ios', environment = 'bare', build = '61
       useEffect(callback, deps) { const index = hook++, old = hooks[index]; if (!same(old?.deps, deps)) { old?.cleanup?.(); hooks[index] = { deps }; pending.push(() => { hooks[index].cleanup = callback(); }); } },
     },
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
-    'expo-application': { nativeBuildVersion: build },
+    'expo-application': { nativeBuildVersion: build, nativeApplicationVersion: '1.7.0' },
     'expo-constants': { __esModule: true, default: { executionEnvironment: environment }, ExecutionEnvironment: { StoreClient: 'storeClient' } },
     'expo-splash-screen': { hideAsync: async () => {} },
-    'react-native': { Platform: { OS: os }, AppState: { currentState: 'active', addEventListener: (_, callback) => { listeners.push(callback); return { remove() {} }; } }, Modal: 'Modal', View: 'View', StyleSheet: { create: value => value } },
+    'react-native': { Platform: { OS: os }, AppState: { currentState: 'active', addEventListener: (_, callback) => { listeners.push(callback); return { remove() {} }; } }, Modal: 'Modal', View: 'View', ScrollView: 'ScrollView', Image: 'Image', StyleSheet: { create: value => value } },
     '@/constants/theme': { Spacing: { three: 12 } }, '@/hooks/use-theme': { useTheme: () => ({}) },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play() {} }) },
-    '@/lib/app-update': { requiresAppUpdate }, '@/lib/launch-state': { markLaunchSettled() {} }, '@/components/launch-moment': { LaunchMoment: 'LaunchMoment' }, '@/components/state-card': { StateCard: 'StateCard' },
+    '@/lib/app-update': { requiresAppUpdate }, '@/lib/launch-state': { markLaunchSettled() {} }, '@/components/launch-moment': { LaunchMoment: 'LaunchMoment' }, '@/components/themed-text': { ThemedText: 'ThemedText' }, '@/components/raised-action-button': { RaisedActionButton: 'RaisedActionButton' },
     '@/lib/supabase': { supabase: client(true) },
     '@supabase/supabase-js': { createClient: (_url, _key, options) => { publicClientOptions.push(options); return client(); } },
   };
@@ -58,7 +58,8 @@ function updateGate({ dev = false, os = 'ios', environment = 'bare', build = '61
     if (intro()?.props.ready) { intro().props.onComplete(); await render(); }
   };
   const nodes = node => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
-  return { render, modal, intro, publicClientOptions, title: () => nodes(tree).find(node => node.type === 'StateCard')?.props.title, requests: () => requests,
+  return { render, modal, intro, publicClientOptions, title: () => nodes(tree).find(node => node.props?.accessibilityRole === 'header')?.props.children,
+    text: () => nodes(tree).filter(node => node.type === 'ThemedText').map(node => node.props.children), action: () => nodes(tree).find(node => node.type === 'RaisedActionButton')?.props, requests: () => requests,
     holdPolicy() { policyPending = true; },
     async completePolicy(nextMinimum = minimum, failed = false) { minimum = nextMinimum; failure = failed; policyPending = false; for (const reply of policyReplies.splice(0)) reply(); await render(); },
     async foreground(nextMinimum = minimum) { minimum = nextMinimum; for (const state of ['background','active']) for (const callback of listeners) callback(state); await render(); } };
@@ -71,6 +72,7 @@ for (const options of [{ dev: true }, { environment: 'storeClient' }, { os: 'web
 });
 test('release binaries remain blocked at startup and when the minimum rises in the foreground', async () => {
   const old = updateGate(); await old.render(); assert.equal(old.title(), '새 버전으로 업데이트해 주세요'); assert.equal(old.requests(), 1);
+  assert.equal(old.action().label, 'App Store에서 업데이트'); assert.ok(old.text().includes('지금 버전 1.7.0'));
   const current = updateGate({ build: '64' }); await current.render(); assert.equal(current.modal().props.visible, false);
   await current.foreground(65); assert.equal(current.title(), '새 버전으로 업데이트해 주세요'); assert.equal(current.requests(), 2);
 });

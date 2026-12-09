@@ -14,6 +14,7 @@ import {
   pinJustPosted,
   todayRowsAfter,
   writeFabOverIntro,
+  writeFabScroll,
 } from '../src/lib/feed-data.ts';
 import { contentAdPosition } from '../src/lib/content-ad-placement.ts';
 
@@ -301,4 +302,33 @@ test('the write button steps aside only while the top cards reach its spot', () 
   assert.equal(writeFabOverIntro({ ...place, introHeight: 300, offset: 0 }), false, 'a short header never hides it');
   assert.equal(writeFabOverIntro({ ...place, introHeight: 640, offset: -60 }), false, 'pull-to-refresh bounce keeps it');
   assert.equal(writeFabOverIntro({ ...place, viewport: 0, introHeight: 800, offset: 0 }), false, 'before layout it stays');
+});
+
+test('the write button steps away while the list is read downward and comes back on the way up (QA B8·H42-3)', () => {
+  const walk = offsets => offsets.reduce((state, offset) => writeFabScroll(state, offset), { away: false, turn: 0 });
+  assert.equal(walk([4, 12, 20]).away, false, 'a nudge under the slack keeps it');
+  assert.equal(walk([10, 40]).away, true, 'reading down hides it');
+  assert.equal(walk([10, 40, 400, 390]).away, true, 'a small wobble back stays hidden');
+  assert.equal(walk([10, 40, 400, 360]).away, false, 'scrolling back up brings it back');
+  assert.equal(walk([10, 40, 400, 360, 340, 360]).away, false, 'the turning point follows the way up');
+  assert.equal(walk([10, 40, 400, 360, 340, 380]).away, true, 'and down again hides it');
+  assert.equal(walk([10, 40, 400, -30]).away, false, 'the top and pull-to-refresh always show it');
+});
+
+test('a next feed page asks profiles only for authors this viewer has not read yet', async () => {
+  const asked = [];
+  let viewer = 'me';
+  const client = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: viewer } } } }) },
+    from: () => ({ select: () => ({ in: (_, ids) => { asked.push(ids.join()); return { retry: () => Promise.resolve({ error: null, data: ids.filter(id => id !== 'gone').map(id => ({ id, avatar_path: `${id}/a.jpg` })) }) }; } }) }),
+    storage: { from: () => ({ createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: `signed:${path}` })) }) }) },
+  };
+  await attachAuthorPhotos(client, [{ id: 'a', author: { id: 'k1' } }, { id: 'b', author: { id: 'gone' } }]);
+  const next = await attachAuthorPhotos(client, [{ id: 'c', author: { id: 'k1' } }, { id: 'd', author: { id: 'k2' } }, { id: 'e', author: { id: 'gone' } }]);
+  assert.deepEqual(asked, ['k1,gone', 'k2'], 'known authors, with or without a photo, are not asked again');
+  assert.equal(next[0].author.avatarUrl, 'signed:k1/a.jpg', 'a remembered author still shows the photo');
+  assert.equal(next[2].author.avatarUrl, undefined, 'an author the rules left out keeps the first letter');
+  viewer = 'someone-else';
+  await attachAuthorPhotos(client, [{ id: 'f', author: { id: 'k1' } }]);
+  assert.deepEqual(asked.at(-1), 'k1', 'another account reads for itself');
 });

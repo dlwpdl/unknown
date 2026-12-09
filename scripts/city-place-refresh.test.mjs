@@ -137,9 +137,9 @@ test('storage that cannot read or write keeps the downloaded catalog in memory w
   await refresh(broken, fetch, () => false, afterPublication + 16 * 60_000);
   assert.equal(calls, 1); assert.equal(applied.length, 1);
 });
-function nativeStorage(os, saved = { 'gling.city-places.v1': 'from-1.5.1' }) {
-  const files = new Map(), crash = { write: false };
-  let storage = null;
+function nativeStorage(os, cityId = 'vancouver', saved = { 'gling.city-places.v1': 'from-1.6.0' }) {
+  const files = new Map([['gling-city-places.json', 'whole catalog from 1.6.0']]), crash = { write: false }, calls = [];
+  let refresh = null;
   const asyncStorage = { getItem: async key => saved[key] ?? null, setItem: async () => {}, removeItem: async key => { delete saved[key]; } };
   const imports = {
     '@react-native-async-storage/async-storage': { __esModule: true, default: asyncStorage },
@@ -147,30 +147,50 @@ function nativeStorage(os, saved = { 'gling.city-places.v1': 'from-1.5.1' }) {
       constructor(dir, name) { assert.equal(dir, 'cache'); this.name = name; }
       get exists() { return files.has(this.name); } async text() { return files.get(this.name); }
       async write(value) { files.set(this.name, crash.write ? value.slice(0, 10) : value); if (crash.write) throw new Error('killed mid-write'); }
-      async move(to, { overwrite }) { assert.equal(overwrite, true); files.set(to.name, files.get(this.name)); files.delete(this.name); } } },
+      async move(to, { overwrite }) { assert.equal(overwrite, true); files.set(to.name, files.get(this.name)); files.delete(this.name); }
+      delete() { files.delete(this.name); } } },
     react: { useCallback: callback => callback, useSyncExternalStore: () => 0 },
     'react-native': { Platform: { OS: os }, AppState: { addEventListener: () => ({ remove() {} }) } },
     'expo-router': { useFocusEffect: effect => effect() },
-    '@/lib/city-places': {}, '@/lib/supabase': {},
-    '@/lib/city-place-refresh': { refreshCityPlaces: value => { storage = value; return Promise.resolve(); } },
+    '@/lib/city-places': {},
+    '@/lib/supabase': { supabase: { rpc: (name, args) => ({ abortSignal: async () => { calls.push([name, args]); return { data: { cities: {} }, error: null }; } }) } },
+    '@/lib/city-place-refresh': { refreshCityPlaces: (...args) => { refresh = args; return Promise.resolve(); } },
   };
   const source = readFileSync(new URL('../src/hooks/use-city-places.ts', import.meta.url), 'utf8');
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText, { exports, require: name => imports[name] });
-  exports.useCityPlacesRevision();
-  return { storage, asyncStorage, saved, crash, file: () => files.get('gling-city-places.json') };
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText, { exports, require: name => imports[name], setTimeout, clearTimeout, AbortController,
+    // The saved city is read once the opened screen has drawn; here that is at once.
+    requestIdleCallback: run => { run(); return 1; }, cancelIdleCallback() {} });
+  exports.useCityPlacesRevision(cityId);
+  return { refresh, storage: refresh?.[0], asyncStorage, saved, crash, calls, files, file: key => files.get(`${key}.json`) };
 }
-test('native apps keep the catalog in a cache file and take over the AsyncStorage copy older versions left', async () => {
-  const app = nativeStorage('ios');
+test('native apps keep each city in its own cache file and drop the whole catalog older versions kept', async () => {
+  const app = nativeStorage('ios'), key = 'gling.city-places.v2.vancouver';
+  assert.equal(app.refresh[4], key);
   assert.notEqual(app.storage, app.asyncStorage);
-  assert.equal(await app.storage.getItem('gling.city-places.v1'), 'from-1.5.1');
-  await app.storage.setItem('gling.city-places.v1', 'x'.repeat(3_000_000));
-  assert.equal(app.file().length, 3_000_000); assert.deepEqual(app.saved, {});
-  assert.equal((await app.storage.getItem('gling.city-places.v1')).length, 3_000_000);
-  // A write cut short only touches the temporary file; the last good catalog stays readable.
+  // The whole-catalog copy is not read: the city downloads once on its first visit after the update.
+  assert.equal(await app.storage.getItem(key), null);
+  await app.storage.setItem(key, 'x'.repeat(3_000_000));
+  assert.equal(app.file(key).length, 3_000_000);
+  assert.ok(!app.files.has('gling-city-places.json')); assert.deepEqual(app.saved, {});
+  assert.equal((await app.storage.getItem(key)).length, 3_000_000);
+  // A write cut short only touches the temporary file; the last good copy stays readable.
   app.crash.write = true;
-  await assert.rejects(app.storage.setItem('gling.city-places.v1', '{"new":true}'));
-  assert.equal((await app.storage.getItem('gling.city-places.v1')).length, 3_000_000);
+  await assert.rejects(app.storage.setItem(key, '{"new":true}'));
+  assert.equal((await app.storage.getItem(key)).length, 3_000_000);
+  // Another city is a separate file.
+  app.crash.write = false;
+  await app.storage.setItem('gling.city-places.v2.toronto', '{"toronto":true}');
+  assert.equal(app.file('gling.city-places.v2.toronto'), '{"toronto":true}');
+  assert.equal((await app.storage.getItem(key)).length, 3_000_000);
   const web = nativeStorage('web');
   assert.equal(web.storage, web.asyncStorage);
+});
+
+test('the app downloads only the city on screen, and nothing without a city', async () => {
+  const app = nativeStorage('android', 'toronto');
+  assert.deepEqual(await app.refresh[1](), { cities: {} });
+  assert.equal(JSON.stringify(app.calls), JSON.stringify([['get_city_place_catalog_city', { p_city_id: 'toronto' }]]));
+  assert.equal(app.refresh[4], 'gling.city-places.v2.toronto');
+  assert.equal(nativeStorage('ios', '').refresh, null);
 });
