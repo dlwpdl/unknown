@@ -39,30 +39,27 @@ export function SegmentSwitch<T extends string>({ choices, value, onSelect, disa
   const { play } = useInteractionFeedback();
   const reducedMotion = useReducedMotion();
   const selectedIndex = Math.max(0, choices.findIndex(choice => choice.value === value));
-  // Tabs size to their labels, so the pill follows each measured tab instead of equal thirds.
-  const [tabs, setTabs] = useState<{ x: number; width: number }[]>([]);
+  const [width, setWidth] = useState(0);
   const [position] = useState(() => new Animated.Value(selectedIndex));
-  const measured = choices.every((_, index) => tabs[index]);
-  const inputRange = choices.map((_, index) => index);
+  const tabWidth = (width - 4 * (choices.length + 1)) / choices.length;
 
   useEffect(() => {
     if (reducedMotion) position.setValue(selectedIndex);
-    else Animated.spring(position, { toValue: selectedIndex, damping: 16, stiffness: 260, mass: 0.8, useNativeDriver: false }).start();
+    else Animated.spring(position, { toValue: selectedIndex, damping: 16, stiffness: 260, mass: 0.8, useNativeDriver: true }).start();
   }, [position, reducedMotion, selectedIndex]);
 
-  return <GlassSurface tone="control" clay="tray" interactive style={styles.glass}><View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel}
+  return <GlassSurface tone="control" clay="tray" interactive style={styles.glass}><View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel} onLayout={event => setWidth(event.nativeEvent.layout.width)}
     style={styles.row}>
-    {measured && value != null && <Animated.View pointerEvents="none" style={[styles.selection, {
+    {width > 0 && value != null && <Animated.View pointerEvents="none" style={[styles.selection, {
+      width: tabWidth,
       backgroundColor: clay ? 'transparent' : theme.accent,
-      left: choices.length > 1 ? position.interpolate({ inputRange, outputRange: choices.map((_, index) => tabs[index].x) }) : tabs[0].x,
-      width: choices.length > 1 ? position.interpolate({ inputRange, outputRange: choices.map((_, index) => tabs[index].width) }) : tabs[0].width,
+      transform: [{ translateX: position.interpolate({ inputRange: [0, choices.length - 1], outputRange: [0, (tabWidth + 4) * (choices.length - 1)] }) }],
     }]}>{clay && <ClayPillFill kind="on" />}</Animated.View>}
-    {choices.map((choice, index) => <Pressable lens analyticsId={analyticsId} key={choice.value}
-      onLayout={event => { const { x, width } = event.nativeEvent.layout; setTabs(current => { const next = [...current]; next[index] = { x, width }; return next; }); }}
+    {choices.map(choice => <Pressable lens analyticsId={analyticsId} key={choice.value}
       accessibilityRole="tab" accessibilityState={{ selected: choice.value === value, disabled }} disabled={disabled}
       onPress={() => { play('reaction'); onSelect(choice.value); }}
       style={({ pressed }) => [styles.tab, { opacity: pressed ? 0.8 : 1 }]}>
-      <ThemedText type="smallBold" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[Typography.menu, { color: choice.value === value ? theme.accentInk : theme.text, textAlign: 'center' }]}>
+      <ThemedText type="smallBold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={[Typography.menu, { color: choice.value === value ? theme.accentInk : theme.text, textAlign: 'center' }]}>
         {choice.label}
       </ThemedText>
     </Pressable>)}
@@ -72,7 +69,7 @@ export function SegmentSwitch<T extends string>({ choices, value, onSelect, disa
 const styles = StyleSheet.create({
   glass: { flex: 1, borderRadius: 12 },
   row: { flex: 1, flexDirection: 'row', padding: 4, gap: 4, borderRadius: 12 },
-  selection: { position: 'absolute', top: 4, bottom: 4, borderRadius: 9 },
-  // Each tab starts at its label width and shares the spare room, so a longer label (정기모임) is never cut while the row fits.
-  tab: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, paddingHorizontal: 8 },
+  selection: { position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 9 },
+  // Equal thirds whatever the label length. The meetups tab gives the switch about 200pt beside its buttons, so 정기모임 shrinks a little instead of cutting (QA meetups-chip-cut).
+  tab: { flex: 1, flexBasis: 0, minWidth: 0, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, paddingHorizontal: 4 },
 });
