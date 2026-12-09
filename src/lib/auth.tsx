@@ -495,7 +495,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
   const value = useMemo<AuthValue>(
     () => ({
       level,
-      me: { id: session?.user.id ?? 'me', nickname: activeProfile?.nickname ?? socialNickname ?? tr('밴쿠버뉴비'), photoUri: activeProfile ? profilePhotoUri : socialPhoto, cityId: activeProfile?.city_id },
+      me: { id: session?.user.id ?? 'me', nickname: activeProfile?.nickname ?? socialNickname ?? tr('밴쿠버뉴비'), photoUri: profilePhotoUri, cityId: activeProfile?.city_id },
       isAuthed: level >= 1,
       isVerified: trustLevel >= 2,
       trustLevel,
