@@ -29,7 +29,7 @@ const openFilters = (view, tree) => { nodes(tree).find(node => node.props?.acces
 const control = (tree, label) => { const result = nodes(tree).find(node => node.props?.accessibilityLabel === label || node.type === 'Pressable' && text(node).trim() === label); assert.ok(result, `Missing control: ${label}`); return result; };
 
 // Render the actual route and run its handlers; only native/external services are replaced.
-function mount({ cities = [], routeParams = {}, light = false, reduced = false, places = [], business = {}, origin = { latitude: 49.25, longitude: -122.86 }, registryReady = true, onClose, loadWebshops = async () => [], loadLinks = async () => ({}), loadPhotos = async () => ({}), loadSaves = async () => null, loadScope = async () => ({ places: new Map(), friendCount: 0 }) } = {}) {
+function mount({ cities = [], routeParams = {}, light = false, reduced = false, places = [], services = [], business = {}, origin = { latitude: 49.25, longitude: -122.86 }, registryReady = true, onClose, loadWebshops = async () => [], loadLinks = async () => ({}), loadPhotos = async () => ({}), loadSaves = async () => null, loadScope = async () => ({ places: new Map(), friendCount: 0 }) } = {}) {
   const routes = [], state = [], feedback = [], alerts = [], memoValues = [], cityMemos = [], effects = [], focusEffects = [], chosenCities = [], compass = { watches: [], removed: 0 }, savedEntry = { targets: [], state: null };
   // useMemo/useCallback keep their value while the dependencies stay the same, like React; only CityMap renders keep that memory.
   let index = 0, memoSlot = 0, memos = null, focused = true, viewer = 'guest', city = { id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver' };
@@ -68,7 +68,7 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
     '@/hooks/use-content-visibility': { useContentVisibility: () => neverHidden },
     '@/lib/auth': { useAuth: () => ({ isAuthed: viewer !== 'guest', me: { id: viewer }, promptLogin() {} }) },
     '@/lib/community-city': { useCommunityCity: () => ({ city, selectCity: async next => { chosenCities.push(next.id); return true; } }) },
-    '@/lib/discovery': discovery, '@/lib/discovery-sort': discoverySort, '@/lib/post-maps': postMaps, '@/lib/city-places': { getCityDiscoveryPlaces: () => places }, '@/lib/city-top25': { cityTop25Recommendations: () => [] }, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 }, '@/lib/discovery-data': { loadDiscoveryPosts: async () => ({ items: [], cursor: null, hasMore: false }) }, '@/lib/feed-data': {},
+    '@/lib/discovery': discovery, '@/lib/discovery-sort': discoverySort, '@/lib/post-maps': postMaps, '@/lib/city-places': { getCityDiscoveryPlaces: () => places, getCityServices: () => services }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: list => list[0]?.subs[0] ?? null, serviceMidOf: () => null }, '@/lib/city-top25': { cityTop25Recommendations: () => [] }, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 }, '@/lib/discovery-data': { loadDiscoveryPosts: async () => ({ items: [], cursor: null, hasMore: false }) }, '@/lib/feed-data': {},
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play }) }, '@/lib/location': location, '@/lib/supabase': { supabase: {} },
     '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [], hasMore: false }) }, '@/lib/public-web': { loadPublicFestivals: async () => ({ events: [] }) }, '@/components/post-ad-label': {}, '@/lib/hashtags': { hasAdLabel: () => false },
     '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' },
@@ -81,6 +81,24 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
   vm.runInNewContext(code, { exports, Date, AbortController, setTimeout, clearTimeout, require: name => { if (name.startsWith('@/assets/')) return name; assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } });
   return { render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
 }
+
+test('생활 서비스 opens price comparison in the sheet, hides pins and turns off with 전체', () => {
+  const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['hair'], prices: [] };
+  const view = mount({ services: [service] }); let tree = view.render();
+  const chip = () => control(tree, '생활 서비스');
+  assert.equal(chip().props.accessibilityState.selected, false);
+  assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
+  chip().props.onPress(); tree = view.render();
+  assert.equal(chip().props.accessibilityState.selected, true);
+  assert.equal(control(tree, '전체').props.accessibilityState.selected, false);
+  assert.ok(nodes(tree).some(node => node.type === 'ServiceCompare'));
+  assert.ok(nodes(tree).some(node => node.type === 'ServiceRefineChips'));
+  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 0, 'pins step aside while prices are compared');
+  control(tree, '전체').props.onPress(); tree = view.render();
+  assert.equal(chip().props.accessibilityState.selected, false);
+  assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
+  assert.ok(view.feedback.length >= 2);
+});
 
 test('main categories toggle independently and event dates belong to the festival category', () => {
   const view = mount(); let tree = view.render();
@@ -381,9 +399,15 @@ test('coming back to the map refreshes quietly; only a view with nothing to show
   assert.ok(!covered(tree));
   assert.ok(emptyCard(tree));
   view.readResults(); tree = view.render();
-  assert.ok(!covered(tree), 'a refocus of the same view keeps the map uncovered while it refreshes');
-  assert.equal(emptyCard(tree), undefined, 'the empty card still waits for the refresh like before');
-  await new Promise(setImmediate); tree = view.render();
+  assert.ok(emptyCard(tree), 'back within a minute keeps what was loaded without asking again (owner 2026-12-08 back-button lag)');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 61_000;
+  try {
+    view.readResults(); tree = view.render();
+    assert.ok(!covered(tree), 'a later refocus of the same view keeps the map uncovered while it refreshes');
+    assert.equal(emptyCard(tree), undefined, 'the empty card still waits for the refresh like before');
+    await new Promise(setImmediate); tree = view.render();
+  } finally { Date.now = realNow; }
   assert.ok(emptyCard(tree));
   control(tree, '카페').props.onPress(); tree = view.render();
   assert.ok(!covered(tree), 'a chip tap filters what is already loaded, so nothing waits under the loader (owner 2026-12-06 lag)');

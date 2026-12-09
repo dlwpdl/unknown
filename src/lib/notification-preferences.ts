@@ -184,15 +184,18 @@ export const settingRowShown = (preferences: Pick<NotificationPreferences, 'swit
 export function settingState(preferences: Pick<NotificationPreferences, NotificationCategory | 'push_enabled' | 'push_muted'>, row: SettingRow) {
   const app = !!row.locked || row.keys.every(key => preferences[key] !== false);
   const push = app && (!!row.locked || row.keys.every(key => !preferences.push_muted.includes(key)));
-  return { app, push, pushDisabled: !!row.locked || !app || !preferences.push_enabled };
+  return { app, push, pushDisabled: !!row.locked || !preferences.push_enabled };
 }
 
-/** The exact patch a pill writes: app pills write the category booleans, push pills write only push_muted. */
-export function settingPatch(preferences: Pick<NotificationPreferences, 'push_muted'>, row: SettingRow, channel: 'app' | 'push', value: boolean): Partial<NotificationPreferences> {
+/**
+ * The patch one per-type push switch writes (owner 2026-12-07, A): off adds the row to push_muted, on removes it.
+ * Turning on also switches back on any category boolean an older app's 앱 pill turned off, so the alert can ring again.
+ */
+export function settingPatch(preferences: Pick<NotificationPreferences, NotificationCategory | 'push_muted'>, row: SettingRow, value: boolean): Partial<NotificationPreferences> {
   if (row.locked) return {};
-  if (channel === 'app') return Object.fromEntries(row.keys.map(key => [key, value])) as Partial<NotificationPreferences>;
   const others = preferences.push_muted.filter(key => !(row.keys as string[]).includes(key));
-  return { push_muted: value ? others : [...others, ...row.keys] };
+  if (!value) return { push_muted: [...others, ...row.keys] };
+  return { ...Object.fromEntries(row.keys.filter(key => preferences[key] === false).map(key => [key, true])), push_muted: others };
 }
 
 export const PUSH_PROMPT_EVENT = 'pushPromptRequested';

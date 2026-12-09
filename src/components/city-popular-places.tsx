@@ -1,6 +1,6 @@
 import { useLanguage } from '@/hooks/use-language';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Pressable } from '@/components/analytics-controls';
@@ -42,7 +42,7 @@ export function NearbyPlacesLocation({ location, analyticsId }: { location: Curr
 export function CityPopularPlaces({ cityId, page = 0 }: { cityId: string; page?: number }) {
   const { tr } = useLanguage(), { fontScale } = useWindowDimensions(), large = fontScale > 1.2;
   const router = useRouter(), { play } = useInteractionFeedback();
-  useCityPlacesRevision(cityId);
+  const placesRevision = useCityPlacesRevision(cityId);
   const city = CITIES.find(item => item.id === cityId), location = useCurrentLocation(cityId, !!city);
   const [signals, setSignals] = useState<{ cityId: string; ids: string[] }>({ cityId: '', ids: [] });
   useEffect(() => {
@@ -52,8 +52,9 @@ export function CityPopularPlaces({ cityId, page = 0 }: { cityId: string; page?:
     loadCityPlaceSignals(supabase, cityId).then(ids => { if (active) setSignals({ cityId, ids }); }, () => {});
     return () => { active = false; };
   }, [city, cityId]);
-  const places = city ? getCityDiscoveryPlaces(cityId).filter(place => place.cityId === cityId) : [];
-  const ranked = rankPlacesByDistance(places, location.fix);
+  // The today list redraws on every scroll and post change; rank the city's places only when the places or the location fix change.
+  const places = useMemo(() => { void placesRevision; return city ? getCityDiscoveryPlaces(cityId).filter(place => place.cityId === cityId) : []; }, [city, cityId, placesRevision]);
+  const ranked = useMemo(() => rankPlacesByDistance(places, location.fix), [places, location.fix]);
   // "내 위치로 보기" asked for nearest first; otherwise places members actually go to lead.
   const preview = (ranked.some(row => row.distance !== null) ? ranked : preferVisitedPlaces(ranked, signals.cityId === cityId ? signals.ids : [])).slice(page * 3, page * 3 + 3);
   const ratings = usePlaceReviewSummaries(cityId, preview.map(row => row.place.id));

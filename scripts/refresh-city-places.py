@@ -169,6 +169,10 @@ def build_catalog(seed, elements, now):
         if 'regionalPlaces' in city: result['cities'][city_id]['regionalPlaces'] = regional_places
         if 'extraPlaces' in city: result['cities'][city_id]['extraPlaces'] = extra_places
         if 'morePlaces' in city: result['cities'][city_id]['morePlaces'] = more_places
+        # 생활 서비스 (1.8.1) is loaded by scripts/publish-city-services.py; the daily refresh carries it unchanged.
+        if 'services' in city:
+            if not isinstance(city['services'], list): raise ValueError('INVALID_CITY_SERVICES')
+            result['cities'][city_id]['services'] = city['services']
         for field in ['recommendations', *[f for f in ['diningRecommendations', 'extraRecommendations', 'moreRecommendations'] if f in city]]:
             picks = city.get(field, [])
             if not isinstance(picks, list) or len(picks) > {'diningRecommendations': 200, 'extraRecommendations': 300, 'moreRecommendations': 4500}.get(field, 50): raise ValueError('CITY_RECOMMENDATIONS_NOT_VERIFIED')
@@ -339,7 +343,7 @@ def main():
         for field in ['photoCatalog', 'externalRatings']:
             if field not in seed and field in previous: seed[field] = deepcopy(previous[field])
         for city_id, city in seed['cities'].items():
-            for field in ['regionalPlaces', 'regionalPhotos', 'extraPlaces', 'extraRecommendations', 'extraPhotos', 'morePlaces', 'moreRecommendations', 'morePhotos']:
+            for field in ['regionalPlaces', 'regionalPhotos', 'extraPlaces', 'extraRecommendations', 'extraPhotos', 'morePlaces', 'moreRecommendations', 'morePhotos', 'services']:
                 if field not in city and field in previous['cities'][city_id]: city[field] = deepcopy(previous['cities'][city_id][field])
             known = {p['id'] for p in city['places']}
             city['places'] += [p for p in previous['cities'][city_id]['places'] if p['id'] not in known]

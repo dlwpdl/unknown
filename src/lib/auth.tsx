@@ -2,7 +2,7 @@ import { t as sourceCopy } from '@/i18n/ko';
 import { useLanguage } from '@/hooks/use-language';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Session } from '@supabase/supabase-js';
+import { isAuthApiError, isAuthSessionMissingError, type AuthError, type Session } from '@supabase/supabase-js';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -85,6 +85,12 @@ export function useAuth(): AuthValue {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used within AuthProvider');
   return ctx;
+}
+
+// Only the auth server rejecting the refresh token (or the session already being gone) ends a login. Network drops
+// (AuthRetryableFetchError), rate limits, non-JSON replies and a refresh raced by another sign-in/out (AuthRefreshDiscardedError) keep it.
+export function isDeadSession(error: AuthError) {
+  return isAuthSessionMissingError(error) || (isAuthApiError(error) && [400, 401, 403].includes(error.status ?? 0));
 }
 
 export function AuthProvider({ children, publicPage = false }: { children: ReactNode; publicPage?: boolean }) {
@@ -193,17 +199,28 @@ export function AuthProvider({ children, publicPage = false }: { children: React
     };
   }, []);
 
-  // A request that came back unauthenticated means the stored session is dead: clear it locally
-  // and open the login sheet immediately instead of showing a generic failure.
+  // A request that came back unauthenticated may only carry a stale token, e.g. when the app returns from the background
+  // on a flaky network and the token refresh has not gone through yet. Refresh once before treating the session as dead:
+  // a new token or a network failure keeps the login; only a rejected refresh token clears it and opens the login sheet.
+  const authCheck = useRef(false);
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(AUTH_EXPIRED_EVENT, () => {
-      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-      setAuthError(null);
-      // The login still opens either way; only a session that really dropped says so. Several failed requests can land together, so keep the notice once it is up.
-      if (memberSession.current) setReason(sourceCopy.auth.sessionExpired);
-      else setReason(current => current === sourceCopy.auth.sessionExpired ? current : undefined);
-      memberSession.current = false;
-      setVisible(true);
+      // Several failed requests can land together; one check answers them all.
+      if (authCheck.current) return;
+      authCheck.current = true;
+      void (async () => {
+        if ((await supabase.auth.getSession()).data.session) {
+          const { error } = await supabase.auth.refreshSession();
+          if (!error || !isDeadSession(error)) return;
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        }
+        setAuthError(null);
+        // A guest just gets the login; only a session that really dropped says so. Keep the notice once it is up.
+        if (memberSession.current) setReason(sourceCopy.auth.sessionExpired);
+        else setReason(current => current === sourceCopy.auth.sessionExpired ? current : undefined);
+        memberSession.current = false;
+        setVisible(true);
+      })().catch(() => {}).finally(() => { authCheck.current = false; });
     });
     return () => listener.remove();
   }, []);
@@ -478,7 +495,7 @@ export function AuthProvider({ children, publicPage = false }: { children: React
   const value = useMemo<AuthValue>(
     () => ({
       level,
-      me: { id: session?.user.id ?? 'me', nickname: activeProfile?.nickname ?? socialNickname ?? tr('밴쿠버뉴비'), photoUri: activeProfile ? profilePhotoUri ?? socialPhoto : socialPhoto, cityId: activeProfile?.city_id },
+      me: { id: session?.user.id ?? 'me', nickname: activeProfile?.nickname ?? socialNickname ?? tr('밴쿠버뉴비'), photoUri: activeProfile ? profilePhotoUri : socialPhoto, cityId: activeProfile?.city_id },
       isAuthed: level >= 1,
       isVerified: trustLevel >= 2,
       trustLevel,

@@ -509,7 +509,7 @@ function screen(file, params = { cityId: 'toronto' }, dev = true, placeData = da
   let cursor = 0;
   const jsx = (type, props) => ({ type, props });
   const exports = module(file, {
-    react: { useRef: current => ({ current }), useEffect() {}, useLayoutEffect() {}, useCallback: fn => fn,
+    react: { useRef: current => ({ current }), useEffect() {}, useLayoutEffect() {}, useCallback: fn => fn, useMemo: fn => fn(),
       useState(v) { const i = cursor++; if (!(i in states)) states[i] = v; return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next; }]; } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'expo-router': { useIsFocused: () => true, useRouter: () => ({ push: p => routes.push(p), navigate: p => routes.push(p), canGoBack: () => true, back: () => routes.push('back') }), useLocalSearchParams: () => params },
@@ -1433,4 +1433,104 @@ test('bundled Korean search names cover real places with Hangul only', () => {
   const crew = Object.values(seed.cities.montreal.places).find(place => place.name === 'Crew Collective & Café');
   if (crew) assert.ok(names[crew.id]?.some(name => name.includes('크루')), 'the owner\'s own test: 크루 finds Crew in Montréal');
   assert.ok(Object.keys(names).filter(id => known.has(id)).length >= Math.min(known.size, 1) || !Object.keys(names).length);
+});
+
+// 생활 서비스 (1.8.1): businesses and their own-page prices ride in cities[id].services.
+const servicesApi = () => module('src/lib/city-services.ts');
+const plain = value => JSON.parse(JSON.stringify(value));
+const serviceFixture = () => [
+  { id: 'svc:wax-a', name: 'Wax A', mid: 'beauty', subs: ['waxing'], address: '1 Main St, Vancouver', website: 'https://wax-a.example', checkedAt: '2026-12-07T00:00:00Z', korean: true,
+    prices: [{ item: 'Underarm', itemKo: '겨드랑이', price: 25, type: 'fixed', unit: 'per_service', tax: 'extra', sourceUrl: 'https://wax-a.example/prices', observedAt: '2026-12-07T00:00:00Z' },
+      { item: 'Brazilian', itemKo: '브라질리언', price: 70, type: 'from', unit: 'per_service', sourceUrl: 'https://wax-a.example/prices', observedAt: '2026-12-07T00:00:00Z' }] },
+  { id: 'svc:wax-b', name: 'Wax B', mid: 'beauty', subs: ['waxing', 'lash'], checkedAt: '2026-12-07T00:00:00Z',
+    prices: [{ item: 'Underarm', itemKo: '겨드랑이', price: 25, type: 'from', unit: 'per_service', sourceUrl: 'https://wax-b.example', observedAt: '2026-12-07T00:00:00Z' },
+      { item: 'Underarm', itemKo: '겨드랑이', price: 15, type: 'fixed', unit: 'per_half_hour', sourceUrl: 'https://wax-b.example', observedAt: '2026-12-07T00:00:00Z' }] },
+  { id: 'svc:wax-c', name: 'Wax C', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-09-01T00:00:00Z',
+    prices: [{ item: 'Underarm', itemKo: '겨드랑이', price: 10, type: 'fixed', unit: 'per_service', sourceUrl: 'https://wax-c.example', observedAt: '2026-09-01T00:00:00Z' }] },
+  { id: 'svc:wax-d', name: 'Wax D', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-12-07T00:00:00Z', quoteOnly: true, prices: [] },
+  { id: 'svc:wax-e', name: 'Wax E', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-12-07T00:00:00Z',
+    prices: [{ item: 'Full leg', itemKo: '다리 전체', price: 60, type: 'fixed', unit: 'per_service', sourceUrl: 'https://wax-e.example', observedAt: '2026-12-07T00:00:00Z' }] },
+];
+
+test('released apps (1.6.0–1.8.0) take a catalog carrying services and keep their places', async () => {
+  const { execFileSync } = await import('node:child_process'), { mkdtempSync, writeFileSync } = await import('node:fs'), { tmpdir } = await import('node:os'), { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'gling-services-')), sources = [['current', 'src/lib/city-places.ts']];
+  for (const tag of ['v1.6.0', 'v1.7.0', 'v1.8.0']) {
+    try {
+      const file = join(dir, `${tag}.ts`);
+      writeFileSync(file, execFileSync('git', ['show', `${tag}:src/lib/city-places.ts`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50_000_000 }));
+      sources.push([tag, new URL(`file://${file}`).href]);
+    } catch { /* A shallow checkout without release tags still checks the current validator, which this change leaves as it was. */ }
+  }
+  for (const [name, file] of sources) {
+    const load = () => module(file, { '@/lib/mock': { CITIES: cities }, './place-external-ratings': externalRatings(), './city-services': servicesApi() });
+    const full = dailyCatalog(); full.cities.vancouver.services = serviceFixture();
+    const api = load();
+    const places = api.getCityPlaces('vancouver').length;
+    assert.equal(api.replaceCityPlacesCatalog(full, fixtureNow), true, name);
+    assert.ok(api.getCityPlaces('vancouver').length >= places, name);
+    // 1.8.0 and later download one city's slice (get_city_place_catalog_city); earlier apps take the whole catalog.
+    if (name === 'current' || name === 'v1.8.0') assert.equal(load().replaceCityPlacesCatalog(citySlice(full, 'vancouver'), fixtureNow), true, name);
+    // A service row is never a place: one dropped into places is still refused.
+    const bad = dailyCatalog(); bad.cities.vancouver.places.push(serviceFixture()[0]);
+    assert.throws(() => load().replaceCityPlacesCatalog(bad, fixtureNow), /INVALID_PLACE_CATALOG/, name);
+  }
+});
+
+test('1.8.1 reads services from the applied catalog and drops bad rows without losing the places', () => {
+  const api = module('src/lib/city-places.ts', { '@/lib/mock': { CITIES: cities }, './place-external-ratings': externalRatings(), './city-services': servicesApi() });
+  assert.deepEqual(plain(api.getCityServices('vancouver')), []);
+  const full = dailyCatalog();
+  full.cities.vancouver.services = [...serviceFixture(), null, { id: 'svc:x', name: 'No sub', mid: 'beauty', subs: ['plumbing'], checkedAt: '2026-12-07' },
+    { ...serviceFixture()[0], id: 'svc:wax-a' }, { ...serviceFixture()[1], id: 'svc:bad-link', website: 'javascript:alert(1)', prices: [{ item: 'x', price: -1 }] }];
+  full.cities.toronto.services = { not: 'a list' };
+  assert.equal(api.replaceCityPlacesCatalog(full, fixtureNow), true);
+  const rows = api.getCityServices('vancouver');
+  assert.deepEqual(plain(rows.map(row => row.id)), ['svc:wax-a', 'svc:wax-b', 'svc:wax-c', 'svc:wax-d', 'svc:wax-e', 'svc:bad-link']);
+  assert.equal(rows.at(-1).website, undefined);
+  assert.deepEqual(plain(rows.at(-1).prices), []);
+  assert.deepEqual(plain(rows[1].subs), ['waxing', 'lash']);
+  assert.deepEqual(plain(api.getCityServices('toronto')), []);
+  assert.ok(api.getCityPlaces('vancouver').length > 0);
+});
+
+test('a service price compares only with the same item in the same unit, fresh and cheapest first', () => {
+  const s = servicesApi(), rows = s.readCityServices(serviceFixture()), now = Date.parse('2026-12-08T00:00:00Z');
+  const items = s.serviceItems(rows, 'waxing');
+  assert.deepEqual(plain(items.map(item => [item.label, item.unit, item.shops])), [['겨드랑이', 'per_service', 3], ['겨드랑이', 'per_half_hour', 1], ['다리 전체', 'per_service', 1], ['브라질리언', 'per_service', 1]]);
+  const byPrice = s.compareServices(rows, 'waxing', items[0].key, 'price', now);
+  // Same $25: the fixed price before the starting price; the 97-day-old $10 sinks to the bottom.
+  assert.deepEqual(plain(byPrice.priced.map(row => [row.service.id, row.stale])), [['svc:wax-a', false], ['svc:wax-b', false], ['svc:wax-c', true]]);
+  assert.deepEqual(plain(byPrice.quotes.map(row => row.id)), ['svc:wax-d']);
+  assert.deepEqual(plain(byPrice.none.map(row => row.id)), ['svc:wax-e']);
+  assert.deepEqual(plain([byPrice.low, byPrice.median, byPrice.high]), [25, 25, 25]);
+  assert.deepEqual(plain(s.compareServices(rows, 'waxing', items[0].key, 'recommended', now).priced.map(row => row.service.id)), ['svc:wax-a', 'svc:wax-b', 'svc:wax-c']);
+  assert.equal(s.compareServices(rows, 'lash', null, 'price', now).none.map(row => row.id).join(), 'svc:wax-b');
+  assert.equal(s.serviceCounts(rows).get('beauty'), 5);
+  assert.equal(s.unitLabel('per_hour (2 movers + truck)', 'ko'), '시간당 · 2 movers + truck');
+  assert.equal(s.unitLabel('per_whatever', 'en'), 'per_whatever');
+  assert.equal(s.priceLabel({ price: 89.99, type: 'from' }), '$89.99\u00a0~');
+  assert.equal(s.priceLabel({ price: 1200, type: 'fixed' }), '$1,200');
+  assert.equal(s.priceLabel({ price: 1234.5, type: 'from' }), '$1,234.50\u00a0~');
+  assert.equal(s.priceLabel({ price: 999, type: 'range', max: 1500 }), '$999–1,500');
+  assert.equal(s.priceLabel({ price: 189, max: 209, type: 'range' }), '$189–209');
+});
+
+
+test('city place reads are built once per catalog revision and a new catalog replaces them', () => {
+  const { seed, place } = regionalFixture(), api = data(seed);
+  const first = api.getCityDiscoveryPlaces('vancouver');
+  assert.ok(first.some(row => row.id === place.id));
+  // Each read is its own array, so one screen sorting or trimming its copy leaves the next read whole.
+  first.length = 0;
+  api.getCityPlaces('vancouver').reverse();
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(row => row.id === place.id));
+  assert.equal(api.getCityPlaces('vancouver').map(row => row.id).join(), data(seed).getCityPlaces('vancouver').map(row => row.id).join());
+  assert.equal(api.getCityPlaces('vancouver')[0], api.getCityPlaces('vancouver')[0]);
+  const removed = structuredClone(seed);
+  removed.cities.vancouver.regionalPlaces = []; removed.cities.vancouver.regionalPhotos = [];
+  removed.collectedAt = new Date(fixtureTime).toISOString();
+  assert.equal(api.replaceCityPlacesCatalog(removed, fixtureNow), true);
+  assert.ok(!api.getCityDiscoveryPlaces('vancouver').some(row => row.id === place.id));
+  assert.ok(!api.getCityPlaces('vancouver').some(row => row.id === place.id));
 });

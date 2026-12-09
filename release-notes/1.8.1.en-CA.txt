@@ -1,0 +1,5 @@
+Life services are now on the map. Browse local businesses by type, like hair, nails, spas, movers, cleaners and auto repair.
+Compare the prices businesses publish themselves in a list or a table, with the date each price was checked.
+The app now starts in light mode. You can switch to dark or follow your device in Settings, and if you already chose dark, it stays that way.
+Notification settings make it easier to turn each kind of alert on or off.
+Screens now load with the new Gling logo.

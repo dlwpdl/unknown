@@ -158,7 +158,9 @@ function nativeStorage(os, cityId = 'vancouver', saved = { 'gling.city-places.v1
   };
   const source = readFileSync(new URL('../src/hooks/use-city-places.ts', import.meta.url), 'utf8');
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText, { exports, require: name => imports[name], setTimeout, clearTimeout, AbortController });
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText, { exports, require: name => imports[name], setTimeout, clearTimeout, AbortController,
+    // The saved city is read once the opened screen has drawn; here that is at once.
+    requestIdleCallback: run => { run(); return 1; }, cancelIdleCallback() {} });
   exports.useCityPlacesRevision(cityId);
   return { refresh, storage: refresh?.[0], asyncStorage, saved, crash, calls, files, file: key => files.get(`${key}.json`) };
 }

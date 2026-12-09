@@ -55,7 +55,8 @@ import { DISCOVERY_CATEGORIES, PLACE_STATUS, PLACE_SUBCATEGORIES, PRICE_LEVELS, 
 import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
-import { getCityPlaces, getCityDiscoveryPlaces } from '@/lib/city-places';
+import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
+import { ServiceCompare, ServiceRefineChips, firstServiceSub, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { loadDiscoveryPosts } from '@/lib/discovery-data';
@@ -101,6 +102,10 @@ export default function MapScreen({ onClose, initialFilter, tab = false }: { onC
   const { isAuthed, me } = useAuth();
   return <CityMap key={`${city.id}:${isAuthed ? me.id : 'guest'}`} city={city} placeId={onClose ? undefined : placeId} onClose={onClose} initialFilter={initialFilter} tab={tab} />;
 }
+// Going back to the map from a place or post within a minute shows what it already loaded instead of asking the server again
+// (owner 2026-12-08 back-button lag). Only a load that succeeded is remembered, so a failed one is asked again on return.
+type Loaded = Record<string, { key: string; at: number }>;
+const loadedRecently = (loaded: Loaded, kind: string, key: string) => loaded[kind]?.key === key && Date.now() - loaded[kind].at < 60_000;
 function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof CITIES)[number]; placeId?: string; onClose?: () => void; initialFilter?: DiscoveryFilter; tab: boolean }) {
   const { tr, language } = useLanguage();
   const searchLabel = language === 'en' ? 'Search businesses, places and people' : '비즈니스·장소·사람·이야기 검색';
@@ -139,6 +144,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const [scopeResult, setScopeResult] = useState<{ key: string; value: MapScopePlaces | null } | null>(null);
   const [priceLevels, setPriceLevels] = useState<number[]>([]), [subcategories, setSubcategories] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<MapPlaceStatus | null>(null);
+  // 생활 서비스 (1.8.1): the service whose prices the sheet compares; null while the map shows places.
+  const [serviceSub, setServiceSub] = useState<string | null>(null);
   // The last pressed category chip and a press count, so its icon plays its gesture once per press.
   const [bump, setBump] = useState({ id: '', n: 0 });
   const [moved, setMoved] = useState<{ bounds: DiscoveryBounds; zoom?: number } | null>(null), [region, setRegion] = useState<DiscoveryBounds | null>(null);
@@ -160,12 +167,15 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const [locating, setLocating] = useState(false), [locationError, setLocationError] = useState('');
   const [attempt, setAttempt] = useState(0), [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<Result | null>(null), [pendingKey, setPendingKey] = useState<string | null>(null);
-  const request = useRef<AbortController | null>(null), locationRevision = useRef(0), morePending = useRef(false);
+  const request = useRef<AbortController | null>(null), locationRevision = useRef(0), morePending = useRef(false), loaded = useRef<Loaded>({});
   useEffect(() => {
-    if (!isFocused) return;
+    const loadedKey = `${registryKey}:${attempt}`;
+    if (!isFocused || loadedRecently(loaded.current, 'registry', loadedKey)) return;
     const controller = new AbortController();
     void Promise.allSettled([loadCityBusinessLinks(supabase, city.id, controller.signal), loadCityWebshops(supabase, city.id, controller.signal), loadCityBusinessMapPhotos(supabase, city.id, controller.signal)]).then(([links, shops, photos]) => {
-      if (!controller.signal.aborted) setRegistry({ key: registryKey, links: links.status === 'fulfilled' ? links.value : {}, shops: shops.status === 'fulfilled' ? shops.value : [], photos: photos.status === 'fulfilled' ? photos.value : {}, failed: links.status === 'rejected' || shops.status === 'rejected', ready: true });
+      if (controller.signal.aborted) return;
+      if (links.status === 'fulfilled' && shops.status === 'fulfilled' && photos.status === 'fulfilled') loaded.current.registry = { key: loadedKey, at: Date.now() };
+      setRegistry({ key: registryKey, links: links.status === 'fulfilled' ? links.value : {}, shops: shops.status === 'fulfilled' ? shops.value : [], photos: photos.status === 'fulfilled' ? photos.value : {}, failed: links.status === 'rejected' || shops.status === 'rejected', ready: true });
     });
     return () => controller.abort();
   }, [city.id, attempt, isFocused, registryKey]);
@@ -176,9 +186,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const deliveryUnavailable = selectedFilters.includes('delivery') && registry.failed;
   const scopeKey = `${city.id}:${viewerScope}:${scope}:${attempt}`, scopeData = scopeResult?.key === scopeKey ? scopeResult : null;
   useEffect(() => {
-    if (scope === 'all' || !isAuthed || !isFocused) return;
+    if (scope === 'all' || !isAuthed || !isFocused || loadedRecently(loaded.current, 'scope', scopeKey)) return;
     let active = true;
-    void loadMapScope(supabase, scope, city.id, me.id).then(value => { if (active) setScopeResult({ key: scopeKey, value }); }, () => { if (active) setScopeResult({ key: scopeKey, value: null }); });
+    void loadMapScope(supabase, scope, city.id, me.id).then(value => { if (active) { loaded.current.scope = { key: scopeKey, at: Date.now() }; setScopeResult({ key: scopeKey, value }); } }, () => { if (active) setScopeResult({ key: scopeKey, value: null }); });
     return () => { active = false; };
   }, [scope, isAuthed, isFocused, scopeKey, city.id, me.id]);
   // M5 (owner 2026-11-05): my own saves get a small mark on their pins in every scope; 내가 저장한 곳 already holds that list, and a failed read just leaves pins plain.
@@ -186,26 +196,27 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const [savedNow, setSavedNow] = useState<Record<string, boolean>>({});
   const mineKey = `${city.id}:${viewerScope}:${attempt}`, mineScope = scope === 'mine';
   useEffect(() => {
-    if (mineScope || !isAuthed || !isFocused) return;
+    if (mineScope || !isAuthed || !isFocused || loadedRecently(loaded.current, 'mine', mineKey)) return;
     let active = true;
-    void loadMapScope(supabase, 'mine', city.id, me.id).then(value => { if (active) setMineResult({ key: mineKey, places: value.places }); }, () => {});
+    void loadMapScope(supabase, 'mine', city.id, me.id).then(value => { if (active) { loaded.current.mine = { key: mineKey, at: Date.now() }; setMineResult({ key: mineKey, places: value.places }); } }, () => {});
     return () => { active = false; };
   }, [mineScope, isAuthed, isFocused, mineKey, city.id, me.id]);
   // 친구가 저장 (M1, owner 2026-11-13): friends' shared saves mark their places in every scope; 친구가 저장한 곳 already holds that list, and a failed read just leaves pins plain.
   const [friendsResult, setFriendsResult] = useState<{ key: string; places: MapScopePlaces['places'] } | null>(null);
   const friendsScope = scope === 'friends';
   useEffect(() => {
-    if (friendsScope || !isAuthed || !isFocused) return;
+    if (friendsScope || !isAuthed || !isFocused || loadedRecently(loaded.current, 'friends', mineKey)) return;
     let active = true;
-    void loadMapScope(supabase, 'friends', city.id, me.id).then(value => { if (active) setFriendsResult({ key: mineKey, places: value.places }); }, () => {});
+    void loadMapScope(supabase, 'friends', city.id, me.id).then(value => { if (active) { loaded.current.friends = { key: mineKey, at: Date.now() }; setFriendsResult({ key: mineKey, places: value.places }); } }, () => {});
     return () => { active = false; };
   }, [friendsScope, isAuthed, isFocused, mineKey, city.id, me.id]);
   // M3 (owner 2026-11-05): saver totals for this city (CityMap remounts per city). An older server answers null and a failed read keeps what we had, so the map still works without them.
   const [placeSaves, setPlaceSaves] = useState<Map<string, CityPlaceSave> | null>(null);
   useEffect(() => {
-    if (!isFocused) return;
+    const savesKey = `${city.id}:${attempt}`;
+    if (!isFocused || loadedRecently(loaded.current, 'saves', savesKey)) return;
     let active = true;
-    void loadCityPlaceSaves(supabase, city.id).then(value => { if (active) setPlaceSaves(value); }, () => {});
+    void loadCityPlaceSaves(supabase, city.id).then(value => { if (active) { loaded.current.saves = { key: savesKey, at: Date.now() }; setPlaceSaves(value); } }, () => {});
     return () => { active = false; };
   }, [isFocused, city.id, attempt]);
   // M7 (owner 2026-11-05): the compass runs only while this map is on screen after a location fix (that fix already asked for permission).
@@ -238,14 +249,19 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
 
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
   useEffect(() => {
-    const timer = setInterval(() => { if (AppState.currentState === 'active') setNow(Date.now()); }, 60000);
     const listener = AppState.addEventListener('change', state => {
       if (state === 'background') { locationRevision.current++; setLocating(false); }
       else if (state === 'active') setNow(Date.now());
     });
     const revision = locationRevision;
-    return () => { clearInterval(timer); listener.remove(); revision.current++; };
+    return () => { listener.remove(); revision.current++; };
   }, []);
+  // The minute clock re-sorts every place (up to 5,000 a city), so it ticks only while the map is on screen (the next tick catches up).
+  useEffect(() => {
+    if (!isFocused) return;
+    const timer = setInterval(() => { if (AppState.currentState === 'active') setNow(Date.now()); }, 60000);
+    return () => clearInterval(timer);
+  }, [isFocused]);
   const loadPage = useCallback((previous: Result | null) => {
     request.current?.abort();
     const controller = new AbortController();
@@ -276,6 +292,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     })() : Promise.resolve({ items: [], hasMore: false, warning: '', festivalIds: previous?.festivalIds });
     void Promise.allSettled([posts, events]).then(([postResult, eventResult]) => {
       if (controller.signal.aborted || request.current !== controller) return;
+      if (postResult.status === 'fulfilled' && eventResult.status === 'fulfilled' && !eventResult.value.warning && !previous?.errors?.length) loaded.current.page = { key, at: Date.now() };
+      else delete loaded.current.page;
       const added = [...(postResult.status === 'fulfilled' ? postResult.value.items : []), ...(eventResult.status === 'fulfilled' ? eventResult.value.items : [])];
       const unique = [...new Map([...(previous?.items ?? []), ...added].map(item => [item.id, item])).values()];
       setResult({ key, page, items: unique.slice(0, 500), limited: unique.length > 500 || (unique.length === 500 && (postResult.status === 'fulfilled' && postResult.value.hasMore || eventResult.status === 'fulfilled' && eventResult.value.hasMore)),
@@ -289,13 +307,15 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     });
   }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);
   useFocusEffect(useCallback(() => {
-    loadPage(null);
-    return () => { request.current?.abort(); request.current = null; morePending.current = false; locationRevision.current++; setLocating(false); };
-  }, [loadPage]));
+    if (!loadedRecently(loaded.current, 'page', key)) loadPage(null);
+    // A next page cut off by leaving is not left spinning when the kept results come back.
+    return () => { request.current?.abort(); request.current = null; morePending.current = false; locationRevision.current++; setLocating(false); setPendingKey(null); };
+  }, [key, loadPage]));
 
   // Map lag 2026-11-11 (owner "화면 통째로 다시 계산"): the places, list and pins below are rebuilt only when something they show changes,
   // not on a pan, a layout pass or a live-map refresh. A new place catalog comes in as a new revision.
   const placesRevision = useCityPlacesRevision(city.id);
+  const services = useMemo(() => { void placesRevision; return getCityServices(city.id); }, [city.id, placesRevision]);
   const { catalogItems, targetItem } = useMemo(() => {
     void placesRevision;
     const catalogPlaces = getCityDiscoveryPlaces(city.id);
@@ -385,7 +405,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const liveMarkers = useLiveMarkers(liveOn ? live.map : null, now, showBubbles, city.id);
   const meetupMarkers = useMeetupMarkers(city.id, viewerScope, now, meetupsOn && (showMeetups || meetupsOnly) && isFocused);
   // The map takes at most 500 pins; bubbles and meetups come first so a full city never pushes them out.
-  const mapMarkers = useMemo(() => meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [meetupsOnly, liveMarkers, meetupMarkers, markers]);
+  // The price compare has no pins of its own (many businesses publish no address), so the map steps back while it is open.
+  const mapMarkers = useMemo(() => serviceSub ? [] : meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [serviceSub, meetupsOnly, liveMarkers, meetupMarkers, markers]);
   const more = scope === 'all' && current && !limited && (!top25Only || top25Ready) && (current.postMore || current.eventMore);
   const open = useCallback((item: DiscoveryItem) => {
     play('selection');
@@ -440,7 +461,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const showList = (snap: SheetSnap) => { play('selection'); setMeetupsOnly(false); setSelectedId(null); setSheet(snap); if (!userLocation) void locate(); };
   const showMap = () => { play('selection'); setSheet('closed'); };
   const toggleFilter = (value: DiscoveryFilter) => {
-    setMeetupsOnly(false);
+    setMeetupsOnly(false); setServiceSub(null);
     play('selection'); setBump(current => ({ id: value, n: current.n + 1 }));
     setSubcategories([]);
     if (value === 'all' || !selectedFilters.includes(value)) setRevealedFilter(value);
@@ -456,8 +477,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const eventDates = Object.hasOwn(EVENT_CITIES, city.id) && !!eventCategory;
   const scopeName = scope === 'mine' ? '내가 저장한 곳' : scope === 'friends' ? '친구가 저장한 곳' : '모두';
   const chipBackground = sheet !== 'full' && !filtersOpen ? `${theme.backgroundElement}C7` : theme.backgroundElement;
+  const chooseServices = () => {
+    play('selection'); setBump(current => ({ id: 'services', n: current.n + 1 })); setRevealedFilter('services');
+    if (serviceSub) { setServiceSub(null); return; }
+    setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setSelectedId(null); setServiceSub(firstServiceSub(services)); setSheet('half');
+  };
   const filterChip = (value: typeof filters[number]) => {
-    const selected = value.id === 'all' ? !selectedFilters.length : selectedFilters.includes(value.id);
+    const selected = value.id === 'all' ? !selectedFilters.length && !serviceSub : selectedFilters.includes(value.id);
     return artChip({ id: value.id, label: tr(value.label), selected, analyticsId: 'discovery.filter', onPress: () => toggleFilter(value.id), ink: value.id === 'top25' ? top25Ink : undefined, onLayout: filterRow.chip(value.id) });
   };
   // A chip with a 3D picture is just the picture and its name, no chip behind (owner 2026-11-04, mockup ⑪): the chosen one lifts and its name fills.
@@ -480,6 +506,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
       {meetupsOn && artChip({ id: 'events', label: tr('근처 모임'), selected: selectedFilters.includes('meetups'), analyticsId: 'livemap.filter',
         onPress: () => { toggleFilter('meetups'); setBump(value => ({ id: 'events', n: value.n + 1 })); }, onLayout: filterRow.chip('meetups') })}
       {filterChip(filters[0])}
+      {services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: !!serviceSub, analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') })}
       {(['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const).map(id => filterChip(filters.find(value => value.id === id)!))}
     </ScrollView>
     {Object.hasOwn(EVENT_CITIES, city.id) && eventCategory && <ScrollView horizontal analyticsId="discovery.date" showsHorizontalScrollIndicator={false} style={styles.eventDateRow} contentContainerStyle={styles.eventDates}>
@@ -572,8 +599,17 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     {deliveryOnly && registry.ready && !registry.failed && !hasVerifiedDiscount && <ThemedText type="caption" themeColor="textSecondary">{tr('아직 할인율을 확인한 가게가 없어요')}</ThemedText>}
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
-  const refineRow = subcategoryOptions.length > 0 && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>{subcategoryOptions.map(subcategoryChip)}</ScrollView>;
-  const sheetHeader = <>
+  const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
+    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
+  const refineRow = (serviceSub || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {serviceSub ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
+  const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
+  const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
+    <View style={styles.flex}>
+      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
+    </View>
+    <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
+  </View> : <>
     <View style={styles.sheetSummary}>
       {/* One line: the sort chips right below already show the order (QA A-map-02). */}
       <View style={styles.flex}>
@@ -656,14 +692,14 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
         <SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={IconSize.inline} tintColor={theme.accent} />
         <ThemedText type="smallBold" themeColor="accent">{tr('이 지역에서 다시 찾기')}</ThemedText>
       </Pressable>}
-      {sheet === 'closed' && !meetupsOnly && <Pressable ref={listClear} analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr("리스트 보기")} onPress={() => showList('half')} style={[styles.listLink, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line, bottom: rowBottom }]}>{clay && <ClayPillFill kind="white" />}<ClayIcon clay="list" claySize={24} name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={18} tintColor={theme.text} /><View style={styles.listLinkText}><ThemedText type="smallBold" accessibilityLiveRegion="polite">{tr(limited || more ? '목록 {0}개+' : '목록 {0}개', items.length)}</ThemedText>{sortKnown && <ThemedText type="caption" themeColor="accent">{sortLabel}</ThemedText>}</View></Pressable>}
+      {sheet === 'closed' && !meetupsOnly && <Pressable ref={listClear} analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={serviceSub ? tr('가격 비교 보기') : tr("리스트 보기")} onPress={() => { if (serviceSub) { play('selection'); setSheet('half'); } else showList('half'); }} style={[styles.listLink, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line, bottom: rowBottom }]}>{clay && <ClayPillFill kind="white" />}<ClayIcon clay="list" claySize={24} name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={18} tintColor={theme.text} /><View style={styles.listLinkText}><ThemedText type="smallBold" accessibilityLiveRegion="polite">{serviceSub ? tr('가격 비교 보기') : tr(limited || more ? '목록 {0}개+' : '목록 {0}개', items.length)}</ThemedText>{!serviceSub && sortKnown && <ThemedText type="caption" themeColor="accent">{sortLabel}</ThemedText>}</View></Pressable>}
       {cardShown ? <Reanimated.View entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>
           <ScrollView analyticsId="discovery.detail" accessibilityLabel={tr("선택한 장소 상세, 스크롤로 더 보기")} style={styles.selectedScroll} contentContainerStyle={styles.selectedContent}>
             <View style={styles.cardRow}><View style={styles.flex}><DiscoveryCard item={selected} now={now} distance={discoveryDistanceKm(selected, userLocation)} externalInfo={!!onClose} viewerScope={viewerScope} savedBy={friendsOf(selected)} saves={savesOf(selected)} status={statusesOf(selected)[0]} onOpen={() => open(selected)} /></View><View>{saveButton}{composeButton}</View></View>
             {!!savedEntry.error && <ThemedText type="small" accessibilityRole="alert">{savedEntry.error}</ThemedText>}<Top25Note item={selected} /><GlingVisitNote item={selected} /></ScrollView>{orderButton(selected)}<Directions item={selected} reserveFromBusiness />
       </Reanimated.View>
-        : sheet === 'closed' && !meetupsOnly && !layersOnly && !loading && !deliveryUnavailable && items.length === 0 && <View style={[styles.mapEmpty, { bottom: rowBottom }]}>{refineCard || <StateCard kind={current?.errors.length ? 'error' : 'empty'} title={current?.errors.length ? tr("결과를 불러오지 못했어요") : visitedOnly ? visitedReady ? tr("조건에 맞는 글링 방문 장소가 없어요") : tr("아직 글링이 방문한 장소가 없어요") : top25Only ? top25Ready ? tr("조건에 맞는 TOP 50 장소가 없어요") : tr("이 도시의 TOP 50을 준비하고 있어요") : deliveryOnly ? tr("아직 배달 할인 가게가 없어요") : tr("아직 표시할 공개 위치가 없어요")} body={current?.errors.length ? tr("연결을 확인하고 다시 시도해 주세요.") : visitedOnly ? visitedReady ? tr("검색어나 분류를 바꾸면 다른 장소를 볼 수 있어요.") : tr("직접 다녀온 장소만 모아 보여드려요. 다른 분류에서 먼저 둘러보세요.") : top25Only ? tr("검색어나 분류를 바꾸면 다른 장소를 볼 수 있어요.") : deliveryOnly ? tr("가게가 직접 받는 주문 페이지를 준비하고 있어요.") : tr("직접 첨부한 핀과 위치가 확인된 행사만 지도에 표시해요.")} actionLabel={current?.errors.length ? tr("다시 시도") : visitedOnly ? tr("전체 장소 보기") : tr("리스트 보기")} onAction={current?.errors.length ? refresh : visitedOnly ? () => { setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); } : () => showList('half')} />}</View>}
+        : sheet === 'closed' && !serviceSub && !meetupsOnly && !layersOnly && !loading && !deliveryUnavailable && items.length === 0 && <View style={[styles.mapEmpty, { bottom: rowBottom }]}>{refineCard || <StateCard kind={current?.errors.length ? 'error' : 'empty'} title={current?.errors.length ? tr("결과를 불러오지 못했어요") : visitedOnly ? visitedReady ? tr("조건에 맞는 글링 방문 장소가 없어요") : tr("아직 글링이 방문한 장소가 없어요") : top25Only ? top25Ready ? tr("조건에 맞는 TOP 50 장소가 없어요") : tr("이 도시의 TOP 50을 준비하고 있어요") : deliveryOnly ? tr("아직 배달 할인 가게가 없어요") : tr("아직 표시할 공개 위치가 없어요")} body={current?.errors.length ? tr("연결을 확인하고 다시 시도해 주세요.") : visitedOnly ? visitedReady ? tr("검색어나 분류를 바꾸면 다른 장소를 볼 수 있어요.") : tr("직접 다녀온 장소만 모아 보여드려요. 다른 분류에서 먼저 둘러보세요.") : top25Only ? tr("검색어나 분류를 바꾸면 다른 장소를 볼 수 있어요.") : deliveryOnly ? tr("가게가 직접 받는 주문 페이지를 준비하고 있어요.") : tr("직접 첨부한 핀과 위치가 확인된 행사만 지도에 표시해요.")} actionLabel={current?.errors.length ? tr("다시 시도") : visitedOnly ? tr("전체 장소 보기") : tr("리스트 보기")} onAction={current?.errors.length ? refresh : visitedOnly ? () => { setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); } : () => showList('half')} />}</View>}
       {/* '모임만 보기' with nothing to show: say why the map is bare and how a meetup gets onto it (owner 2026-11-15 '다음 버전에 안내 한 줄'). */}
       {meetupsOnly && !meetupMarkersPending(meetupMarkers) && meetupMarkers.length === 0 && sheet === 'closed' && <View style={[styles.mapEmpty, { bottom: rowBottom }]} pointerEvents="none">
         <View style={[styles.mapNote, { backgroundColor: theme.card, borderColor: theme.line }]}><ThemedText type="small" accessibilityLiveRegion="polite" style={styles.mapNoteText}>{tr('지도에 뜬 모임이 아직 없어요. 장소를 넣어 모임을 열면 여기 보여요.')}</ThemedText></View>
@@ -675,12 +711,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
         <LiveDock map={live.map!} demo={live.demo} now={now} onCompose={() => setLiveOpen({ kind: 'compose', session: Date.now() })} onReceived={requestId => setLiveOpen({ kind: 'received', requestId })} />
       </View>}
       <MapListSheet snap={cardShown ? 'closed' : sheet} positions={sheetStops} onSnap={snap => { if (snap !== 'closed') setMeetupsOnly(false); setSheet(snap); }} header={sheetHeader}>
-        <FlatList analyticsId="discovery.list" refreshing={false} onRefresh={() => { play('selection'); refresh(); }} onViewableItemsChanged={trackTranslationResults} viewabilityConfig={CONTENT_TRANSLATION_VIEWABILITY} data={listData} keyExtractor={item => item.id}
+        {serviceSub ? <ServiceCompare key={serviceSub} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} />
+        : <FlatList analyticsId="discovery.list" refreshing={false} onRefresh={() => { play('selection'); refresh(); }} onViewableItemsChanged={trackTranslationResults} viewabilityConfig={CONTENT_TRANSLATION_VIEWABILITY} data={listData} keyExtractor={item => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: 24 + Math.max(sheetStops[sheet] - sheetStops.full, 0) }]}
           ListHeaderComponent={pins.length !== items.length || limited || activePrices.length ? <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr('지도 {0}개 · 목록 {1}개', pins.length, items.length)}{limited ? tr(" · 500개까지 표시") : ''}{activePrices.length ? `\n${tr('가격 정보가 있는 곳만 보여요')}` : ''}</ThemedText> : undefined}
           renderItem={renderCard}
           ListEmptyComponent={loading || deliveryUnavailable ? undefined : refineCard || <StateCard kind={current?.errors.length ? 'error' : 'empty'} title={current?.errors.length ? tr("결과를 불러오지 못했어요") : visitedOnly ? visitedReady ? tr("조건에 맞는 글링 방문 장소가 없어요") : tr("아직 글링이 방문한 장소가 없어요") : top25Only ? top25Ready ? tr("조건에 맞는 TOP 50 장소가 없어요") : tr("이 도시의 TOP 50을 준비하고 있어요") : deliveryOnly ? tr("아직 배달 할인 가게가 없어요") : tr("조건에 맞는 항목이 없어요")} body={current?.errors.length ? tr("연결을 확인하고 다시 시도해 주세요.") : visitedOnly ? visitedReady ? tr("검색어나 분류를 바꾸면 다른 장소를 볼 수 있어요.") : tr("직접 다녀온 장소만 모아 보여드려요. 다른 분류에서 먼저 둘러보세요.") : deliveryOnly ? tr("가게가 직접 받는 주문 페이지를 준비하고 있어요.") : tr("다른 분류나 날짜를 선택해 보세요. 장소 위치는 글을 쓸 때 첨부할 수 있어요.")} actionLabel={current?.errors.length ? tr("다시 시도") : visitedOnly ? tr("전체 장소 보기") : undefined} onAction={current?.errors.length ? refresh : visitedOnly ? () => { setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); } : undefined} />}
-          ListFooterComponent={<>{!showUnknown && unknownRow}{more && <Pressable analyticsId="discovery.more" accessibilityRole="button" disabled={loading} onPress={() => { if (morePending.current || loading) return; morePending.current = true; play('selection'); loadPage(current); }} style={[styles.more, { borderColor: theme.line }]}><ThemedText themeColor="accent">{loading ? tr("불러오는 중…") : tr("더 보기")}</ThemedText></Pressable>}{limited && <ThemedText type="small" themeColor="textSecondary">{tr("500개까지 표시했어요. 검색어나 분류로 범위를 줄여 주세요.")}</ThemedText>}<ThemedText type="small" themeColor="textSecondary" style={styles.source}>{tr("글링 공개 위치 · 장소 자료: OpenStreetMap · 행사 정보: Ticketmaster")}{items.some(item => !located(item)) ? tr("\n위치 확인 전 항목은 지도 핀 없이 목록에 표시해요.") : ''}</ThemedText></>} />
+          ListFooterComponent={<>{!showUnknown && unknownRow}{more && <Pressable analyticsId="discovery.more" accessibilityRole="button" disabled={loading} onPress={() => { if (morePending.current || loading) return; morePending.current = true; play('selection'); loadPage(current); }} style={[styles.more, { borderColor: theme.line }]}><ThemedText themeColor="accent">{loading ? tr("불러오는 중…") : tr("더 보기")}</ThemedText></Pressable>}{limited && <ThemedText type="small" themeColor="textSecondary">{tr("500개까지 표시했어요. 검색어나 분류로 범위를 줄여 주세요.")}</ThemedText>}<ThemedText type="small" themeColor="textSecondary" style={styles.source}>{tr("글링 공개 위치 · 장소 자료: OpenStreetMap · 행사 정보: Ticketmaster")}{items.some(item => !located(item)) ? tr("\n위치 확인 전 항목은 지도 핀 없이 목록에 표시해요.") : ''}</ThemedText></>} />}
       </MapListSheet>
       {/* The sheet shows its open-failure line in place once closed; on the map that line floats as a capsule instead of pushing the map. */}
       {webshopOrder && <View pointerEvents="box-none" style={[styles.webshopError, { backgroundColor: theme.card }]}><WebshopComparisonSheet key={webshopOrder.shop.merchantId} client={supabase} shop={webshopOrder.shop} name={webshopOrder.name} origin="map" visible={webshopOrder.open} onClose={() => setWebshopOrder(value => value && { ...value, open: false })} /></View>}

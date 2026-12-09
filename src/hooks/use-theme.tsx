@@ -10,19 +10,26 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
 type ThemeScheme = keyof typeof Colors;
+export type ThemeChoice = 'light' | 'dark' | 'system';
 
 const ThemeOverrideContext = createContext<ThemeScheme | null>(null);
 const ThemePreferenceContext = createContext<{
+  /** What the screen shows now; 'system' resolves to the phone's setting. */
   scheme: 'light' | 'dark';
+  /** What the member picked in Settings. */
+  choice: ThemeChoice;
   design: '2d' | '3d';
   isSaving: boolean;
-  setScheme: (scheme: 'light' | 'dark') => Promise<boolean>;
+  setScheme: (choice: ThemeChoice) => Promise<boolean>;
   setDesign: (design: '2d' | '3d') => Promise<boolean>;
 } | null>(null);
 const STORAGE_KEY = 'gling.theme', DESIGN_KEY = 'gling.design';
 
 export function ThemePreferenceProvider({ children }: PropsWithChildren) {
-  const [scheme, updateScheme] = useState<'light' | 'dark'>('dark');
+  // Light first (owner 2026-12-07); a saved 'dark' from the old switch stays dark.
+  const [choice, updateChoice] = useState<ThemeChoice>('light');
+  const systemScheme = useColorScheme();
+  const scheme = choice === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : choice;
   const [design, updateDesign] = useState<'2d' | '3d'>('3d');
   const [ready, setReady] = useState(false);
   const [isSaving, setSaving] = useState(false);
@@ -31,7 +38,7 @@ export function ThemePreferenceProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let active = true;
     void Promise.all([
-      AsyncStorage.getItem(STORAGE_KEY).then((saved) => { if (active) updateScheme(saved === 'light' ? 'light' : 'dark'); }).catch(() => {}),
+      AsyncStorage.getItem(STORAGE_KEY).then((saved) => { if (active && (saved === 'dark' || saved === 'system')) updateChoice(saved); }).catch(() => {}),
       AsyncStorage.getItem(DESIGN_KEY).then((saved) => { if (active && saved === '2d') updateDesign('2d'); }).catch(() => {}),
     ]).finally(() => { if (active) setReady(true); });
     return () => { active = false; };
@@ -52,10 +59,10 @@ export function ThemePreferenceProvider({ children }: PropsWithChildren) {
       setSaving(false);
     }
   }, [ready]);
-  const setScheme = useCallback((next: 'light' | 'dark') => save(STORAGE_KEY, next, () => updateScheme(next)), [save]);
+  const setScheme = useCallback((next: ThemeChoice) => save(STORAGE_KEY, next, () => updateChoice(next)), [save]);
   const setDesign = useCallback((next: '2d' | '3d') => save(DESIGN_KEY, next, () => updateDesign(next)), [save]);
 
-  return <ThemePreferenceContext.Provider value={{ scheme, design, isSaving, setScheme, setDesign }}>{ready ? children : null}</ThemePreferenceContext.Provider>;
+  return <ThemePreferenceContext.Provider value={{ scheme, choice, design, isSaving, setScheme, setDesign }}>{ready ? children : null}</ThemePreferenceContext.Provider>;
 }
 
 export function useThemePreference() {
