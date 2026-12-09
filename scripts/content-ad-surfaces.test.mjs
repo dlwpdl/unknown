@@ -142,7 +142,7 @@ test('map list has one slot after the fourth real result; canvas, selected overl
   for (const count of [4, 5, 9]) {
     const places = Array.from({ length: count }, (_, index) => ({ id: `osm:node:${index + 1}`, cityId: city.id, name: `Place ${index}`, category: 'cafe', address: 'Vancouver', latitude: 49.28, longitude: -123.12, sourceUrl: 'https://www.openstreetmap.org/' }));
     const view = mount('../src/app/map.tsx', 'CityMap', {
-      '@/lib/discovery': discovery, '@/lib/city-places': { getCityDiscoveryPlaces: () => places, getCityServices: () => [] }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineRow: 'ServiceRefineRow', firstServiceSub: () => null, serviceMidOf: () => null }, '@/hooks/use-city-places': { useCityPlacesRevision() {} },
+      '@/lib/discovery': discovery, '@/lib/city-places': { getCityDiscoveryPlaces: () => places, getCityServices: () => [] }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: () => null, serviceMidOf: () => null }, '@/hooks/use-city-places': { useCityPlacesRevision() {} },
       '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [] }) },
     });
     await view.settle();
@@ -190,7 +190,7 @@ test('the independent public reader counts across appended pages without replaci
 test('embedded public map back closes only its own presentation', async () => {
   let closed = 0;
   const view = mount('../src/app/map.tsx', 'CityMap', {
-    '@/lib/discovery': discovery, '@/lib/city-places': { getCityDiscoveryPlaces: () => [], getCityServices: () => [] }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineRow: 'ServiceRefineRow', firstServiceSub: () => null, serviceMidOf: () => null }, '@/hooks/use-city-places': { useCityPlacesRevision() {} },
+    '@/lib/discovery': discovery, '@/lib/city-places': { getCityDiscoveryPlaces: () => [], getCityServices: () => [] }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: () => null, serviceMidOf: () => null }, '@/hooks/use-city-places': { useCityPlacesRevision() {} },
     '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [] }) },
   }, {}, { onClose: () => closed++ });
   await view.settle();
@@ -202,7 +202,7 @@ test('embedded discovery opens validated public place info above chat without hi
   const opened = [], place = { id: 'osm:node:1', cityId: city.id, name: 'Place', category: 'cafe', address: 'Vancouver', latitude: 49.28, longitude: -123.12, sourceUrl: 'https://www.openstreetmap.org/node/1' };
   let closes = 0;
   const view = mount('../src/app/map.tsx', 'CityMap', {
-    '@/lib/discovery': discovery, '@/lib/city-places': { getCityDiscoveryPlaces: () => [place], getCityServices: () => [] }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineRow: 'ServiceRefineRow', firstServiceSub: () => null, serviceMidOf: () => null }, '@/hooks/use-city-places': { useCityPlacesRevision() {} },
+    '@/lib/discovery': discovery, '@/lib/city-places': { getCityDiscoveryPlaces: () => [place], getCityServices: () => [] }, '@/components/service-compare': { ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: () => null, serviceMidOf: () => null }, '@/hooks/use-city-places': { useCityPlacesRevision() {} },
     '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [] }) },
     'expo-web-browser': { openBrowserAsync: async url => { opened.push(url); return { type: 'dismiss' }; } },
   }, {}, { onClose: () => closes++ });
