@@ -210,7 +210,7 @@ function Community({ data }: { data: AdminPerformance['community'] }) {
 
 function Discovery({ data }: { data: AdminPerformance['discovery'] }) {
   const items: MetricItem[] = [
-    { label: '기존 행사 클릭', value: count(data.legacyEventViews, '범위 확인 불가'), note: '예전 기록에는 도시·기기 정보가 없어서 도시나 기기를 고르면 셀 수 없어요.' },
+    { label: '기존 행사 클릭', value: count(data.legacyEventViews, '범위를 확인할 수 없어요'), note: '예전 기록에는 도시·기기 정보가 없어서 도시나 기기를 고르면 셀 수 없어요.' },
     { label: '행사 저장·공유', value: '미연결', note: '행사 저장·공유 기능의 기록이 없어요.' },
     { label: '장소 저장·공유', value: '미연결', note: '장소 저장·공유 기능의 기록이 없어요.' },
   ];

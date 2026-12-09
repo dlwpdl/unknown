@@ -26,7 +26,7 @@ const ERRORS: Record<string, string> = {
   AUTH_REQUIRED: '로그인 후 주변 행사를 확인할 수 있어요.',
   NOT_CONFIGURED: '행사 연결을 준비하고 있어요. 잠시 후 다시 확인해 주세요.',
   RATE_LIMITED: '행사 요청이 많아요. 잠시 후 다시 시도해 주세요.',
-  NOT_FOUND: '이 지역에서 해당 행사를 찾을 수 없어요.',
+  NOT_FOUND: '이 지역에서는 이 행사를 찾지 못했어요.',
   INVALID_INPUT: '행사 검색 조건을 다시 확인해 주세요.',
   UPSTREAM_TIMEOUT: '행사 정보를 가져오는 데 시간이 걸려요. 다시 시도해 주세요.',
 };
@@ -47,7 +47,7 @@ export async function recordTicketmasterEventClick(cityId: string, eventId: stri
   if (error) throw error;
 }
 export function eventNotice(event: TicketmasterEvent, locale = getLocale()) {
-  const status: Record<string, string> = { canceled: '취소된 행사예요.', cancelled: '취소된 행사예요.', postponed: '행사 일정이 연기됐어요.', rescheduled: '일정이 변경됐어요. 판매처에서 확인해 주세요.', offsale: '현재 판매가 중단됐어요.' };
+  const status: Record<string, string> = { canceled: '취소된 행사예요.', cancelled: '취소된 행사예요.', postponed: '행사 일정이 연기됐어요.', rescheduled: '일정이 변경됐어요. 판매처에서 확인해 주세요.', offsale: '지금은 티켓을 팔지 않아요.' };
   if (status[event.status]) return translateUi(locale === 'ko-KR' ? 'ko' : 'en', status[event.status]);
   if (event.timeUnconfirmed) return translateUi(locale === 'ko-KR' ? 'ko' : 'en', '일정이 확정되면 함께 갈 모임을 열 수 있어요.');
   if (event.startsAt && Date.parse(event.startsAt) <= Date.now()) return translateUi(locale === 'ko-KR' ? 'ko' : 'en', '이미 시작된 행사예요.');

@@ -84,7 +84,7 @@ export function AdminWebshopsView({ localPreview, refreshSignal = 0, onStateChan
   function saved(message: string) { setEditor(null); setDirty(false); setNotice(message); setRetry(value => value + 1); }
   const editorTitle = editor ? `${editor.store ? `${editor.store.name} · ` : ''}${editor.kind === 'config' ? '연결 관리' : '보고서 가져오기'}` : '';
 
-  if (Platform.OS !== 'web') return <View><ThemedText>웹샵 성과는 기존 비공개 웹 관리자에서 확인해주세요.</ThemedText></View>;
+  if (Platform.OS !== 'web') return <View><ThemedText>웹샵 성과는 지금 쓰는 비공개 웹 관리자에서 확인해 주세요.</ThemedText></View>;
   return <section className="partnership-admin partner-workspace" aria-label="웹샵 성과" style={{ display: 'flex', flexDirection: 'column', gap: Spacing.four, minWidth: 0 }}>
     <header className="partnership-heading" style={{ marginBottom: 0 }}><div className="partnership-title-row"><h1 style={TITLE_STYLE}>웹샵 성과</h1><AdminInfo label="웹샵 성과 기준" text={[
       '비교표 조회와 웹샵 이동, 확인된 주문을 나눠서 보여줘요.',
@@ -247,7 +247,7 @@ function ConfigEditor({ store, onDirty, onBusy, onSaved }: EditorCallbacks) {
         <button type="button" disabled={menus.length >= 30} onClick={() => { play('selection'); setMenus(rows => [...rows, { id: `menu-${Date.now().toString(36)}`, name: '', uberCents: '', webCents: '' }]); onDirty(true); }}>메뉴 추가</button>
       </fieldset>
       <label>확인된 프로모션 코드 · 없으면 비워두기<input maxLength={40} value={config.promoCode ?? ''} onChange={event => change({ promoCode: event.target.value || null })} /></label>
-      <details onToggle={() => play('selection')}><summary>고급 · 전체 결제 견적 JSON</summary><p className="partnership-muted">현재 최종 요금은 미확인입니다. 양쪽의 모든 금액을 같은 조건에서 직접 관측했을 때만 입력하세요. 정보가 없으면 null을 유지합니다. 주소는 저장하지 않습니다.</p>
+      <details onToggle={() => play('selection')}><summary>고급 · 전체 결제 견적 JSON</summary><p className="partnership-muted">최종 요금은 아직 확인하지 못했어요. 양쪽의 모든 금액을 같은 조건에서 직접 확인했을 때만 입력해 주세요. 정보가 없으면 null로 두세요. 주소는 저장하지 않아요.</p>
         <p className="partnership-muted">필드: verifiedAt, fulfillment (delivery/pickup), basketLabel, sameConditionsConfirmed:true, uber, webshop. 각 견적: itemsCents, deliveryCents, serviceCents, discountCents, taxCents, tipCents, totalCents. 모든 금액은 필수이며 0도 관측값이어야 합니다.</p>
         <label>전체 결제 비교 JSON<textarea rows={8} maxLength={12000} spellCheck={false} value={checkout} onChange={event => { setCheckout(event.target.value); onDirty(true); }} /></label>
       </details>

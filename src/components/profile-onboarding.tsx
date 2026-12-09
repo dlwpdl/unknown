@@ -103,7 +103,7 @@ export function ProfileOnboarding({
     { id: 'terms', label: '[필수] 이용약관', checked: termsAccepted, change: setTermsAccepted, url: `${publicSiteUrl}/terms` },
     { id: 'privacy', label: '[필수] 개인정보 수집·이용', checked: privacyAccepted, change: setPrivacyAccepted, url: `${publicSiteUrl}/privacy` },
     { id: 'ai', label: '[필수] 외부 AI(OpenAI) 안전 처리', checked: aiAccepted, change: setAiAccepted,
-      details: `${t.onboarding.consentLabel} ${tr("모든 게시글·댓글·대화가 안전 분석 대상이며, 권한 있는 관리자가 안전 운영을 위해 확인할 수 있습니다.")}` },
+      details: `${t.onboarding.consentLabel} ${tr("모든 글·댓글·대화는 안전 분석 대상이고, 권한이 있는 관리자가 안전한 운영에 필요할 때 볼 수 있어요.")}` },
     ...(askPersonalInfo ? [{ id: 'personal', label: '[선택] 이름·생년월일·성별 수집·이용', checked: personalInfo.accepted,
       change: (checked: boolean) => setPersonalInfo((current) => ({ ...current, accepted: checked })),
       details: PERSONAL_INFO_NOTICE }] : []),

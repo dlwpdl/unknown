@@ -52,7 +52,7 @@ export function AdminMerchantConnections({ merchant, busy: parentBusy, onChanged
       play('warning');
       const code = e instanceof Error ? e.message : '';
       setError(({
-        MERCHANT_CONNECTION_CHANGED: '비즈니스 정보나 연결이 바뀌었습니다. 새로 확인한 뒤 다시 선택해 주세요.',
+        MERCHANT_CONNECTION_CHANGED: '비즈니스 정보나 연결이 바뀌었어요. 새로 확인한 뒤 다시 선택해 주세요.',
         MERCHANT_ACCOUNT_CHANGED: '선택한 회원 정보가 바뀌었습니다. 회원을 다시 검색해 주세요.',
         MERCHANT_OWNER_TRANSFER_REQUIRED: '이미 소유자가 연결돼 있습니다. 기존 연결을 먼저 해제해 주세요.',
         MERCHANT_OWNER_VERIFICATION_REQUIRED: '소유자를 먼저 연결하고 확인해 주세요.',
@@ -122,7 +122,7 @@ export function AdminMerchantConnections({ merchant, busy: parentBusy, onChanged
         </select></label></div>
         <div className="merchant-connection-review"><strong>{merchant.name}</strong><span>{merchant.address || '주소 미등록'} · {merchant.city_name}</span><strong>{account.nickname} · {account.email ?? account.id}</strong><span>{MERCHANT_ACCOUNT_ROLES[role]} · {method === 'direct' ? '즉시 연결' : '수락 후 연결'}</span></div>
         <label>확인 기록 (6자 이상)<textarea required minLength={6} maxLength={3000} rows={2} placeholder="비즈니스 담당자와 확인한 날짜와 방법" value={note} onFocus={() => play('selection')} onChange={e => { setNote(e.target.value); change(); }} /></label>
-        <p className="merchant-hint" role="status">확인 기록 {noteLength}자 · {noteLength < 6 ? '6자 이상 입력해야 연결할 수 있습니다.' : '입력 조건을 충족했습니다.'}</p>
+        <p className="merchant-hint" role="status">확인 기록 {noteLength}자 · {noteLength < 6 ? '6자 이상 입력해야 연결할 수 있습니다.' : '입력 조건을 모두 채웠어요.'}</p>
         <label className="merchant-owner-check"><input type="checkbox" checked={verified} onChange={e => { play('selection'); setVerified(e.target.checked); onDirty(true); }} />위 비즈니스와 회원, 관리 권한을 직접 확인했습니다.</label>
         <button className="merchant-primary" type="submit" disabled={!verified || noteLength < 6}>{busy ? '처리 중…' : method === 'direct' ? '바로 연결' : '초대 보내기'}</button>
       </fieldset></form>}

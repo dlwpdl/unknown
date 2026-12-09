@@ -26,7 +26,7 @@ export function BusinessInviteCard({ merchantId }: { merchantId: string }) {
     return () => { active = false; };
   }, [merchantId, retry]);
   const summary = state?.id === merchantId ? state.value : null;
-  const sendLink = (code: string) => share(tr('글링에 우리 비즈니스도 같이 올려요. 이 링크로 가입하고 첫 글을 올리면 두 비즈니스 모두 비즈니스 2주 이용권을 받아요.'), inviteUrl(code));
+  const sendLink = (code: string) => share(tr('우리 가게도 글링에 같이 올려요. 이 링크로 가입해서 첫 글을 올리면 우리 둘 다 비즈니스 2주 이용권을 받아요.'), inviteUrl(code));
   const date = (value: string) => new Date(value).toLocaleDateString(locale, { month: 'long', day: 'numeric' });
 
   return <View style={[styles.card, clayBox ? { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' } : { backgroundColor: theme.card, borderColor: theme.line }]}>

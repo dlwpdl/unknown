@@ -220,7 +220,7 @@ export async function createChillingEvent(client: SupabaseClient, draft: {
 }
 
 const chillingErrors: Record<string, string> = {
-    INVALID_RECOMMENDED_AGE: '권장 연령은 만 0~120세 안에서 최소·최대 나이를 함께 입력해주세요.',
+    INVALID_RECOMMENDED_AGE: '권장 나이는 최소·최대를 둘 다 적어 주세요. 만 0~120세 안에서 정할 수 있어요.',
     IMAGE_TOO_LARGE: '사진은 2MB 이하로 선택해 주세요.',
     UNSUPPORTED_IMAGE_TYPE: 'JPG, PNG 또는 WebP 사진을 선택해 주세요.',
     CHILLING_PROFILE_REQUIRED: '먼저 모임 프로필을 작성해 주세요.',
@@ -249,7 +249,7 @@ const chillingErrors: Record<string, string> = {
     REQUEST_ALREADY_RESOLVED: '이 참여 신청은 이미 처리됐어요. 현재 상태를 다시 확인해 주세요.',
     REQUEST_NOT_FOUND: '이 참여 신청을 찾을 수 없어요.',
     AUTH_REQUIRED: '로그인 후 다시 시도해 주세요.', ACCOUNT_LOCKED: '현재 계정으로 이용할 수 없어요.',
-    RELATIONSHIP_LIMIT: '현재 이용 가능한 모임 자리를 모두 사용했어요.',
+    RELATIONSHIP_LIMIT: '지금 쓸 수 있는 모임 자리를 다 썼어요.',
     INVALID_SCHEDULE: '시작·종료 시각을 확인해 주세요. 종료는 시작 이후여야 해요.',
     INVALID_EVENT_SCHEDULE: '시작·종료 시각을 확인해 주세요. 종료는 시작 이후여야 해요.',
     INVALID_TIMEZONE: '올바른 시간대를 입력해 주세요.', INVALID_EVENT_TIMEZONE: '올바른 시간대를 입력해 주세요.',

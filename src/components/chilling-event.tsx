@@ -35,7 +35,7 @@ export function ChillingKindTabs({ value, onChange }: { value: ChillingKind; onC
 /** paid is the viewer's own mark; omit it for applicants and the public card. */
 export function MeetupFeeLine({ fee, paid }: { fee: NonNullable<RoomPreview['fee']>; paid?: boolean | null }) {
   const { tr, locale: appLocale } = useLanguage();
-  return <ThemedText type="small" style={styles.support} themeColor="textSecondary">{[tr('회비 {0}', meetupFeeAmount(fee.amount)), fee.note, fee.dueOn && tr('{0}까지', meetupFeeDue(fee.dueOn, appLocale)), paid == null ? '' : paid ? tr('냈음') : tr('아직 안 냈어요')].filter(Boolean).join(' · ')}</ThemedText>;
+  return <ThemedText type="small" style={styles.support} themeColor="textSecondary">{[tr('회비 {0}', meetupFeeAmount(fee.amount)), fee.note, fee.dueOn && tr('{0}까지', meetupFeeDue(fee.dueOn, appLocale)), paid == null ? '' : paid ? tr('냈어요') : tr('아직 안 냈어요')].filter(Boolean).join(' · ')}</ThemedText>;
 }
 
 export function ChillingEventSchedule({ room }: { room: ChillingSchedule & Pick<RoomPreview, 'fee'> }) {
@@ -45,7 +45,7 @@ export function ChillingEventSchedule({ room }: { room: ChillingSchedule & Pick<
     {clay ? <View style={[styles.clayLabel, { alignSelf: 'flex-start' }]}><ClayPillFill kind="white" /><ThemedText type="smallBold" style={styles.support} themeColor="accent">{once ? tr('칠링') : tr('정기모임')}</ThemedText></View>
       : <ThemedText type="smallBold" style={styles.support} themeColor="accent">{once ? tr('칠링') : tr('정기모임')}</ThemedText>}
     <ThemedText style={styles.schedule}>{chillingSchedule(room, appLocale)}</ThemedText>
-    <ThemedText type="small" style={styles.support} themeColor="textSecondary">{recommendedAgeLabel(room, appLocale)}{room.recommendedAgeMin != null ? ` · ${tr('범위 밖이어도 신청할 수 있어요')}` : ''}</ThemedText>
+    <ThemedText type="small" style={styles.support} themeColor="textSecondary">{recommendedAgeLabel(room, appLocale)}{room.recommendedAgeMin != null ? ` · ${tr('나이가 달라도 신청할 수 있어요')}` : ''}</ThemedText>
     {once && room.timezone ? <ThemedText type="small" style={styles.support} themeColor="textSecondary">{tr("{0} 기준", chillingTimezoneLabel(room, appLocale))}</ThemedText> : null}
     {room.fee ? <MeetupFeeLine fee={room.fee} /> : null}
   </View>;

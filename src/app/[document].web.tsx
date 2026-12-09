@@ -31,7 +31,7 @@ export default function LegalDocumentPage() {
   if (!page) {
     return (
       <main className="legal-missing">
-        <h1>{tr('페이지를 찾을 수 없습니다.')}</h1>
+        <h1>{tr('페이지를 찾을 수 없어요.')}</h1>
         <a href="./">{tr('gling으로 돌아가기')}</a>
       </main>
     );

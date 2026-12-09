@@ -47,7 +47,7 @@ test('external numeric fallback shows the score without claiming Gling ratings o
 test('no-score entries invite a first review only when the empty count is known', () => {
   const api = view([]); setActiveLanguage('ko');
   const empty = api.getPlaceReviewRating(own.cityId, own.placeId, { ...own, average: null, count: 0 });
-  assert.equal(empty.score, null); assert.match(text(api.PlaceReviewSummary({ rating: empty })), /첫 리뷰/);
+  assert.equal(empty.score, null); assert.match(text(api.PlaceReviewSummary({ rating: empty })), /첫 후기/);
   const unknown = api.getPlaceReviewRating(own.cityId, own.placeId);
   assert.doesNotMatch(text(api.PlaceReviewSummary({ rating: unknown })), /첫 리뷰|0\.0/);
 });

@@ -47,7 +47,7 @@ export function ChatLocationPicker({ sending, onSend, onClose }: { sending: bool
   const close = () => { if (!sending) { revision.current++; onClose(); } };
   const locate = async (search: boolean) => {
     if (busy || sending || (search && (!ready || !query.trim()))) return;
-    if (search && Platform.OS === 'web') { play('warning'); setError("주소 검색은 앱에서 지원해요. 지도에서 원하는 지점을 골라주세요."); return; }
+    if (search && Platform.OS === 'web') { play('warning'); setError("주소 검색은 앱에서만 돼요. 지도에서 원하는 곳을 골라 주세요."); return; }
     const operation = ++revision.current; setBusy(true); setError(null);
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -103,7 +103,7 @@ export function ChatLocationPicker({ sending, onSend, onClose }: { sending: bool
           <LocationAction label={sending ? tr("보내는 중") : tr("이 위치 공유하기")} icon={{ ios: 'paperplane.fill', android: 'send', web: 'send' }} onPress={() => {
             if (!selection) return;
             const operation = revision.current;
-            void onSend(selection).catch(() => { if (revision.current === operation) { play('warning'); setError("위치를 보내지 못했어요. 선택한 위치는 유지했으니 다시 시도해 주세요."); } });
+            void onSend(selection).catch(() => { if (revision.current === operation) { play('warning'); setError("위치를 보내지 못했어요. 고른 위치는 그대로 있으니 다시 시도해 주세요."); } });
           }} disabled={sending || busy || !selection} primary />
         </ScrollView>
       </View>

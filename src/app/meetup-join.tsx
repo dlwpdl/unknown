@@ -261,7 +261,7 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
   const meetCard = () => {
     const room = post!.room!, host = post!.author.nickname;
     // With a fee the fourth cell shows it (and its due date over the fee note) instead of the age; those lines stay under the cells.
-    const notes = room.fee ? [room.fee.dueOn ? room.fee.note : '', `${recommendedAgeLabel(room, appLocale)}${room.recommendedAgeMin != null ? ` · ${tr('범위 밖이어도 신청할 수 있어요')}` : ''}`].filter(Boolean) : [];
+    const notes = room.fee ? [room.fee.dueOn ? room.fee.note : '', `${recommendedAgeLabel(room, appLocale)}${room.recommendedAgeMin != null ? ` · ${tr('나이가 달라도 신청할 수 있어요')}` : ''}`].filter(Boolean) : [];
     return <View style={styles.meet}>
       <MeetupChips post={post!} hideOpen />
       <ThemedText accessibilityRole="header" style={Typography.sheetTitle}>{post!.title}</ThemedText>
@@ -339,7 +339,7 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
         <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('모임에서 나가거나 차단하면 그 뒤로는 안 보이지만, 이미 본 내용은 되돌릴 수 없어요.')}</ThemedText>
       </View>
       {/* Operator review is one more "who sees", so it sits in here and keeps the fixed bar short. */}
-      <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('안전을 위해 자동 분석과 권한 있는 운영자 검토가 적용돼요.')}</ThemedText>
+      <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('안전을 지키려고 자동 분석을 하고, 권한 있는 운영자가 검토해요.')}</ThemedText>
       <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('모임에서 일어난 일은 호스트와 멤버가 각자 책임져요. 문제가 생겨 신고해 주시면 글링이 기록을 확인하고 최대한 도울게요. 위급하면 911에 먼저 연락해 주세요.')}</ThemedText>
       <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('승인 전까지는 자리가 잡히지 않아요. 신청은 호스트가 답하기 전까지 이 화면에서 취소할 수 있어요. 취소하거나 거절되면 24시간 뒤에 다시 신청할 수 있어요.')}</ThemedText>
       <MeetupPolicyNotice mode="join" />
@@ -395,7 +395,7 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
         refreshControl={pullable ? <RefreshControl refreshing={false} tintColor={theme.accent} onRefresh={() => { play('selection'); reload(); }} /> : undefined}>
         {view === 'loading' ? <GlingLoader color={theme.accent} accessibilityLabel={tr("신청 정보 불러오는 중")} />
             : view === 'failed' ? <StateCard kind="error" title={tr("신청 정보를 불러오지 못했어요")} body={tr(error)} actionLabel={tr("다시 불러오기")} onAction={reload} />
-            : view === 'unavailable' ? <StateCard kind={error ? 'error' : 'blocked'} title={error ? tr('모임 정보를 불러오지 못했어요') : tr("이 모임을 볼 수 없어요")} body={tr(error || "삭제됐거나 현재 열람할 수 없는 모임이에요.")} actionLabel={error ? tr('다시 불러오기') : undefined} onAction={error ? reload : undefined} />
+            : view === 'unavailable' ? <StateCard kind={error ? 'error' : 'blocked'} title={error ? tr('모임 정보를 불러오지 못했어요') : tr("이 모임을 볼 수 없어요")} body={tr(error || "삭제됐거나 지금 볼 수 없는 모임이에요.")} actionLabel={error ? tr('다시 불러오기') : undefined} onAction={error ? reload : undefined} />
               : <Rise key={view}>
                 {!!inviter && (view === 'form' || view === 'noprofile') && <View style={[styles.invited, { backgroundColor: theme.backgroundSelected }]}>
                   <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} size={18} tintColor={theme.accent} />
@@ -407,12 +407,12 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
                   <ThemedText style={styles.body}>{tr("내가 연 모임이에요. 채팅 탭에서 신청자를 볼 수 있어요.")}</ThemedText>
                 </>}
                 {view === 'inactive' && <>
-                  <StateCard layout="start" kind="blocked" mark="minus" title={availability === 'ended' ? tr("종료된 모임이에요") : tr("모집이 마감됐어요")} body={`${status ? tr('내 신청 · {0}. ', tr({ pending: '승인 대기', approved: '이전에 승인됨', rejected: '거절됨', cancelled: requestUnanswered(participation) ? '호스트 답 없음' : '취소됨' }[status])) : ''}${tr('새 참여 신청과 승인을 할 수 없어요.')}${status === 'approved' ? tr('승인 기록이 있어도 종료된 모임 대화에는 입장할 수 없어요.') : ''}`} />
+                  <StateCard layout="start" kind="blocked" mark="minus" title={availability === 'ended' ? tr("종료된 모임이에요") : tr("모집이 마감됐어요")} body={`${status ? tr('내 신청 · {0}. ', tr({ pending: '승인 대기', approved: '이전에 승인됨', rejected: '거절됨', cancelled: requestUnanswered(participation) ? '호스트 답 없음' : '취소됨' }[status])) : ''}${tr('새 참여 신청과 승인을 할 수 없어요.')}${status === 'approved' ? tr('승인받았더라도 끝난 모임 대화방에는 들어갈 수 없어요.') : ''}`} />
                   {meetCard()}
                 </>}
                 {view === 'result' && <>
                   <StateCard layout="start" kind={status === 'approved' ? 'success' : 'pending'} mark={status === 'approved' ? 'check' : undefined} title={status === 'approved' ? tr("참여가 승인됐어요") : status === 'pending' ? tr("승인 대기 중이에요") : tr("신청을 접수했어요")}
-                    body={tr(status === 'approved' ? '모임 대화에서 집결 안내를 확인해 주세요.' : status === 'pending' ? availability === 'full' ? '내 신청은 대기 중이에요. 지금은 정원이 차서 호스트가 승인할 수 없어요. 신청만으로 자리가 잡히지는 않아요.' : '아직 참여가 확정되지 않았어요. 호스트가 승인하면 모임 대화에 들어갈 수 있어요.' : '현재 신청 상태를 다시 불러와 주세요.')}>
+                    body={tr(status === 'approved' ? '모임 대화에서 만날 장소 안내를 확인해 주세요.' : status === 'pending' ? availability === 'full' ? '내 신청은 대기 중이에요. 지금은 정원이 차서 호스트가 승인할 수 없어요. 신청만으로 자리가 잡히지는 않아요.' : '아직 참여가 확정되지 않았어요. 호스트가 승인하면 모임 대화에 들어갈 수 있어요.' : '현재 신청 상태를 다시 불러와 주세요.')}>
                     <JoinSteps steps={[{ label: tr('신청 보냄'), state: 'done' }, status === 'approved' ? { label: tr('호스트 승인'), state: 'done' } : { label: tr('호스트가 확인하는 중'), state: 'now' }, { label: tr('모임 대화 입장'), state: status === 'approved' ? 'now' : 'next' }]} />
                   </StateCard>
                   {/* Web only (null in the app): the next step sits right under the status, above 신청 취소. */}
@@ -420,7 +420,7 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
                   {status === 'pending' && modern && !invite && <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr("승인되면 '누가 와요'에 내 이름, 한 줄 소개, 관심사가 나와요.")}</ThemedText>}
                   {meetCard()}
                   {status === 'approved' ? (!!post!.room!.fee || appRows) && <ListCard>
-                    {!!post!.room!.fee && <ListRow title={tr('회비 {0}', meetupFeeAmount(post!.room!.fee.amount))} detail={[post!.room!.fee.note, post!.room!.fee.dueOn && tr('{0}까지', meetupFeeDue(post!.room!.fee.dueOn, appLocale)), feePaid == null ? '' : feePaid ? tr('냈음') : tr('아직 안 냈어요')].filter(Boolean).join(' · ') || undefined} />}
+                    {!!post!.room!.fee && <ListRow title={tr('회비 {0}', meetupFeeAmount(post!.room!.fee.amount))} detail={[post!.room!.fee.note, post!.room!.fee.dueOn && tr('{0}까지', meetupFeeDue(post!.room!.fee.dueOn, appLocale)), feePaid == null ? '' : feePaid ? tr('냈어요') : tr('아직 안 냈어요')].filter(Boolean).join(' · ') || undefined} />}
                     {appRows && sentRow()}
                   </ListCard> : appRows && <ListCard>
                     {sentRow(tr('호스트가 보는 그대로예요'))}
@@ -467,7 +467,7 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
                       <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('승인 전까지는 자리가 잡히지 않아요. 신청은 호스트가 답하기 전까지 이 화면에서 취소할 수 있어요. 취소하거나 거절되면 24시간 뒤에 다시 신청할 수 있어요.')}</ThemedText>
                       <MeetupPolicyNotice mode="join" />
                     </Disclosure>
-                    <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('안전을 위해 자동 분석과 권한 있는 운영자 검토가 적용돼요.')}</ThemedText>
+                    <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('안전을 지키려고 자동 분석을 하고, 권한 있는 운영자가 검토해요.')}</ThemedText>
                     <ThemedText style={Typography.supporting} themeColor="textSecondary">{tr('모임에서 일어난 일은 호스트와 멤버가 각자 책임져요. 문제가 생겨 신고해 주시면 글링이 기록을 확인하고 최대한 도울게요. 위급하면 911에 먼저 연락해 주세요.')}</ThemedText>
                   </>}
                 </>}

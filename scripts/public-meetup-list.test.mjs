@@ -65,7 +65,7 @@ test('cover, title and metadata share one accessible public invitation link with
   assert.match(link.props['aria-label'], /Synthetic fixture meetup/);
   assert.ok(elements(link).some(n => n.type === 'img'));
   assert.ok(elements(link).some(n => n.type === 'h3' && text(n) === 'Synthetic fixture meetup'));
-  assert.match(text(link), /모임 살펴보기/);
+  assert.match(text(link), /모임 보기/);
   assert.equal(elements(card).some(n => n.type === 'button' || n.props?.href?.startsWith('gling:')), false);
   link.props.onClick(); assert.deepEqual(ui.feedback, ['selection']);
   assert.ok(nodes.some(n => n.type === 'img' && n.props.loading === 'lazy'));
@@ -122,7 +122,7 @@ test('a missing cover is honest and retains the same invitation link in either l
     assert.match(text(card), language === 'ko' ? /모임 사진이 없어요/ : /No meetup photo/);
     const link = elements(card).find(n => n.type === 'a');
     assert.equal(link.props.href, `/post?id=${id}&invite=1`);
-    assert.match(text(link), language === 'ko' ? /모임 살펴보기/ : /View meetup/);
+    assert.match(text(link), language === 'ko' ? /모임 보기/ : /View meetup/);
   }
 });
 

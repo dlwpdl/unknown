@@ -32,7 +32,7 @@ export default function MerchantAiPage() {
     </View></View>
     <ScrollView analyticsId="merchant.ai.page" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {authError && <ThemedText accessibilityRole="alert">{tr(authError)}</ThemedText>}
-      {isAuthLoading ? <GlingLoader accessibilityLabel={tr('사업자 계정을 확인하는 중')} /> : !isAuthed ? <View style={[styles.login, { backgroundColor: theme.card, borderColor: theme.line }]}>
+      {isAuthLoading ? <GlingLoader accessibilityLabel={tr('비즈니스 계정을 확인하는 중')} /> : !isAuthed ? <View style={[styles.login, { backgroundColor: theme.card, borderColor: theme.line }]}>
         <ThemedText type="title" accessibilityRole="header">{tr('AI에 연결할\n내 비즈니스를 확인해요.')}</ThemedText>
         <ThemedText themeColor="textSecondary">{tr('평소 쓰던 글링 계정으로 로그인해 주세요. 소유권이 확인된 비즈니스 오너만 AI에 허용할 비즈니스와 작업을 고를 수 있어요.')}</ThemedText>
         <Pressable analyticsId="merchant.ai.login" accessibilityRole="button" accessibilityLabel={tr('비즈니스 로그인')} onPress={login} style={[styles.button, { backgroundColor: theme.accent, borderRadius: 14 }]}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr('비즈니스 로그인')}</ThemedText></Pressable>

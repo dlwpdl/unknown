@@ -28,10 +28,10 @@ function MannerReview({ subjectId, nickname, context }: { subjectId: string; nic
     pending.current = true; setBusy(true); setNotice(''); play('selection');
     try {
       const state = await loadMannerReviewState(supabase, subjectId, context);
-      if (state.submitted) setNotice("리뷰를 이미 제출했어요. 검토 후 반영됩니다.");
-      else if (!state.eligible) setNotice(context.sessionId ? "종료 후 두 사람의 참석 확인이 필요해요. 참석 이의제기는 별도로 신청할 수 있어요." : "양쪽이 충분히 대화한 뒤 대화 리뷰를 남길 수 있어요. 신고는 언제든 가능해요.");
+      if (state.submitted) setNotice("리뷰를 이미 제출했어요. 검토가 끝나면 반영돼요.");
+      else if (!state.eligible) setNotice(context.sessionId ? "모임이 끝나고 두 사람 모두 참석을 확인해야 해요. 참석에 이의가 있으면 따로 신청할 수 있어요." : "서로 충분히 대화한 뒤에 대화 리뷰를 남길 수 있어요. 신고는 언제든 할 수 있어요.");
       else setOpen(true);
-    } catch { setNotice("리뷰 자격을 확인하지 못했어요. 다시 눌러주세요."); play('warning'); }
+    } catch { setNotice("리뷰를 남길 수 있는지 확인하지 못했어요. 다시 눌러 주세요."); play('warning'); }
     finally { pending.current = false; setBusy(false); }
   }
   async function submit() {
@@ -40,7 +40,7 @@ function MannerReview({ subjectId, nickname, context }: { subjectId: string; nic
     try {
       await writeMannerReview(supabase, subjectId, context, signals, score!, body);
       setOpen(false); setNotice("제출했어요. 두 사람 모두 제출하거나 7일이 지난 뒤, 검토된 평가만 반영돼요."); play('success');
-    } catch { setNotice("저장을 확인하지 못했어요. 입력은 유지했어요. 같은 내용으로 다시 제출할 수 있어요."); play('warning'); }
+    } catch { setNotice("저장됐는지 확인하지 못했어요. 적은 내용은 그대로 있어요. 같은 내용으로 다시 제출하면 돼요."); play('warning'); }
     finally { pending.current = false; setBusy(false); }
   }
   const button = [styles.button, { borderColor: theme.line, backgroundColor: theme.backgroundElement }];
@@ -57,7 +57,7 @@ function MannerReview({ subjectId, nickname, context }: { subjectId: string; nic
         <ThemedText type="smallBold" style={{ color: score === value ? theme.accentInk : theme.text }}>{value}</ThemedText>
       </Pressable>)}</View>
       <ThemedText type="smallBold">{tr("직접 경험한 행동을 함께 알려주세요")}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">{tr("원문은 운영팀과 AI 안전 분석으로 검토하고 다른 사용자에게 공개하지 않아요. 관계의 목적 자체를 평가하거나 확인되지 않은 주장·개인정보를 적지 마세요.")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr("적은 내용은 운영팀이 AI 안전 분석과 함께 검토하고, 다른 회원에게는 공개하지 않아요. 만난 목적 자체를 평가하거나, 확인되지 않은 주장이나 개인정보는 적지 말아 주세요.")}</ThemedText>
       {MANNER_QUESTIONS.filter(({ key }) => !context.conversationId || key !== 'punctual').map(({ key, label }) => <View key={key} style={styles.container}>
         <ThemedText type="small">{tr(label)}</ThemedText>
         <View accessibilityRole="radiogroup" accessibilityLabel={tr(label)} style={styles.row}>{([true, false, null] as const).map(value => <Pressable key={String(value)} accessibilityRole="radio" accessibilityLabel={tr("{0} · {1}", (tr(label)), (value === null ? tr('확인 못함') : value ? tr('그랬어요') : tr('아쉬웠어요')))}
@@ -66,7 +66,7 @@ function MannerReview({ subjectId, nickname, context }: { subjectId: string; nic
       </View>)}
       <TextInput accessibilityLabel={tr("운영팀에만 전달할 리뷰 설명")} editable={!busy} value={body} onChangeText={setBody} onFocus={() => play('selection')} multiline maxLength={300}
         placeholder={negative ? tr("구체적으로 겪은 행동 · 10자 이상, 300자 이내") : tr("운영팀에 전달할 설명 · 선택, 300자 이내")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
-      {negative && <ThemedText type="small" themeColor="textSecondary">{tr("5점 이하 또는 아쉬웠던 행동이 있는 리뷰는 운영팀이 맥락을 확인한 뒤 반영돼요. 긴급한 안전 문제는 별도로 신고해주세요.")}</ThemedText>}
+      {negative && <ThemedText type="small" themeColor="textSecondary">{tr("5점 이하이거나 아쉬웠던 행동을 적은 리뷰는 운영팀이 상황을 확인한 뒤에 반영해요. 급한 안전 문제는 따로 신고해 주세요.")}</ThemedText>}
       <View style={styles.row}>
         <Pressable accessibilityRole="button" accessibilityLabel={tr("사용자 리뷰 제출")} disabled={busy || !valid} accessibilityState={{ disabled: busy || !valid }} onPress={() => void submit()} style={[button, { opacity: busy || !valid ? 0.5 : 1 }]}><ThemedText type="smallBold">{busy ? tr("제출 중…") : tr("리뷰 제출")}</ThemedText></Pressable>
         <Pressable accessibilityRole="button" disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => { play('selection'); setOpen(false); }} style={button}><ThemedText type="small">{tr("닫기")}</ThemedText></Pressable>

@@ -348,12 +348,12 @@ export default function CompanyProfileRoute() {
           {isAuthed && isSaved && primary !== 'follow' && <Pressable analyticsId="company.notifications" accessibilityRole="button" accessibilityLabel={tr("새 소식 받기")}
             accessibilityState={{ selected: profile.notifications_enabled, disabled: busy, busy: notifying }} disabled={busy} style={pill(busy)} onPress={() => void toggleNotifications()}>
             {clay && <ClayControlFill />}<SymbolView name={{ ios: profile.notifications_enabled ? 'bell.fill' : 'bell', android: profile.notifications_enabled ? 'notifications' : 'notifications_none', web: profile.notifications_enabled ? 'notifications' : 'notifications_none' }} size={17} tintColor={theme.accent} accessible={false} />
-            <ThemedText type="smallBold" themeColor="accent">{notifying ? tr("설정 중…") : profile.notifications_enabled ? tr("새 소식 받는 중") : tr("새 소식 받기")}</ThemedText></Pressable>}
+            <ThemedText type="smallBold" themeColor="accent">{notifying ? tr("설정 중…") : profile.notifications_enabled ? tr("새 소식 받기 켬") : tr("새 소식 받기")}</ThemedText></Pressable>}
         </View>
         {actionError?.key === key && <ThemedText type="small" accessibilityRole="alert" accessibilityLiveRegion="polite">{tr(actionError.message)}</ThemedText>}
         {!!saved.error && <ThemedText type="small" accessibilityRole="alert" accessibilityLiveRegion="polite">{saved.error}</ThemedText>}
         {(profile.imageLoadFailed || current?.failed) && <View style={styles.statePhoto}>
-          <ThemedText type="small" themeColor="textSecondary">{tr("사진을 다시 불러오지 못했어요. 비즈니스 정보와 저장된 사진은 유지돼요.")}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr("사진을 다시 불러오지 못했어요. 비즈니스 정보와 저장된 사진은 그대로 있어요.")}</ThemedText>
           <Pressable analyticsId="company.photo.retry" accessibilityRole="button" style={[styles.button, clay && styles.clayPad]}
             onPress={() => { play('selection'); setRevision((value) => value + 1); }}>{clay && <ClayPillFill kind="white" />}<ThemedText themeColor="accent">{tr("사진 다시 확인")}</ThemedText></Pressable>
         </View>}
@@ -404,12 +404,12 @@ export default function CompanyProfileRoute() {
           </View>) : <ThemedText type="small" themeColor="textSecondary">{tr("아직 등록된 정보가 없어요")}</ThemedText>}
         </Animated.View>}
         {tab === 'reviews' && !profile.review_post_id && <Animated.View style={[styles.panel, { opacity: panelFade }]}>
-          <StateCard title={tr("아직 표시할 후기가 없어요")} body={tr("공개된 후기는 이곳에서 확인할 수 있어요.")} />
+          <StateCard title={tr("아직 후기가 없어요")} body={tr("후기가 올라오면 여기서 볼 수 있어요.")} />
         </Animated.View>}
         {(tab === 'reviews' || reviewVisited === key) && profile.review_post_id && <Animated.View
           style={[styles.panel, { opacity: panelFade }, tab !== 'reviews' && { display: 'none' }]} accessibilityElementsHidden={tab !== 'reviews'}
           importantForAccessibility={tab !== 'reviews' ? 'no-hide-descendants' : 'auto'}>
-          <View style={styles.reviewTabs} accessibilityLabel={tr("리뷰 종류")}>
+          <View style={styles.reviewTabs} accessibilityLabel={tr("후기 종류")}>
             {(['usage', 'employment'] as const).map(kind => <Pressable key={kind} analyticsId={`company.reviews.${kind}`} accessibilityRole="button"
               accessibilityState={{ selected: kind === reviewKind }} style={[styles.reviewTab, clay ? styles.clayPad : { borderColor: kind === reviewKind ? theme.accent : theme.line, backgroundColor: kind === reviewKind ? theme.card : theme.background }]}
               onPress={() => { play('selection'); setSelected({ merchantId, kind }); }}>
@@ -450,12 +450,12 @@ export default function CompanyProfileRoute() {
         style={({ pressed }) => [styles.inquiry, clay && styles.clayInquiry, { borderColor: clay ? 'transparent' : theme.accent, backgroundColor: clay ? 'transparent' : theme.accent, opacity: pressed ? 0.82 : 1 }]}
         onPress={() => void openContact(phoneUrl)}>{clay && <ClayPillFill kind="cta" />}<SymbolView name={{ ios: 'phone.fill', android: 'call', web: 'call' }} size={18} tintColor={theme.accentInk} accessible={false} />
         <ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr("전화하기")}</ThemedText></Pressable>}
-      {primary === 'follow' && <Pressable analyticsId="company.notifications" accessibilityRole="button" accessibilityLabel={following ? tr("새 소식 받는 중") : tr("저장하고 새 소식 받기")}
+      {primary === 'follow' && <Pressable analyticsId="company.notifications" accessibilityRole="button" accessibilityLabel={following ? tr("새 소식 받기 켬") : tr("저장하고 새 소식 받기")}
         accessibilityState={{ selected: following, disabled: busy, busy: notifying }} disabled={busy}
         style={({ pressed }) => [styles.inquiry, clay && styles.clayInquiry, { borderColor: clay ? 'transparent' : following ? theme.line : theme.accent, backgroundColor: clay ? 'transparent' : following ? theme.card : theme.accent, opacity: busy ? 0.45 : pressed ? 0.82 : 1 }]}
         onPress={() => void saveAndFollow()}>{clay && <ClayPillFill kind={following ? 'white' : 'cta'} />}
         {following && <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={18} tintColor={theme.accent} accessible={false} />}
-        <ThemedText type="smallBold" style={{ color: following ? theme.accent : theme.accentInk }}>{notifying ? tr("설정 중…") : following ? tr("새 소식 받는 중") : tr("저장하고 새 소식 받기")}</ThemedText></Pressable>}
+        <ThemedText type="smallBold" style={{ color: following ? theme.accent : theme.accentInk }}>{notifying ? tr("설정 중…") : following ? tr("새 소식 받기 켬") : tr("저장하고 새 소식 받기")}</ThemedText></Pressable>}
     </SafeAreaView>}
     <DragSheet visible={!!profile && menu?.key === key && menu.view === 'open'} onClose={() => closeMenu()} onDismissed={() => { const then = afterMenu.current; afterMenu.current = null; then?.(); }}>
       {profile && <View style={styles.menu}>

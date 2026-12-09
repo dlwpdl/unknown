@@ -18,7 +18,7 @@ import { supabase } from '@/lib/supabase';
 const ADMIN_ONLY_REASONS: Record<string, string> = {
   same_person: '모임장과 이메일·전화번호·기기 중 하나가 겹침',
   same_device: '다른 참석자와 이메일·전화번호·기기 중 하나가 겹침',
-  helper_limit: '30일 안에 다른 퀘스트 모임장 2명의 모임에서 이미 셈',
+  helper_limit: '30일 안에 다른 퀘스트 모임장 2명의 모임에서 이미 집계됨',
   operated: '운영 캐릭터 계정',
 };
 
@@ -132,7 +132,7 @@ function QuestDetail({ questId, onUser, onChanged }: { questId: string; onUser: 
     <ThemedText type="small" style={{ color: A.textSecondary }}>{[pay ? `${when(pay.requestedAt)} 요청` : null, pay?.legalName ? `받는 이름 ${pay.legalName}` : null, pay?.email, `코드 받은 사람 ${quest.code.recipientName ?? '—'}`, `시작 ${when(quest.startedAt)}`].filter(Boolean).join(' · ')}</ThemedText>
     <AdminButton kind="text" label="회원 보기" onPress={() => onUser(quest.host.id)} />
     <AdminFacts items={[{ label: '확정', value: dollars(quest.totals.confirmed), tone: quest.totals.confirmed >= 2000 ? 'success' : undefined }, { label: '확인 중', value: dollars(quest.totals.pending) },
-      { label: '초대 셈', value: `${quest.totals.invitees}명` }, { label: '신고', value: `${quest.reports}건`, tone: quest.reports ? 'danger' : undefined }]} />
+      { label: '초대 집계', value: `${quest.totals.invitees}명` }, { label: '신고', value: `${quest.reports}건`, tone: quest.reports ? 'danger' : undefined }]} />
     <ThemedText type="smallBold" accessibilityRole="header">단계</ThemedText>
     {quest.steps.filter(row => row.status !== 'cancelled').map(row => <View key={row.id} style={styles.row}>
       <ThemedText type="small" style={styles.grow}>{`${row.step}단계 ${QUEST_STEPS[row.step - 1].name} · ${dollars(row.amount)} · ${row.status === 'confirmed' ? '확정' : row.heldReason ? '신고로 멈춤' : `확인 중(${when(row.confirmAfter)} 확정)`}`}</ThemedText>
