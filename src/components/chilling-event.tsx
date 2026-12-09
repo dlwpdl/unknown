@@ -101,6 +101,7 @@ export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, o
   const [sharing, setSharing] = useState(false);
   const [failed, setFailed] = useState<string>();
   const source = getPostImageSource(post, isAuthed ? me.id : 'guest');
+  const photo = source && source.uri !== failed ? source : null;
   const group = chillingKind(post.room ?? {}) === 'group';
   const countdown = chillingCountdown(post.room ?? {}, undefined, appLocale);
   const room = post.room;
@@ -113,14 +114,11 @@ export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, o
   const requestLabel = requestStatus === 'pending' ? tr('승인 대기') : requestStatus === 'approved' ? tr('참여 승인') : '';
   return <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
     <Pressable analyticsId="components_chilling-event.pressable.2" onPress={() => { play('selection'); onOpen(); }} accessibilityRole="button" accessibilityLabel={`${prefix}${post.title}, ${exchange ? `${languagePairLabel(exchange)}, ` : ''}${schedule}${room?.fee ? `, ${tr('회비 {0}', meetupFeeAmount(room.fee.amount))}` : ''}${room?.recruitingClosed ? `, ${tr('모집 마감')}` : ''}${requestLabel ? `, ${requestLabel}` : ''}`} style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}>
-      {source && source.uri !== failed ? <Image source={source} transition={ControlMotion.settleMs} style={styles.photo} contentFit="cover" recyclingKey={post.id} onError={() => setFailed(source.uri)} /> :
-        // Decorative only: the title right below already names the meetup.
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.poster, { backgroundColor: theme.card }]}>
-          <View style={[styles.sun, { backgroundColor: theme.accent }]} />
-          <View style={[styles.wave, { backgroundColor: theme.backgroundSelected }]} />
-        </View>}
-      <MeetupLabelBadges labels={labels} />
+      {/* No photo, no stand-in art: an empty poster read as a photo that failed to load (QA meetup-no-cover). */}
+      {photo && <Image source={photo} transition={ControlMotion.settleMs} style={styles.photo} contentFit="cover" recyclingKey={post.id} onError={() => setFailed(photo.uri)} />}
+      {photo && <MeetupLabelBadges labels={labels} />}
       <View style={styles.copy}>
+      {!photo && <MeetupLabelBadges labels={labels} overlay={false} />}
       <View style={styles.meta}>
         {countdown && <View style={[styles.countdown, clay ? styles.clayLabel : { backgroundColor: theme.accent }]}>{clay && <ClayPillFill kind="on" />}<ThemedText type="smallBold" style={[styles.support, { color: theme.accentInk }]}>{countdown}</ThemedText></View>}
         {clay ? <View style={styles.clayLabel}><ClayPillFill kind="white" /><ThemedText type="smallBold" style={styles.support} themeColor="accent">{categoryLabel ? `${categoryLabel} · ` : ''}{group ? tr('정기모임') : tr('칠링')}</ThemedText></View>
@@ -161,9 +159,6 @@ const styles = StyleSheet.create({
   tab: { flex: 1, minHeight: 44, borderRadius: 9, padding: 4, alignItems: 'center', justifyContent: 'center' },
   card: { marginBottom: 24, borderWidth: 1, borderRadius: 20, overflow: 'hidden' }, photo: { width: '100%', height: 200 },
   copy: { padding: 16, gap: 8 }, cardActions: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 4 },
-  poster: { height: 120, overflow: 'hidden' },
-  sun: { position: 'absolute', width: 84, height: 84, borderRadius: 42, right: 24, top: 18 },
-  wave: { position: 'absolute', width: 390, height: 110, borderRadius: 195, right: -80, bottom: -38, transform: [{ rotate: '-15deg' }] },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   countdown: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 },
   title: { fontSize: 20, fontWeight: '700', lineHeight: 28 },

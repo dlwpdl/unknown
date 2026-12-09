@@ -59,9 +59,13 @@ export function PostLocationPicker({ visible, initialPin, initialLabel = '', cit
       return [{ id: place.id, latitude: place.latitude, longitude: place.longitude, color: category.color, label: place.name.slice(0, 80), sublabel: tr(pinSubcategory(place.subcategories)?.label ?? category.label).slice(0, 40),
         icon: category.art, ...(item.top25 || item.glingVisited ? { featured: true } : {}), ...(item.top25 ? { top25: true } : {}) }];
     });
+    // The map takes at most 500 pins and shows its error card on more (discoveryMarkers); since cities download up to 5,000 places Vancouver has 574 here (QA compose-place-map-broken).
+    // Picks come first in the list, as on the map tab, and a chosen place further down still gets its pin.
+    const shown = list.slice(0, 499), picked = chosen && list.find(marker => marker.id === chosen.id);
+    if (picked && !shown.includes(picked)) shown.push(picked);
     // A spot that is not one of our places (내 위치, an address, an earlier pin) shows as its own chosen pin.
-    if (pin && !chosen) list.push({ id: 'chosen', latitude: pin.latitude, longitude: pin.longitude, color: accent, label: tr('선택한 위치'), featured: true });
-    return list;
+    if (pin && !chosen) shown.push({ id: 'chosen', latitude: pin.latitude, longitude: pin.longitude, color: accent, label: tr('선택한 위치'), featured: true });
+    return shown;
   }, [places, pin, chosen, accent, tr]);
   useEffect(() => { const gate = revision; return () => { gate.current++; }; }, []);
   useEffect(() => { const listener = AppState.addEventListener('change', state => { if (state === 'background') { revision.current++; setBusy(false); } }); return () => listener.remove(); }, []);

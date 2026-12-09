@@ -66,8 +66,12 @@ export function MerchantAccountEntry() {
       if (current.current !== me.id || serial.current !== request) return;
       setResponse(next);
       if (next.merchants.length === 1 && next.merchants[0].role !== 'admin') {
+        const switching = acting?.id !== next.merchants[0].id;
+        // Everything posted after this goes out under the business name, so ask first (QA business-switch-no-confirm).
+        if (switching && !await confirmConnection(tr("{0} 이름으로 바꿀까요?\n\n이제부터 글과 대화가 {0} 이름으로 나가요. 내 이름으로 다시 쓰려면 더보기에서 '개인으로 돌아가기'를 누르면 돼요.", next.merchants[0].name))) return;
+        if (current.current !== me.id || serial.current !== request) return;
         // The row says it switches the whole app (QA A-menu-01); screen readers hear the switch too.
-        if (acting?.id !== next.merchants[0].id) AccessibilityInfo.announceForAccessibility(tr('이제 {0} 이름으로 써요', next.merchants[0].name));
+        if (switching) AccessibilityInfo.announceForAccessibility(tr('이제 {0} 이름으로 써요', next.merchants[0].name));
         selectChatBusiness(me.id, next.merchants[0]);
         router.push({ pathname: '/profile/merchant', params: { merchant: next.merchants[0].id, tab: 'drafts' } });
       }
