@@ -56,7 +56,7 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
-import { ServiceCompare, ServiceRefineChips, firstServiceSub, serviceMidOf } from '@/components/service-compare';
+import { ServiceCompare, ServiceMapCard, ServiceRefineChips, firstServiceSub, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { loadDiscoveryPosts } from '@/lib/discovery-data';
@@ -171,7 +171,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const [priceLevels, setPriceLevels] = useState<number[]>([]), [subcategories, setSubcategories] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<MapPlaceStatus | null>(null);
   // 생활 서비스 (1.8.1): the service whose prices the sheet compares; null while the map shows places.
-  const [serviceSub, setServiceSub] = useState<string | null>(null);
+  const [serviceSub, setServiceSub] = useState<string | null>(null), [serviceId, setServiceId] = useState<string | null>(null);
   // The last pressed category chip and a press count, so its icon plays its gesture once per press.
   const [bump, setBump] = useState({ id: '', n: 0 });
   const [moved, setMoved] = useState<{ bounds: DiscoveryBounds; zoom?: number } | null>(null), [region, setRegion] = useState<DiscoveryBounds | null>(null);
@@ -432,8 +432,15 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const liveMarkers = useLiveMarkers(liveOn ? live.map : null, now, showBubbles, city.id);
   const meetupMarkers = useMeetupMarkers(city.id, viewerScope, now, meetupsOn && (showMeetups || meetupsOnly) && isFocused);
   // The map takes at most 500 pins; bubbles and meetups come first so a full city never pushes them out.
-  // The price compare has no pins of its own (many businesses publish no address), so the map steps back while it is open.
-  const mapMarkers = useMemo(() => serviceSub ? [] : meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [serviceSub, meetupsOnly, liveMarkers, meetupMarkers, markers]);
+  // The price compare shows only its own sub's businesses that have coordinates (visit-only ones have none); every other pin steps back.
+  const serviceSubName = serviceSub ? serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub)?.[language === 'en' ? 'en' : 'ko'] : undefined;
+  const serviceMarkers = useMemo(() => !serviceSub ? [] : services.filter(value => value.subs.includes(serviceSub) && value.lat !== undefined && value.lng !== undefined).map(value => ({ id: `svc:${value.id}`, latitude: value.lat!, longitude: value.lng!, color: theme.accent, label: value.name.slice(0, 80), sublabel: (serviceSubName ?? '').slice(0, 40) })), [serviceSub, services, theme.accent, serviceSubName]);
+  // No fit-to-pins function exists, so the map recentres on the pins' middle (same zoom).
+  useEffect(() => {
+    if (!serviceMarkers.length) return;
+    setCenter({ latitude: serviceMarkers.reduce((sum, m) => sum + m.latitude, 0) / serviceMarkers.length, longitude: serviceMarkers.reduce((sum, m) => sum + m.longitude, 0) / serviceMarkers.length, requestId: ++locationRevision.current });
+  }, [serviceMarkers]);
+  const mapMarkers = useMemo(() => serviceSub ? serviceMarkers : meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [serviceSub, serviceMarkers, meetupsOnly, liveMarkers, meetupMarkers, markers]);
   const more = scope === 'all' && current && !limited && (!top25Only || top25Ready) && (current.postMore || current.eventMore);
   const open = useCallback((item: DiscoveryItem) => {
     play('selection');
@@ -456,6 +463,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   }, [play, onClose, router, tr, city.id]);
   const selectPin = (id: string) => {
     if (id.startsWith('bubble:')) { const bubbleId = id.slice('bubble:'.length); play('selection'); setLiveOpen(live.map?.mine?.id === bubbleId ? { kind: 'compose', session: Date.now() } : { kind: 'request', bubbleId }); return; }
+    // A service pin opens its business card like a place pin (owner 2026-12-09 "다른 식당처럼").
+    if (id.startsWith('svc:')) { play('selection'); setServiceId(id.slice('svc:'.length)); setSheet('closed'); return; }
     if (id.startsWith('meetup:')) { play('selection'); router.push({ pathname: '/post/[id]', params: { id: id.slice('meetup:'.length) } }); return; }
     locationRevision.current++; setLocating(false); setLocationError(''); setSelectedId(id); setCenter(null); setSheet('closed');
   };
@@ -507,7 +516,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const chooseServices = () => {
     play('selection'); setBump(current => ({ id: 'services', n: current.n + 1 })); setRevealedFilter('services');
     if (serviceSub) { setServiceSub(null); return; }
-    setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setSelectedId(null); setServiceSub(firstServiceSub(services)); setSheet('half');
+    setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setSelectedId(null); setServiceSub(firstServiceSub(services)); setSheet('closed');
   };
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !serviceSub : selectedFilters.includes(value.id);
@@ -548,7 +557,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const chooseNearest = () => { play('selection'); setSortBy('near'); if (!userLocation) void locate(); };
   const chooseDiscount = () => { play('selection'); setSortBy('discount'); };
   const chooseSaves = () => { play('selection'); setSortBy('saves'); };
-  const cardShown = !!selected && located(selected) && cardOpen;
+  const serviceCard = serviceSub && serviceId ? services.find(value => value.id === serviceId && value.subs.includes(serviceSub) && value.lat !== undefined) ?? null : null;
+  const placeCardShown = !serviceCard && !!selected && located(selected) && cardOpen, cardShown = !!serviceCard || placeCardShown;
   const dockShown = liveOn && showBubbles && !meetupsOnly && sheet === 'closed' && !cardShown, dockSpace = dockShown ? Math.min(dockHeight + 12, 400) : 0;
   // One floating row above the dock or place card: the list pill, the map credits (ⓘ, drawn by the map at this inset) and the card toggle share it (owner 691cf630 "정렬좀 잘해줘").
   // Cards, the list row and the ⓘ share a 20pt side line, close to the iOS 26 tab bar's edge.
@@ -557,7 +567,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const cardMaxHeight = Math.max(140, Math.min(contentHeight * 0.45, contentHeight - mapFiltersHeight - 190));
   // M2 (owner 2026-11-05): the open card saves with the place screen's own 가 보고 싶어요/가 봤어요 sheet, read only while the card shows.
   // 가 봤어요 then opens the place for its review, except in the chat sheet where that page would open behind it. A confirmed state also moves the pin mark (M5).
-  const cardPlace = cardShown ? selected.place : undefined;
+  const cardPlace = placeCardShown ? selected.place : undefined;
   const savedEntry = useSavedEntry(cardPlace ? { kind: 'place', id: cardPlace.id, cityId: cardPlace.cityId } : null, !!cardPlace);
   // What the card just confirmed wins over the read made when the map opened; marks are kept per account so a sign-in switch never shows the last person's saves.
   const cardMark = `${viewerScope}:${cardPlace?.id}`, cardSaved = savedEntry.state?.saved;
@@ -701,7 +711,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     </View>}
     {!!current?.errors.length && <View style={styles.notice}><ThemedText type="small" accessibilityRole="alert">{current.errors.map(error => tr(error)).join(' ')} {tr("새로고침으로 다시 시도할 수 있어요.")}</ThemedText></View>}
     <View style={styles.content} pointerEvents="box-none" onLayout={event => { const { x, y, width, height } = event.nativeEvent.layout; setContentHeight(height); slot.set({ frame: { left: x, top: y, width, height } }); }}>
-      <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
+      <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={serviceCard ? `svc:${serviceCard.id}` : selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
         bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} /></MapPortal>
       <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
         {/* Map labels stop running into the chip names (owner 2026-11-06 "칩 줄 뒤에 옅은 그라데이션"); the chips themselves stay as they are.
@@ -720,8 +730,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={IconSize.inline} tintColor={theme.accent} />
         <ThemedText type="smallBold" themeColor="accent">{tr('이 지역에서 다시 찾기')}</ThemedText>
       </Pressable>}
-      {sheet === 'closed' && !meetupsOnly && <Pressable ref={listClear} analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={serviceSub ? tr('가격 비교 보기') : tr("리스트 보기")} onPress={() => { if (serviceSub) { play('selection'); setSheet('half'); } else showList('half'); }} style={[styles.listLink, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line, bottom: rowBottom }]}>{clay && <ClayPillFill kind="white" />}<ClayIcon clay="list" claySize={24} name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={18} tintColor={theme.text} /><View style={styles.listLinkText}><ThemedText type="smallBold" accessibilityLiveRegion="polite">{serviceSub ? tr('가격 비교 보기') : tr(limited || more ? '목록 {0}개+' : '목록 {0}개', items.length)}</ThemedText>{!serviceSub && sortKnown && <ThemedText type="caption" themeColor="accent">{sortLabel}</ThemedText>}</View></Pressable>}
-      {cardShown ? <Reanimated.View entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
+      {sheet === 'closed' && !meetupsOnly && <Pressable ref={listClear} analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={serviceSub ? tr('가격 비교 보기') : tr("리스트 보기")} onPress={() => showList('half')} style={[styles.listLink, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line, bottom: rowBottom }]}>{clay && <ClayPillFill kind="white" />}<ClayIcon clay="list" claySize={24} name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={18} tintColor={theme.text} /><View style={styles.listLinkText}><ThemedText type="smallBold" accessibilityLiveRegion="polite">{serviceSub ? tr('가격 비교 보기') : tr(limited || more ? '목록 {0}개+' : '목록 {0}개', items.length)}</ThemedText>{!serviceSub && sortKnown && <ThemedText type="caption" themeColor="accent">{sortLabel}</ThemedText>}</View></Pressable>}
+      {serviceCard ? <Reanimated.View key={serviceCard.id} entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
+        onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>
+          <ServiceMapCard service={serviceCard} sub={serviceSub!} cityId={city.id} distance={discoveryDistanceKm({ latitude: serviceCard.lat!, longitude: serviceCard.lng! }, userLocation)}
+            onCompare={() => { setServiceId(null); showList('half'); }} onClose={() => setServiceId(null)} />
+      </Reanimated.View>
+      : placeCardShown ? <Reanimated.View entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>
           <ScrollView analyticsId="discovery.detail" accessibilityLabel={tr("선택한 장소 상세, 스크롤로 더 보기")} style={styles.selectedScroll} contentContainerStyle={styles.selectedContent}>
             <View style={styles.cardRow}><View style={styles.flex}><DiscoveryCard item={selected} now={now} distance={discoveryDistanceKm(selected, userLocation)} externalInfo={!!onClose} viewerScope={viewerScope} savedBy={friendsOf(selected)} saves={savesOf(selected)} status={statusesOf(selected)[0]} onOpen={() => open(selected)} /></View><View>{saveButton}{composeButton}</View></View>
@@ -739,7 +754,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <LiveDock map={live.map!} demo={live.demo} now={now} onCompose={() => setLiveOpen({ kind: 'compose', session: Date.now() })} onReceived={requestId => setLiveOpen({ kind: 'received', requestId })} />
       </View>}
       <MapListSheet snap={cardShown ? 'closed' : sheet} positions={sheetStops} onSnap={snap => { if (snap !== 'closed') setMeetupsOnly(false); setSheet(snap); }} header={sheetHeader}>
-        {serviceSub ? <ServiceCompare key={serviceSub} cityId={city.id} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} />
+        {serviceSub ? <ServiceCompare key={serviceSub} cityId={city.id} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} origin={userLocation} />
         : <FlatList analyticsId="discovery.list" refreshing={false} onRefresh={() => { play('selection'); refresh(); }} onViewableItemsChanged={trackTranslationResults} viewabilityConfig={CONTENT_TRANSLATION_VIEWABILITY} data={listData} keyExtractor={item => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: 24 + Math.max(sheetStops[sheet] - sheetStops.full, 0) }]}
           ListHeaderComponent={pins.length !== items.length || limited || activePrices.length ? <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr('지도 {0}개 · 목록 {1}개', pins.length, items.length)}{limited ? tr(" · 5,000개까지 표시") : ''}{activePrices.length ? `\n${tr('가격 정보가 있는 곳만 보여요')}` : ''}</ThemedText> : undefined}
