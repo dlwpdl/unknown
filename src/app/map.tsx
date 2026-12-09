@@ -50,7 +50,7 @@ import { useAuth } from '@/lib/auth';
 import { useCommunityCity } from '@/lib/community-city';
 import { bindBusinessPlaces, loadCityBusinessLinks, loadCityBusinessMapPhotos, loadCityWebshops, type BusinessMapPhotos, type Webshop } from '@/lib/webshops';
 import { DELIVERY_PARTNERS, deliveryPartnerPlace } from '@/lib/delivery-partners';
-import { discoveryDistanceKm, sortDiscoveryItems } from '@/lib/discovery-sort';
+import { discoveryDistanceKm, nearbyZoom, sortDiscoveryItems } from '@/lib/discovery-sort';
 import { DISCOVERY_CATEGORIES, PLACE_STATUS, PLACE_SUBCATEGORIES, PRICE_LEVELS, TOP25_GOLD, discoveryDays, discoveryEvent, discoveryKind, discoveryEventOnDays, discoveryMatches, discoveryPlace, discoveryRefines, mapAppUrl, mergeCityTop25, pinSubcategory, placeHot, placeStatuses, priceSymbol, type DiscoveryDate, type DiscoveryFilter, type DiscoveryItem, type MapPlaceStatus } from '@/lib/discovery';
 import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
@@ -136,7 +136,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const dateFilter: DiscoveryDate = eventCategory ? chosenDateFilter ?? (selectedFilters.includes('festival') ? 'week' : 'today') : 'all';
   const [dateOpen, setDateOpen] = useState(false), [dateDraft, setDateDraft] = useState(''), [dateError, setDateError] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false), [cityOpen, setCityOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null), [center, setCenter] = useState<(PostPin & { requestId: number }) | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null), [center, setCenter] = useState<(PostPin & { requestId: number; zoom?: number }) | null>(null);
   const [sortBy, setSortBy] = useState<'near' | 'discount' | 'saves'>('near');
   const [openNow, setOpenNow] = useState(false), [showUnknown, setShowUnknown] = useState(false);
   // 보여 줄 곳 (owner 2026-11-04): 모두, or only the places I or my friends saved. Saved data loads only while one is chosen.
@@ -408,11 +408,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   // The price compare shows only its own sub's businesses that have coordinates (visit-only ones have none); every other pin steps back.
   const serviceSubName = serviceSub ? serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub)?.[language === 'en' ? 'en' : 'ko'] : undefined;
   const serviceMarkers = useMemo(() => !serviceSub ? [] : services.filter(value => value.subs.includes(serviceSub) && value.lat !== undefined && value.lng !== undefined).map(value => ({ id: `svc:${value.id}`, latitude: value.lat!, longitude: value.lng!, color: theme.accent, label: value.name.slice(0, 80), sublabel: (serviceSubName ?? '').slice(0, 40) })), [serviceSub, services, theme.accent, serviceSubName]);
-  // No fit-to-pins function exists, so the map recentres on the pins' middle (same zoom).
-  useEffect(() => {
-    if (!serviceMarkers.length) return;
-    setCenter({ latitude: serviceMarkers.reduce((sum, m) => sum + m.latitude, 0) / serviceMarkers.length, longitude: serviceMarkers.reduce((sum, m) => sum + m.longitude, 0) / serviceMarkers.length, requestId: ++locationRevision.current });
-  }, [serviceMarkers]);
   const mapMarkers = useMemo(() => serviceSub ? serviceMarkers : meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [serviceSub, serviceMarkers, meetupsOnly, liveMarkers, meetupMarkers, markers]);
   const more = scope === 'all' && current && !limited && (!top25Only || top25Ready) && (current.postMore || current.eventMore);
   const open = useCallback((item: DiscoveryItem) => {
@@ -466,6 +461,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
       play('warning'); setLocationError(error instanceof Error && error.message === 'PERMISSION' ? LOCATION_OFF : "현재 위치를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally { if (timer) clearTimeout(timer); if (revision === locationRevision.current) setLocating(false); }
   };
+  // Service pins open around the member, close enough to show the nearest few (owner 2026-12-09 "내위치에서 가장가까운곳 주변으로 먼저").
+  // An already allowed location is read without asking; otherwise the map recentres on the pins' middle (same zoom) as before.
+  useEffect(() => {
+    if (!serviceMarkers.length) return;
+    if (userLocation) { setCenter({ ...userLocation, zoom: nearbyZoom(userLocation, serviceMarkers), requestId: ++locationRevision.current }); return; }
+    setCenter({ latitude: serviceMarkers.reduce((sum, m) => sum + m.latitude, 0) / serviceMarkers.length, longitude: serviceMarkers.reduce((sum, m) => sum + m.longitude, 0) / serviceMarkers.length, requestId: ++locationRevision.current });
+    let active = true;
+    Location.getForegroundPermissionsAsync().then(({ granted }) => { if (active && granted) void locate(); }, () => {});
+    return () => { active = false; };
+  }, [serviceMarkers, userLocation]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening the list from its own buttons asks for location once, as the full-screen list did; a category tap leaves the list where it is (owner 2026-12-06 lag).
   const showList = (snap: SheetSnap) => { play('selection'); setMeetupsOnly(false); setSelectedId(null); setSheet(snap); if (!userLocation) void locate(); };
   const showMap = () => { play('selection'); setSheet('closed'); };

@@ -5,6 +5,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { SectionLabel, Tag } from '@/components/list-card';
 import { DragSheet } from '@/components/drag-sheet';
+import { PriceRange } from '@/components/price-range';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { SelectionChip } from '@/components/selection-chip';
 import { ServiceReceiptForm } from '@/components/service-receipt-form';
@@ -193,8 +194,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
         () => choose(item.key), tr('{0}, {1}, {2}곳 값 있음', item.label, unitLabel(item.unit, language), item.shops)))}
     </ScrollView>}
     {view === 'table' && columns.length ? table() : <>
-      {fresh.length >= 3 && result.low !== undefined && <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
-        {tr('최저 ${0} · 중간 ${1} · 최고 ${2}', result.low, Math.round(result.median!), result.high)}</ThemedText>}
+      {fresh.length >= 3 && result.median !== undefined && <PriceRange key={key} prices={fresh.map(row => row.price.price).sort((a, b) => a - b)} median={result.median} />}
       {result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId))}
       {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{result.none.map(service => card(service, null, false, false))}</>}
       {result.quotes.length > 0 && <><SectionLabel>{tr('견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
