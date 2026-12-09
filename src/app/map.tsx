@@ -56,7 +56,7 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
-import { ServiceCompare, ServiceRefineRow, firstServiceSub, serviceMidOf } from '@/components/service-compare';
+import { ServiceCompare, ServiceRefineChips, firstServiceSub, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { loadDiscoveryPosts } from '@/lib/discovery-data';
@@ -599,7 +599,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     {deliveryOnly && registry.ready && !registry.failed && !hasVerifiedDiscount && <ThemedText type="caption" themeColor="textSecondary">{tr('아직 할인율을 확인한 가게가 없어요')}</ThemedText>}
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
-  const refineRow = serviceSub ? <ServiceRefineRow services={services} sub={serviceSub} onSub={setServiceSub} /> : subcategoryOptions.length > 0 && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>{subcategoryOptions.map(subcategoryChip)}</ScrollView>;
+  const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
+    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
+  const refineRow = (serviceSub || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {serviceSub ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>

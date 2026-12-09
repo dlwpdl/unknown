@@ -72,6 +72,10 @@ def convert(rows, mids):
             if p.get('sub') in subs: price['sub'] = p['sub']
             if isinstance(p.get('max'), (int, float)) and p['max'] >= p['price']: price['max'] = p['max']
             if tax(p.get('tax')): price['tax'] = tax(p.get('tax'))
+            # Only a two-week rate on the page: `price` must be that × 26 ÷ 12 (owner 2026-12-08), the app shows the original.
+            if isinstance(p.get('biweekly'), (int, float)) and price['unit'] == 'per_month':
+                if abs(p['biweekly'] * 26 / 12 - price['price']) > 0.01: dropped.append(f"{row.get('name')}: {p.get('item')} biweekly"); continue
+                price['biweekly'] = p['biweekly']
             if p.get('priceSource') == 'community_business_post': price['source'] = 'post'
             prices.append(price)
         service = dict(id=service_id(row['cityId'], row), name=name, mid=row['mid'], subs=subs, checkedAt=checked, prices=prices)
