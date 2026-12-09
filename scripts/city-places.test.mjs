@@ -1517,6 +1517,33 @@ test('a service price compares only with the same item in the same unit, fresh a
 });
 
 
+test('a Christmas market admission can be free, keeps last season and shows this season first', () => {
+  const s = servicesApi(), now = Date.parse('2026-12-08T00:00:00Z');
+  const price = (item, amount, season, itemKo = '1회 입장') => ({ item, itemKo, price: amount, type: 'fixed', unit: 'per_person', sourceUrl: 'https://market.example/tickets', observedAt: '2026-12-08T00:00:00Z', season });
+  const rows = s.readCityServices([
+    { id: 'svc:m-a', name: 'Market A', mid: 'festival', subs: ['christmas_market'], checkedAt: '2026-12-08', dates: { from: '2026-11-16', until: '2026-12-24' }, hours: 'Daily', freeTimes: 'Kids free',
+      prices: [price('Ticket', 8.99, 2026), price('Ticket', 6.99, 2025), price('Kids', 0, 2026, '어린이')] },
+    { id: 'svc:m-b', name: 'Market B', mid: 'festival', subs: ['christmas_market'], checkedAt: '2026-12-08', prices: [price('Entry', 0, 2026)] },
+    { id: 'svc:m-c', name: 'Market C', mid: 'festival', subs: ['christmas_market'], checkedAt: '2026-12-08', prices: [] },
+    // A service price of 0 is still bad data, and a market date outside the admission rows is ignored.
+    { id: 'svc:w', name: 'Wax', mid: 'beauty', subs: ['waxing'], checkedAt: '2026-12-08', dates: { from: '2026-11-16', until: '2026-12-24' }, prices: [price('Free wax', 0, 2026), price('Wax', 25, 2026)] },
+  ]);
+  assert.deepEqual(plain(rows.map(row => row.prices.length)), [3, 1, 0, 1]);
+  assert.deepEqual(plain(rows[0].dates), { from: '2026-11-16', until: '2026-12-24' });
+  assert.equal(rows[3].dates, undefined);
+  const result = s.compareServices(rows, 'christmas_market', s.serviceItems(rows, 'christmas_market')[0].key, 'price', now);
+  // Market A's newest season wins over its cheaper 2025 row; the free one comes first; the market with no price is listed apart.
+  assert.deepEqual(plain(result.priced.map(row => [row.service.id, row.price.price])), [['svc:m-b', 0], ['svc:m-a', 8.99]]);
+  assert.deepEqual(plain(result.quotes.map(row => row.id)), ['svc:m-c']);
+  const was = s.lastSeason(rows[0], result.priced[1].price);
+  assert.equal(was.price, 6.99);
+  assert.equal(s.seasonChange(result.priced[1].price, was), '+$2');
+  assert.equal(s.seasonChange(was, result.priced[1].price), '−$2');
+  assert.equal(s.seasonChange(was, was, '같아요'), '같아요');
+  assert.equal(s.lastSeason(rows[1], result.priced[0].price), undefined);
+  assert.equal(s.priceLabel(result.priced[0].price), '무료');
+});
+
 test('city place reads are built once per catalog revision and a new catalog replaces them', () => {
   const { seed, place } = regionalFixture(), api = data(seed);
   const first = api.getCityDiscoveryPlaces('vancouver');

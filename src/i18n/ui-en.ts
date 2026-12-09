@@ -5381,4 +5381,14 @@ export const uiEnglish: Record<string, string> = {
   "견적 문의 {0}": "Quote on request · {0}",
   "{0} 값으로 줄 세우기": "Sort by {0}",
   "가격은 각 비즈니스 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요": "Prices are from each business’s own website · checked {0} · may differ in store",
+  // 크리스마스 마켓 입장료 (1.8.2)
+  "크리스마스 마켓 입장료": "Christmas market tickets",
+  "크리스마스 마켓 입장료 · {0}곳": "Christmas market tickets · {0}",
+  "입장료 미표기 {0}": "Admission not listed · {0}",
+  "가격은 각 마켓 공식 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요": "Prices are from each market’s official website · checked {0} · may differ at the gate",
+  "작년 {0}": "Last year {0}",
+  "작년 {0}, {1}": "Last year {0}, {1}",
+  "같아요": "Same",
+  "시간 · {0}": "Hours · {0}",
+  "무료 · {0}": "Free · {0}",
 };

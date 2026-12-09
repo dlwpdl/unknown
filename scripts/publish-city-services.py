@@ -22,9 +22,11 @@ def taxonomy():
     """mid -> sub ids, read from src/lib/city-services.ts so the loader and the app accept the same subs."""
     source = (ROOT / 'src/lib/city-services.ts').read_text()
     mids = {}
-    for block in re.split(r"\n  m\(", source.split('export const SERVICE_MIDS')[1].split('];')[0])[1:]:
-        mid = re.match(r"'([a-z_]+)'", block)[1]
-        mids[mid] = set(re.findall(r"\['([a-z_]+)', '", block))
+    for name in ('SERVICE_MIDS', 'ADMISSION_MIDS'):
+        for block in re.split(r"\n  m\(", source.split(f'export const {name}')[1].split('];')[0])[1:]:
+            mid = re.match(r"'([a-z_]+)'", block)[1]
+            # The admission sub is named by its constant (ADMISSION_SUB), so read it from its own line.
+            mids[mid] = set(re.findall(r"\['([a-z_]+)', '", block)) or set(re.findall(r"ADMISSION_SUB = '([a-z_]+)'", source))
     if len(mids) < 10: raise ValueError('SERVICE_TAXONOMY_NOT_READ')
     return mids
 
@@ -53,6 +55,9 @@ def service_id(city_id, row):
     return f"svc:{city_id}:{slug}-{hashlib.sha256((row['name'] + '|' + where).encode()).hexdigest()[:8]}"
 
 
+ADMISSION_MID = 'festival'  # 크리스마스 마켓 입장료 rows: a price may be 0 (무료) and they carry dates, hours and free times.
+
+
 def convert(rows, mids):
     """The collection rows as the app reads them; quotes, evidence notes and empty fields are left in the review file."""
     services, dropped = [], []
@@ -66,7 +71,8 @@ def convert(rows, mids):
         for p in row.get('prices') or []:
             price = dict(item=text(p.get('item'), 200), price=p.get('price'), type=p.get('type'), unit=text(p.get('unit'), 120),
                          sourceUrl=link(p.get('sourceUrl')), observedAt=p.get('observedAt'))
-            if not all(price.values()) or not isinstance(price['price'], (int, float)) or price['price'] <= 0 or price['type'] not in ('fixed', 'from', 'range', 'hourly'):
+            free_ok = row.get('mid') == ADMISSION_MID
+            if any(v in (None, '') for v in price.values()) or not isinstance(price['price'], (int, float)) or price['price'] < 0 or (price['price'] == 0 and not free_ok) or price['type'] not in ('fixed', 'from', 'range', 'hourly'):
                 dropped.append(f"{row.get('name')}: {p.get('item')}"); continue
             if text(p.get('itemKo'), 200): price['itemKo'] = p['itemKo'].strip()
             if p.get('sub') in subs: price['sub'] = p['sub']
@@ -76,6 +82,7 @@ def convert(rows, mids):
             if isinstance(p.get('biweekly'), (int, float)) and price['unit'] == 'per_month':
                 if abs(p['biweekly'] * 26 / 12 - price['price']) > 0.01: dropped.append(f"{row.get('name')}: {p.get('item')} biweekly"); continue
                 price['biweekly'] = p['biweekly']
+            if free_ok and isinstance(p.get('season'), int) and 2000 < p['season'] < 2200: price['season'] = p['season']  # kept every year so next year can show last year's value
             if p.get('priceSource') == 'community_business_post': price['source'] = 'post'
             prices.append(price)
         service = dict(id=service_id(row['cityId'], row), name=name, mid=row['mid'], subs=subs, checkedAt=checked, prices=prices)
@@ -85,6 +92,11 @@ def convert(rows, mids):
         if row.get('korean') is True: service['korean'] = True
         if row.get('chain') is True: service['chain'] = True
         if row.get('priceStatus') == 'quote_only': service['quoteOnly'] = True
+        if row.get('mid') == ADMISSION_MID:
+            dates = row.get('dates') or {}
+            if isinstance(dates.get('from'), str) and isinstance(dates.get('until'), str): service['dates'] = {'from': dates['from'], 'until': dates['until']}
+            for key in ('hours', 'freeTimes'):
+                if text(row.get(key), 600): service[key] = row[key].strip()
         services.append(service)
     if len({s['id'] for s in services}) != len(services): raise ValueError('DUPLICATE_SERVICE_ID')
     return services, dropped

@@ -56,7 +56,7 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
-import { ServiceCompare, ServiceRefineChips, firstServiceSub, serviceMidOf } from '@/components/service-compare';
+import { ADMISSION_SUB, ServiceCompare, ServiceRefineChips, firstServiceSub, isAdmission, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { loadDiscoveryPosts } from '@/lib/discovery-data';
@@ -479,7 +479,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const chipBackground = sheet !== 'full' && !filtersOpen ? `${theme.backgroundElement}C7` : theme.backgroundElement;
   const chooseServices = () => {
     play('selection'); setBump(current => ({ id: 'services', n: current.n + 1 })); setRevealedFilter('services');
-    if (serviceSub) { setServiceSub(null); return; }
+    if (serviceSub && !isAdmission(serviceSub)) { setServiceSub(null); return; }
     setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setSelectedId(null); setServiceSub(firstServiceSub(services)); setSheet('half');
   };
   const filterChip = (value: typeof filters[number]) => {
@@ -506,7 +506,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
       {meetupsOn && artChip({ id: 'events', label: tr('근처 모임'), selected: selectedFilters.includes('meetups'), analyticsId: 'livemap.filter',
         onPress: () => { toggleFilter('meetups'); setBump(value => ({ id: 'events', n: value.n + 1 })); }, onLayout: filterRow.chip('meetups') })}
       {filterChip(filters[0])}
-      {services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: !!serviceSub, analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') })}
+      {services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: !!serviceSub && !isAdmission(serviceSub), analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') })}
       {(['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const).map(id => filterChip(filters.find(value => value.id === id)!))}
     </ScrollView>
     {Object.hasOwn(EVENT_CITIES, city.id) && eventCategory && <ScrollView horizontal analyticsId="discovery.date" showsHorizontalScrollIndicator={false} style={styles.eventDateRow} contentContainerStyle={styles.eventDates}>
@@ -601,12 +601,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
   const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
     artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
-  const refineRow = (serviceSub || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
-    {serviceSub ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
+  // 크리스마스 마켓 입장료 (owner 2026-12-09): a chip under 페스티벌 opens the same compare sheet; 페스티벌 stays chosen, tapping the chip again closes it.
+  const admissionOn = isAdmission(serviceSub), admissionChip = selectedFilters.includes('festival') && services.some(value => value.subs.includes(ADMISSION_SUB))
+    ? artChip({ id: 'festival', label: tr('크리스마스 마켓 입장료'), selected: admissionOn, size: 32, analyticsId: 'discovery.subcategory',
+      onPress: () => { play('selection'); if (admissionOn) { setServiceSub(null); return; } setMeetupsOnly(false); setSelectedId(null); setServiceSub(ADMISSION_SUB); setSheet('half'); } }) : null;
+  const refineRow = (serviceSub || subcategoryOptions.length > 0 || admissionChip) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {serviceSub && !admissionOn ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : <>{admissionChip}{!admissionOn && subcategoryOptions.map(subcategoryChip)}</>}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>
-      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
+      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{admissionOn ? tr('크리스마스 마켓 입장료 · {0}곳', services.filter(value => value.subs.includes(serviceSub)).length) : tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
     </View>
     <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
   </View> : <>
