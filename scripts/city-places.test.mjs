@@ -1509,7 +1509,7 @@ test('a service price compares only with the same item in the same unit, fresh a
   assert.equal(s.serviceCounts(rows).get('beauty'), 5);
   assert.equal(s.unitLabel('per_hour (2 movers + truck)', 'ko'), '시간당 · 2 movers + truck');
   assert.equal(s.unitLabel('per_whatever', 'en'), 'per_whatever');
-  assert.equal(s.priceLabel({ price: 89.99, type: 'from' }), '$89.99~');
+  assert.equal(s.priceLabel({ price: 89.99, type: 'from' }), '$89.99\u00a0~');
   assert.equal(s.priceLabel({ price: 189, max: 209, type: 'range' }), '$189–209');
 });
 

@@ -159,8 +159,8 @@ export function unitLabel(unit: string, language: 'ko' | 'en') {
   return match?.[2] ? `${base} · ${match[2]}` : base;
 }
 const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
-/** $40, $40~ (a starting price), $40–60; the unit line says 시간당. */
+/** $40, $40 ~ (a starting price), $40–60; the unit line says 시간당. */
 export function priceLabel(price: ServicePrice) {
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
-  return dollars(price.price) + (price.type === 'from' ? '~' : '');
+  return dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
 }
