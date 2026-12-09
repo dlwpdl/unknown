@@ -82,7 +82,7 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
   return { render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose, slot: { set() {} } }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
 }
 
-test('생활 서비스 opens price comparison in the sheet, hides pins and turns off with 전체', () => {
+test('생활 서비스 opens its kinds with none picked, then a service brings prices and turns off with 전체', () => {
   const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['hair'], prices: [] };
   const view = mount({ services: [service] }); let tree = view.render();
   const chip = () => control(tree, '생활 서비스');
@@ -91,9 +91,14 @@ test('생활 서비스 opens price comparison in the sheet, hides pins and turns
   chip().props.onPress(); tree = view.render();
   assert.equal(chip().props.accessibilityState.selected, true);
   assert.equal(control(tree, '전체').props.accessibilityState.selected, false);
+  // Owner 2026-12-09: nothing is picked for the member; the kinds come first and no pins show yet.
+  const refine = () => nodes(tree).find(node => node.type === 'ServiceRefineChips');
+  assert.equal(refine().props.sub, null);
+  assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
+  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 0);
+  refine().props.onSub('hair'); tree = view.render();
+  assert.equal(refine().props.sub, 'hair');
   assert.ok(nodes(tree).some(node => node.type === 'ServiceCompare'));
-  assert.ok(nodes(tree).some(node => node.type === 'ServiceRefineChips'));
-  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 0, 'pins step aside while prices are compared');
   control(tree, '전체').props.onPress(); tree = view.render();
   assert.equal(chip().props.accessibilityState.selected, false);
   assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
