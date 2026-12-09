@@ -8,7 +8,7 @@ The daily refresh (scripts/refresh-city-places.py) carries the field forward unc
   python3 scripts/publish-city-services.py --source <businesses.json>             # dry-run
   python3 scripts/publish-city-services.py --source <businesses.json> --publish   # operator only
 """
-import argparse, hashlib, importlib.util, json, re
+import argparse, hashlib, importlib.util, json, math, re
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -82,6 +82,8 @@ def convert(rows, mids):
         for key, value in [('address', text(row.get('address'), 300)), ('area', text(row.get('serviceArea'), 300)),
                            ('website', link(row.get('website'))), ('bookingUrl', link(row.get('bookingUrl')))]:
             if value: service[key] = value
+        lat, lng = row.get('lat'), row.get('lng')
+        if all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in (lat, lng)): service['lat'], service['lng'] = round(lat, 6), round(lng, 6)
         if row.get('korean') is True: service['korean'] = True
         if row.get('chain') is True: service['chain'] = True
         if row.get('priceStatus') == 'quote_only': service['quoteOnly'] = True

@@ -13,7 +13,7 @@ export type ServicePrice = {
   biweekly?: number;
 };
 export type CityService = {
-  id: string; name: string; mid: string; subs: string[]; address?: string; area?: string; website?: string; bookingUrl?: string;
+  id: string; name: string; mid: string; subs: string[]; address?: string; lat?: number; lng?: number; area?: string; website?: string; bookingUrl?: string;
   korean?: true; chain?: true; quoteOnly?: true; checkedAt: string; prices: ServicePrice[];
 };
 
@@ -89,7 +89,7 @@ export function readCityServices(value: unknown): CityService[] {
     seen.add(s.id);
     result.push({
       id: s.id, name: s.name, mid: s.mid as string, subs, checkedAt: s.checkedAt, prices,
-      ...(text(s.address, 300) ? { address: s.address } : {}), ...(text(s.area, 300) ? { area: s.area } : {}),
+      ...(text(s.address, 300) ? { address: s.address } : {}), ...(Number.isFinite(s.lat) && Number.isFinite(s.lng) ? { lat: s.lat as number, lng: s.lng as number } : {}), ...(text(s.area, 300) ? { area: s.area } : {}),
       ...(link(s.website) ? { website: s.website } : {}), ...(link(s.bookingUrl) ? { bookingUrl: s.bookingUrl } : {}),
       ...(s.korean === true ? { korean: true as const } : {}), ...(s.chain === true ? { chain: true as const } : {}), ...(s.quoteOnly === true ? { quoteOnly: true as const } : {}),
     });
@@ -126,11 +126,11 @@ export function serviceItems(services: CityService[], sub: string): ServiceItem[
   return [...items.values()].sort((a, b) => b.shops - a.shops || a.label.localeCompare(b.label)).map(({ ids: _ids, ...item }) => item);
 }
 
-export type ServiceSort = 'price' | 'recommended';
+export type ServiceSort = 'price' | 'recommended' | 'near';
 export type ServiceRow = { service: CityService; price: ServicePrice; stale: boolean };
 export type ServiceComparison = { priced: ServiceRow[]; quotes: CityService[]; none: CityService[]; low?: number; median?: number; high?: number };
 /** One item's prices across the businesses of a sub, plus those that ask for a quote or do not list this item. */
-export function compareServices(services: CityService[], sub: string, key: string | null, sort: ServiceSort, now: number): ServiceComparison {
+export function compareServices(services: CityService[], sub: string, key: string | null, sort: ServiceSort, now: number, km?: (service: CityService) => number | null): ServiceComparison {
   const priced: ServiceRow[] = [], quotes: CityService[] = [], none: CityService[] = [];
   for (const service of servicesIn(services, sub)) {
     const matches = key ? pricesIn(service, sub).filter(price => itemKey(price) === key).sort((a, b) => a.price - b.price) : [];
@@ -144,7 +144,10 @@ export function compareServices(services: CityService[], sub: string, key: strin
   // 추천순: cheaper, a fixed price and a recent check count; no business can pay for a place (owner 2026-12-07 "광고 없음").
   const score = (row: ServiceRow) => 0.6 * (high && low !== undefined && high > low ? (high - row.price.price) / (high - low) : 1)
     + 0.25 * Number(row.price.type === 'fixed') + 0.15 * Math.max(0, 1 - (now - Date.parse(row.price.observedAt)) / (STALE_DAYS * 86_400_000));
-  priced.sort((a, b) => Number(a.stale) - Number(b.stale) || (sort === 'price' ? byPrice(a, b) : score(b) - score(a) || byPrice(a, b)));
+  // 가까운 순: nearest first, a business without coordinates (visit-only) last; the old order breaks ties.
+  const far = (service: CityService) => km?.(service) ?? Infinity;
+  priced.sort((a, b) => Number(a.stale) - Number(b.stale) || (sort === 'near' ? far(a.service) - far(b.service) || byPrice(a, b) : sort === 'price' ? byPrice(a, b) : score(b) - score(a) || byPrice(a, b)));
+  if (sort === 'near') { quotes.sort((a, b) => far(a) - far(b)); none.sort((a, b) => far(a) - far(b)); }
   const median = fresh.length ? (fresh.length % 2 ? fresh[(fresh.length - 1) / 2] : (fresh[fresh.length / 2 - 1] + fresh[fresh.length / 2]) / 2) : undefined;
   return { priced, quotes, none, low, median, high };
 }

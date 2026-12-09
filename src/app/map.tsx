@@ -405,8 +405,15 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const liveMarkers = useLiveMarkers(liveOn ? live.map : null, now, showBubbles, city.id);
   const meetupMarkers = useMeetupMarkers(city.id, viewerScope, now, meetupsOn && (showMeetups || meetupsOnly) && isFocused);
   // The map takes at most 500 pins; bubbles and meetups come first so a full city never pushes them out.
-  // The price compare has no pins of its own (many businesses publish no address), so the map steps back while it is open.
-  const mapMarkers = useMemo(() => serviceSub ? [] : meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [serviceSub, meetupsOnly, liveMarkers, meetupMarkers, markers]);
+  // The price compare shows only its own sub's businesses that have coordinates (visit-only ones have none); every other pin steps back.
+  const serviceSubName = serviceSub ? serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub)?.[language === 'en' ? 'en' : 'ko'] : undefined;
+  const serviceMarkers = useMemo(() => !serviceSub ? [] : services.filter(value => value.subs.includes(serviceSub) && value.lat !== undefined && value.lng !== undefined).map(value => ({ id: `svc:${value.id}`, latitude: value.lat!, longitude: value.lng!, color: theme.accent, label: value.name.slice(0, 80), sublabel: (serviceSubName ?? '').slice(0, 40) })), [serviceSub, services, theme.accent, serviceSubName]);
+  // No fit-to-pins function exists, so the map recentres on the pins' middle (same zoom).
+  useEffect(() => {
+    if (!serviceMarkers.length) return;
+    setCenter({ latitude: serviceMarkers.reduce((sum, m) => sum + m.latitude, 0) / serviceMarkers.length, longitude: serviceMarkers.reduce((sum, m) => sum + m.longitude, 0) / serviceMarkers.length, requestId: ++locationRevision.current });
+  }, [serviceMarkers]);
+  const mapMarkers = useMemo(() => serviceSub ? serviceMarkers : meetupsOnly ? meetupMarkers : [...liveMarkers, ...meetupMarkers, ...markers].slice(0, 500), [serviceSub, serviceMarkers, meetupsOnly, liveMarkers, meetupMarkers, markers]);
   const more = scope === 'all' && current && !limited && (!top25Only || top25Ready) && (current.postMore || current.eventMore);
   const open = useCallback((item: DiscoveryItem) => {
     play('selection');
@@ -429,6 +436,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   }, [play, onClose, router, tr, city.id]);
   const selectPin = (id: string) => {
     if (id.startsWith('bubble:')) { const bubbleId = id.slice('bubble:'.length); play('selection'); setLiveOpen(live.map?.mine?.id === bubbleId ? { kind: 'compose', session: Date.now() } : { kind: 'request', bubbleId }); return; }
+    if (id.startsWith('svc:')) { play('selection'); setSheet('half'); return; }
     if (id.startsWith('meetup:')) { play('selection'); router.push({ pathname: '/post/[id]', params: { id: id.slice('meetup:'.length) } }); return; }
     locationRevision.current++; setLocating(false); setLocationError(''); setSelectedId(id); setCenter(null); setSheet('closed');
   };
@@ -480,7 +488,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const chooseServices = () => {
     play('selection'); setBump(current => ({ id: 'services', n: current.n + 1 })); setRevealedFilter('services');
     if (serviceSub) { setServiceSub(null); return; }
-    setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setSelectedId(null); setServiceSub(firstServiceSub(services)); setSheet('half');
+    setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setSelectedId(null); setServiceSub(firstServiceSub(services)); setSheet('closed'); if (!userLocation) void locate();
   };
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !serviceSub : selectedFilters.includes(value.id);
@@ -711,7 +719,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
         <LiveDock map={live.map!} demo={live.demo} now={now} onCompose={() => setLiveOpen({ kind: 'compose', session: Date.now() })} onReceived={requestId => setLiveOpen({ kind: 'received', requestId })} />
       </View>}
       <MapListSheet snap={cardShown ? 'closed' : sheet} positions={sheetStops} onSnap={snap => { if (snap !== 'closed') setMeetupsOnly(false); setSheet(snap); }} header={sheetHeader}>
-        {serviceSub ? <ServiceCompare key={serviceSub} cityId={city.id} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} />
+        {serviceSub ? <ServiceCompare key={serviceSub} cityId={city.id} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} origin={userLocation} />
         : <FlatList analyticsId="discovery.list" refreshing={false} onRefresh={() => { play('selection'); refresh(); }} onViewableItemsChanged={trackTranslationResults} viewabilityConfig={CONTENT_TRANSLATION_VIEWABILITY} data={listData} keyExtractor={item => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: 24 + Math.max(sheetStops[sheet] - sheetStops.full, 0) }]}
           ListHeaderComponent={pins.length !== items.length || limited || activePrices.length ? <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr('지도 {0}개 · 목록 {1}개', pins.length, items.length)}{limited ? tr(" · 500개까지 표시") : ''}{activePrices.length ? `\n${tr('가격 정보가 있는 곳만 보여요')}` : ''}</ThemedText> : undefined}

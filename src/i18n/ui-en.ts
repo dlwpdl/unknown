@@ -5357,6 +5357,8 @@ export const uiEnglish: Record<string, string> = {
   "정렬·보기": "Sort & view",
   "정렬·보기, 지금 {0} · {1}": "Sort and view, now {0} · {1}",
   "정렬": "Sort",
+  "내 위치에서 가까운 곳부터": "Closest to you first",
+  "내 위치에서 가까운 순서예요 · 위치 없는 곳은 맨 뒤 · 광고 없음": "Closest to you first · places without a location last · no ads",
   "고른 항목 값이 싼 순서": "Cheapest first for the chosen item",
   "가격·확정가·최근 확인을 섞은 순서": "Mix of price, fixed price and recent check",
   "비즈니스마다 카드로": "A card for each business",
