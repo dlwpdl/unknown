@@ -303,6 +303,7 @@ export default function PlaceDetailScreen() {
       ...(Platform.OS === 'ios' ? [{ key: 'apple', analyticsId: 'company.location', label: tr("Apple 지도"), icon: { ios: 'map', android: 'map', web: 'map' } as const,
         onPress: () => openMap(mapAppUrl({ cityId: place.cityId, latitude: place.latitude, longitude: place.longitude, place }, 'apple')) }] : []),
       { key: 'google', analyticsId: 'discovery.google', label: tr("Google 지도"), icon: { ios: 'map', android: 'map', web: 'map' }, onPress: () => openMap(mapAppUrl({ cityId: place.cityId, latitude: place.latitude, longitude: place.longitude, place }, 'google')) },
+      { key: 'parking', analyticsId: 'discovery.parking', label: tr("주변 주차"), icon: { ios: 'parkingsign', android: 'local_parking', web: 'local_parking' }, onPress: () => openMap(mapAppUrl({ cityId: place.cityId, latitude: place.latitude, longitude: place.longitude, place }, 'parking', Platform.OS === 'ios')) },
     ]} />}
   </SafeAreaView></KeyboardScreen>;
 }
