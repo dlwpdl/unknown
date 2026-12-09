@@ -6,7 +6,7 @@ import { PostAdLabel } from '@/components/post-ad-label';
 import { hasAdLabel } from '@/lib/hashtags';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
-import { Alert, AppState, KeyboardAvoidingView, Linking, Modal, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, AppState, KeyboardAvoidingView, Linking, Modal, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { SymbolView } from '@/components/symbol-view';
@@ -838,11 +838,11 @@ function GlingVisitNote({ item }: { item: DiscoveryItem }) {
 function Directions({ item, reserveFromBusiness = false }: { item: DiscoveryItem & PostPin; reserveFromBusiness?: boolean }) {
   const theme = useTheme(), { play } = useInteractionFeedback();
   const { tr } = useLanguage();
-  const navigate = (app: 'google' | 'waze') => {
+  const navigate = (app: 'google' | 'waze' | 'parking') => {
     play('selection');
-    void Linking.openURL(mapAppUrl(item, app)).catch(() => { play('warning'); Alert.alert(tr("지도 앱을 열지 못했어요"), tr("인터넷 연결을 확인한 뒤 다시 시도해 주세요.")); });
+    void Linking.openURL(mapAppUrl(item, app, Platform.OS === 'ios')).catch(() => { play('warning'); Alert.alert(tr("지도 앱을 열지 못했어요"), tr("인터넷 연결을 확인한 뒤 다시 시도해 주세요.")); });
   };
-  return <View style={styles.directions}><ReservationButton merchantId={reserveFromBusiness ? item.merchantId : undefined} website={item.place?.website} style={styles.reserve} />{(['google', 'waze'] as const).map(app => <Pressable key={app} analyticsId={`discovery.${app}`} accessibilityRole="link" accessibilityLabel={tr('{0}에서 장소 보기, 외부 앱 열기', app === 'google' ? 'Google Maps' : 'Waze')} onPress={() => navigate(app)} hitSlop={4} style={[styles.direction, { backgroundColor: theme.backgroundElement, borderColor: theme.line }]}><ThemedText type="smallBold">{app === 'google' ? 'Google Maps' : 'Waze'} ↗</ThemedText></Pressable>)}</View>;
+  return <View style={styles.directions}><ReservationButton merchantId={reserveFromBusiness ? item.merchantId : undefined} website={item.place?.website} style={styles.reserve} />{(['google', 'waze', 'parking'] as const).map(app => <Pressable key={app} analyticsId={`discovery.${app}`} accessibilityRole="link" accessibilityLabel={app === 'parking' ? tr('주변 주차장 찾기, 지도 앱 열기') : tr('{0}에서 장소 보기, 외부 앱 열기', app === 'google' ? 'Google Maps' : 'Waze')} onPress={() => navigate(app)} hitSlop={4} style={[styles.direction, { backgroundColor: theme.backgroundElement, borderColor: theme.line }]}><ThemedText type="smallBold">{app === 'google' ? 'Google Maps' : app === 'waze' ? 'Waze' : tr('주차')} ↗</ThemedText></Pressable>)}</View>;
 }
 
 const styles = StyleSheet.create({

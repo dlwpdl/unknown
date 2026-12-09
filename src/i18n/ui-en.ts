@@ -710,6 +710,8 @@ export const uiEnglish: Record<string, string> = {
   "선정 출처 보기 ↗": "View selection source ↗",
   "길찾기를 열지 못했어요": "Couldn’t open directions",
   "지도 앱을 열지 못했어요": "Couldn’t open the map app",
+  "주변 주차": "Nearby parking",
+  "주변 주차장 찾기, 지도 앱 열기": "Find nearby parking, opens the map app",
   "인터넷 연결을 확인한 뒤 다시 시도해 주세요.": "Check your internet connection and try again.",
   "{0}에서 장소 보기, 외부 앱 열기": "View the place in {0}, opens an external app",
   "도시 탐색 지도": "City discovery map",
