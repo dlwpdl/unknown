@@ -333,8 +333,6 @@ export const t = {
     reasonReport: '신고하려면 로그인이 필요해요',
     reasonChatLogin: '대화를 시작하려면 로그인이 필요해요',
     kakao: '카카오 로그인',
-    // Same wording as the system Sign in with Apple button in each language.
-    apple: 'Apple로 로그인',
     google: 'Google로 로그인',
     connecting: '로그인 연결 중…',
     devLoginTitle: '개발 계정 로그인',

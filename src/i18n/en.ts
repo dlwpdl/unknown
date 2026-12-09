@@ -146,7 +146,7 @@ export const en: Translations = {
     reasonNotifications: 'Sign in to see notifications', reasonWrite: 'Sign in to share a story', reasonLike: 'Sign in to like this post',
     reasonSave: 'Sign in to save this post', reasonShare: 'Sign in to share this post', reasonComment: 'Sign in to comment',
     sessionExpired: 'You’ve been signed out. Sign in again to pick up where you left off', reasonReport: 'Sign in to report this', reasonChatLogin: 'Sign in to start a chat',
-    kakao: 'Login with Kakao', apple: 'Sign in with Apple', google: 'Sign in with Google', connecting: 'Signing in…', devLoginTitle: 'Developer sign-in',
+    kakao: 'Login with Kakao', google: 'Sign in with Google', connecting: 'Signing in…', devLoginTitle: 'Developer sign-in',
     devEmail: 'Developer email', devPassword: 'Password', devLoginCta: 'Start a developer session', devLoginError: 'Check your developer credentials.',
     reviewLoginTitle: 'Review access', reviewEmail: 'Review email', reviewPassword: 'Password', reviewLoginCta: 'Sign in for review',
     reviewLoginNote: 'Only pre-issued app review accounts can sign in here.', reviewLoginError: 'Check your review credentials.',

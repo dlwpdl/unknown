@@ -46,7 +46,7 @@ test('all login paths authenticate before signup consent, retain policy links an
       fields[0].props.onChangeText('review@example.com'); fields[1].props.onChangeText('password');
       tree = render(props);
     }
-    const button = () => nodes(tree).find(n => (n.type === 'RaisedActionButton' && n.props?.busy !== undefined) || (n.type === 'Pressable' && n.props?.accessibilityState?.busy !== undefined));
+    const button = () => nodes(tree).find(n => (n.type === 'RaisedActionButton' && n.props?.busy !== undefined) || (n.type === (provider === 'onApple' ? 'AppleButton' : 'Pressable') && n.props?.accessibilityState?.busy !== undefined));
     assert.equal(button().props.accessibilityState?.disabled ?? button().props.disabled, false);
     button().props.onPress(); assert.equal(calls.length, 1);
     assert.deepEqual(calls[0], password ? ['review@example.com', 'password'] : []);
