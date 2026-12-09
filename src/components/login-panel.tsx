@@ -2,7 +2,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { Image } from 'expo-image';
 import { useFonts } from 'expo-font';
-import * as AppleAuthentication from 'expo-apple-authentication';
+import { SymbolView } from '@/components/symbol-view';
 import * as Linking from 'expo-linking';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
@@ -15,6 +15,7 @@ import { GlassSurface } from '@/components/glass-surface';
 import { LanguageCard } from '@/components/language-card';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { Colors, Spacing } from '@/constants/theme';
+import { ControlStyles, IconSize, controlPresentation } from '@/constants/design-system';
 import { ThemeOverrideProvider, useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 
@@ -124,7 +125,13 @@ export function LoginPanel({
         <View style={styles.brandRow}>
           <Image source={dark ? require('@/assets/brand/gling-night-wordmark.png') : require('@/assets/brand/gling-night-wordmark-light.png')}
             style={styles.brandLogo} contentFit="contain" accessibilityLabel={t.appName} />
-          <LanguageCard compact />
+          <View style={styles.brandActions}>
+            <LanguageCard compact />
+            {onClose && <Pressable analyticsId="components_login-panel.pressable.6" accessibilityRole="button" accessibilityLabel={tr('닫기')}
+              onPress={() => { play('selection'); onClose(); }} style={({ pressed }) => [ControlStyles.icon, controlPresentation(theme, { tone: 'ghost', pressed }).container]}>
+              <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.toolbar} tintColor={theme.text} />
+            </Pressable>}
+          </View>
         </View>
         <View style={styles.hero}>
           {showWelcome && <ThemedText accessibilityRole="header" style={styles.heroTitle}>
@@ -143,13 +150,15 @@ export function LoginPanel({
               <Image source={require('@/assets/brand/kakao-login-symbol.svg')} style={styles.googleIcon} contentFit="contain" accessible={false} />
               <ThemedText type="smallBold" style={styles.kakaoText}>{t.auth.kakao}</ThemedText>
             </Pressable>}
-            {/* White on dark, black on light. iOS sizes the title to the button height, so a 44pt button sits in a 56pt plate of the same colour to match the other rows. */}
-            {Platform.OS === 'ios' && onApple && <View style={[styles.appleButton, { backgroundColor: dark ? '#FFFFFF' : '#000000', opacity: disabled ? 0.6 : 1 }]}>
-              <AppleAuthentication.AppleAuthenticationButton
-                buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN} buttonStyle={dark ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK} cornerRadius={12}
-                onPress={() => { if (!disabled) { play('selection'); onApple(); } }} accessibilityState={{ disabled, busy: loading }}
-                style={styles.appleNative} />
-            </View>}
+            {/* The system button follows the phone's language, not the app's, so this is the custom button Apple's HIG allows:
+                Apple's own logo artwork at the 44pt row height, system-font title at 43% of that height, white on dark, black on light,
+                set in a 56pt plate of the same colour to match the other rows. */}
+            {Platform.OS === 'ios' && onApple && <Pressable analyticsId="components_login-panel.pressable.5" accessibilityRole="button" accessibilityLabel={t.auth.apple}
+              onPress={() => { if (!disabled) { play('selection'); onApple(); } }} disabled={disabled} accessibilityState={{ disabled, busy: loading }}
+              style={({ pressed }) => [styles.appleButton, { backgroundColor: dark ? '#FFFFFF' : '#000000', opacity: disabled ? 0.6 : pressed ? 0.8 : 1 }]}>
+              <Image source={dark ? require('@/assets/brand/apple-signin-logo-black.svg') : require('@/assets/brand/apple-signin-logo-white.svg')} style={styles.appleLogo} contentFit="contain" accessible={false} />
+              <ThemedText style={[styles.appleText, { color: dark ? '#000000' : '#FFFFFF' }]} numberOfLines={1}>{t.auth.apple}</ThemedText>
+            </Pressable>}
             {onGoogle && <Pressable analyticsId="components_login-panel.pressable.2" accessibilityRole="button" accessibilityLabel={t.auth.google}
               onPress={() => { if (!disabled) { play('selection'); onGoogle(); } }} disabled={disabled} accessibilityState={{ disabled, busy: loading }}
               style={({ pressed }) => [styles.socialButton, { backgroundColor: dark ? '#131314' : '#FFFFFF', borderColor: dark ? '#8E918F' : '#747775', opacity: disabled ? 0.6 : pressed ? 0.8 : 1 }]}>
@@ -241,14 +250,15 @@ const styles = StyleSheet.create({
   wrap: { flex: 1 },
   center: { flexGrow: 1, width: '100%', maxWidth: 440, alignSelf: 'center', paddingHorizontal: Spacing.four, paddingVertical: 12 },
   brandRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.three },
-  brandLogo: { width: 112, height: 40 },
+  brandLogo: { width: 112, height: 40 }, brandActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   hero: { flexGrow: 1, justifyContent: 'center', gap: 18, paddingTop: Spacing.four, paddingBottom: Spacing.five },
   heroTitle: { fontSize: 34, lineHeight: 42, fontWeight: '700', letterSpacing: -1.3 },
   tagline: { fontSize: 15, lineHeight: 24, fontWeight: '400' },
   authArea: { alignSelf: 'stretch' }, actions: { alignSelf: 'stretch', gap: 12 },
   socialButton: { minHeight: 56, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   kakaoButton: { backgroundColor: '#FEE500', borderColor: '#FEE500' }, kakaoText: { fontSize: 16, lineHeight: 24, color: '#191919' },
-  appleButton: { width: '100%', height: 56, borderRadius: 12, justifyContent: 'center' }, appleNative: { width: '100%', height: 44 },
+  appleButton: { width: '100%', height: 56, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingRight: Spacing.three },
+  appleLogo: { width: 31, height: 44 }, appleText: { fontSize: 19, lineHeight: 24, fontWeight: '500', flexShrink: 1 },
   googleIcon: { width: 20, height: 20 }, googleText: { fontSize: 16, flexShrink: 1 },
   errorBox: { borderLeftWidth: 2, paddingLeft: 12, marginBottom: Spacing.three }, error: { fontSize: 13, lineHeight: 20 },
   note: { textAlign: 'center', fontSize: 12, lineHeight: 19 },

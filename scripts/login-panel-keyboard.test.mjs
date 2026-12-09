@@ -16,6 +16,7 @@ function panel({ OS = 'android', theme = dark, frames = [] } = {}) {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name === 'react') return { useRef: current => ({ current }), useState: value => [typeof value === 'function' ? value() : value, () => {}] };
     if (name === 'expo-font') return { useFonts: () => [true] };
+    if (name.startsWith('@/assets/')) return name;
     if (name === '@/i18n/ko') return { t };
     if (name === '@/hooks/use-theme') return { useTheme: () => theme, ThemeOverrideProvider: 'ThemeOverrideProvider' };
     if (name === '@/constants/theme') return { Colors: { dark }, Spacing: {} };
@@ -62,14 +63,27 @@ test('the admin sign-in also avoids the keyboard on Android', () => {
   assert.equal(nodes(tree).find(node => node.type === 'KeyboardAvoidingView').props.behavior, 'padding');
 });
 
-test('Sign in with Apple is white on the dark screen and black on the light one, in a plate as tall as the other buttons', () => {
-  for (const [theme, style, plate] of [[dark, 'white', '#FFFFFF'], [light, 'black', '#000000']]) {
+test('Sign in with Apple follows the app language, white on the dark screen and black on the light one, as tall as the other buttons', () => {
+  for (const [theme, plate, ink, logo] of [[dark, '#FFFFFF', '#000000', 'black'], [light, '#000000', '#FFFFFF', 'white']]) {
     const tree = panel({ OS: 'ios', theme })({ onApple() {}, onKakao() {}, onGoogle() {} });
-    const apple = nodes(tree).find(node => node.type === 'AppleButton');
-    assert.equal(apple.props.buttonStyle, style);
-    assert.equal(apple.props.style.height, 44, 'iOS sizes the title from the button height');
-    const wrapper = nodes(tree).find(node => node.type === 'View' && [node.props?.children].flat().includes(apple));
-    assert.equal(wrapper.props.style[0].height, 56);
-    assert.equal(wrapper.props.style[1].backgroundColor, plate);
+    const apple = nodes(tree).find(node => node.type === 'Pressable' && node.props.accessibilityLabel === t.auth.apple);
+    const [style] = [apple.props.style({ pressed: false })];
+    assert.equal(style[0].height, 56);
+    assert.equal(style[1].backgroundColor, plate);
+    const [image, title] = [apple.props.children].flat().filter(Boolean);
+    assert.equal(image.props.source, `@/assets/brand/apple-signin-logo-${logo}.svg`, 'only Apple\'s own logo artwork');
+    assert.equal(image.props.style.height, 44, 'the logo file is as tall as the 44pt row');
+    assert.equal(title.props.children, t.auth.apple);
+    assert.equal(title.props.style[0].fontSize, 19, 'title at 43% of the 44pt row, as the system button');
+    assert.equal(title.props.style[1].color, ink, 'logo and title share one colour');
   }
+});
+
+test('the login screen can be closed from the top as well as from the bottom', () => {
+  const closes = [];
+  const tree = panel()({ onKakao() {}, onClose: () => closes.push('close') });
+  const top = nodes(tree).find(node => node.type === 'Pressable' && node.props.accessibilityLabel === '닫기');
+  top.props.onPress();
+  assert.deepEqual(closes, ['close']);
+  assert.equal(nodes(panel()({ onKakao() {} })).some(node => node.props?.accessibilityLabel === '닫기'), false, 'no close button where the screen cannot close');
 });
