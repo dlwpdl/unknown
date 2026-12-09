@@ -52,7 +52,7 @@ function LaunchNotice({ city }: { city: WebHomeCitySummary }) {
       <a className="site-primary-button" href={`mailto:gling@ej-entertainment.com?subject=${subject}&body=${body}`}>
         {tr('이메일로 오픈 알림 신청')} <span aria-hidden="true">↗</span>
       </a>
-      <p className="site-caption">{tr('메일 앱이 열려요. 신청 메일을 보내면 접수됩니다.')}</p>
+      <p className="site-caption">{tr('메일 앱이 열려요. 신청 메일을 보내면 신청이 끝나요.')}</p>
     </div>
   );
 }
@@ -69,12 +69,12 @@ export default function WebHome() {
       <Head>
         <title>{publicSiteName(language)}</title>
         <link rel="icon" type="image/png" href={appIconSrc} />
-        <meta name="description" content={tr('밴쿠버·토론토의 일상과 동네 정보를 한국어로 나누는 커뮤니티, 글링. 가까운 이웃의 이야기와 모임을 만날 준비를 하고 있어요.')} />
+        <meta name="description" content={tr('밴쿠버·토론토의 일상과 동네 정보를 한국어로 나누는 커뮤니티, 글링. 이웃 이야기와 모임을 곧 여기서 볼 수 있어요.')} />
         {/* Without an explicit og:image, chat apps scrape the white wordmark and show it on a white card. */}
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content={tr('글링')} />
         <meta property="og:title" content={publicSiteName(language)} />
-        <meta property="og:description" content={tr('밴쿠버·토론토의 일상과 동네 정보를 한국어로 나누는 커뮤니티, 글링. 가까운 이웃의 이야기와 모임을 만날 준비를 하고 있어요.')} />
+        <meta property="og:description" content={tr('밴쿠버·토론토의 일상과 동네 정보를 한국어로 나누는 커뮤니티, 글링. 이웃 이야기와 모임을 곧 여기서 볼 수 있어요.')} />
         <meta property="og:url" content={`${PUBLIC_SITE}/`} />
         <meta property="og:image" content={BRAND_CARD} />
         <meta property="og:image:alt" content={tr('글링')} />
@@ -99,7 +99,7 @@ export default function WebHome() {
             <div className="site-hero-copy">
               <span className="site-kicker">{tr('캐나다의 오늘을, 한국어로.')}</span>
               <h1 id="hero-title">{tr('우리 동네의')}<br /><em>{tr('오늘을 펼치다.')}</em></h1>
-              <p className="site-lead">{tr('낯선 도시가 조금 더 가까워지는 이야기.')}<br />{tr('작은 질문부터 취향이 닮은 모임까지,')}<br />{tr('글링에서 이웃의 하루를 만나세요.')}</p>
+              <p className="site-lead">{tr('낯선 도시가 조금 더 가까워지는 이야기.')}<br />{tr('작은 질문부터 취향이 닮은 모임까지,')}<br />{tr('글링에선 이웃의 하루가 보여요.')}</p>
               <div className="site-city-switch" role="group" aria-label={tr('미리 볼 도시 선택')}>
                 {cities.filter((city) => city.state === 'open').map((city) => (
                   <button key={city.id} type="button" aria-pressed={city.id === activeCity.id}
@@ -120,7 +120,7 @@ export default function WebHome() {
                 <img className="site-phone" src={feedScreenshotSrc} width="1320" height="2868"
                   alt={tr('글링 {0} 앱 화면. 우리 동네의 오늘, 카테고리, 예시 모임과 게시글.', tr(activeCity.name))} />
               </div>
-              <figcaption className="site-caption">{tr('실제 앱 화면 · 게시글과 모임, 반응 수는 예시입니다.')}</figcaption>
+              <figcaption className="site-caption">{tr('실제 앱 화면 · 게시글과 모임, 반응 수는 예시예요.')}</figcaption>
             </figure>
           </section>
 
@@ -151,7 +151,7 @@ export default function WebHome() {
                     width="1320" height="2868" loading="lazy"
                     alt={tr(block.image === 'feed' ? '글링 토론토의 예시 게시글과 모임' : '글링 앱의 도시 선택 화면')} />
                   <figcaption className="site-caption">
-                    {tr(block.image === 'feed' ? '실제 앱 화면 · 게시글과 모임, 반응 수는 예시입니다.' : '테스트 앱 화면 · 공개 출시는 준비 중입니다.')}
+                    {tr(block.image === 'feed' ? '실제 앱 화면 · 게시글과 모임, 반응 수는 예시예요.' : '테스트 앱 화면 · 공개 출시는 준비 중이에요.')}
                   </figcaption>
                 </figure>
               </article>
@@ -162,7 +162,7 @@ export default function WebHome() {
             <div className="site-section-head">
               <span className="site-kicker">{tr('먼저, 두 도시에서')}</span>
               <h2 id="cities-title">{tr('우리가 사는 곳에서')}<br />{tr('이야기는 시작되니까.')}</h2>
-              <p>{tr('밴쿠버와 토론토부터 준비하고 있어요. 다음 도시의 출시 일정은 추후 안내할게요.')}</p>
+              <p>{tr('밴쿠버와 토론토부터 준비하고 있어요. 다음 도시는 일정이 정해지면 알려 드릴게요.')}</p>
             </div>
             <div className="site-city-grid">
               {cities.map((city) => (
@@ -195,7 +195,7 @@ export default function WebHome() {
             <div className="site-section-head">
               <span className="site-kicker">{tr('함께 알고 시작해요')}</span>
               <h2 id="trust-title">{tr('신뢰는, 보이는 원칙에서.')}</h2>
-              <p>{tr('데이터를 어떻게 사용하고, 대화를 어떻게 지키는지 안내합니다.')}</p>
+              <p>{tr('데이터를 어떻게 쓰고, 대화를 어떻게 지키는지 알려 드려요.')}</p>
             </div>
             <div className="site-policy-grid">
               {WEB_POLICY_ITEMS.map((item) => (
@@ -213,7 +213,7 @@ export default function WebHome() {
                 <img className="site-download-icon" src={appIconSrc} width="64" height="64" loading="lazy" alt={tr('글링 앱 아이콘')} />
                 <span className="site-kicker">{tr('곧, 우리 동네에서')}</span>
                 <h2 id="download-title">{tr('첫 이야기를')}<br />{tr('함께 펼쳐요.')}</h2>
-                <p>{tr('밴쿠버와 토론토에서 시작하는 글링.')}<br />{tr('가까운 이웃이 될 여러분을 기다립니다.')}</p>
+                <p>{tr('밴쿠버와 토론토에서 시작하는 글링.')}<br />{tr('가까운 이웃이 되어 줄 분을 기다려요.')}</p>
                 <div className="site-store-status" aria-label={tr('스토어 출시 상태')}>
                   <span>{tr('App Store · 출시 준비 중')}</span><span>{tr('Google Play · 출시 준비 중')}</span>
                 </div>

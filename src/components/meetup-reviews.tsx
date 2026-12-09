@@ -67,7 +67,7 @@ function Reviews({ postId, kind, attendanceOnly = false, reviewsOnly = false, on
     try { await createMeetupSession(supabase, postId); setRetry(n => n + 1); play('success'); }
     catch (failure) {
       const code = (failure as Error)?.message;
-      setError(code === 'INVALID_SESSION_TIME' ? "종료 시간은 시작 이후여야 해요" : code === 'SESSION_OVERLAP' ? "같은 시간에 이미 등록된 회차가 있어요. 다른 시간을 골라주세요." : "회차를 확인하지 못했어요. 시간·중복 회차·참가 권한을 확인해주세요."); play('warning');
+      setError(code === 'INVALID_SESSION_TIME' ? "끝나는 시간은 시작 시간보다 늦어야 해요" : code === 'SESSION_OVERLAP' ? "같은 시간에 이미 등록된 회차가 있어요. 다른 시간을 골라주세요." : "회차를 확인하지 못했어요. 시간이 겹치는 회차가 있는지, 참여 권한이 있는지 확인해 주세요."); play('warning');
     }
     finally { pending.current = false; setBusy(false); }
   }
@@ -165,14 +165,14 @@ function Session({ zone, session, meId, kind, isHost, canStaffCheckIn, onChanged
     if (pending.current) return;
     pending.current = true; setBusy(true); setNotice(''); play('selection');
     try { await action(); setNotice(message); play('success'); onChanged(); }
-    catch { setNotice(tr("처리 결과를 확인하지 못했어요. 입력은 유지했어요. 최신 참석 정보를 다시 확인해주세요.")); play('warning'); }
+    catch { setNotice(tr("제대로 저장됐는지 확인하지 못했어요. 적은 내용은 그대로 있어요. 참석 정보를 새로 불러와 확인해 주세요.")); play('warning'); }
     finally { pending.current = false; setBusy(false); }
   }
   function confirm(userId: string, nickname: string) {
     play('selection');
-    const save = () => void act(() => confirmMeetupAttendance(supabase, session.id, userId), tr("확인을 저장했어요. 상대의 확인을 기다려주세요."));
-    if (Platform.OS === 'web') { if (globalThis.confirm(tr("{0}님을 실제 현장에서 만났을 때만 확인해주세요. 상대의 확인도 있어야 참석이 확인됩니다.", (nickname)))) save(); return; }
-    Alert.alert(tr("같은 회차에 함께했나요?"), tr("{0}님을 실제 현장에서 만났을 때만 확인해주세요. 상대의 확인도 있어야 참석이 확인됩니다.", (nickname)), [
+    const save = () => void act(() => confirmMeetupAttendance(supabase, session.id, userId), tr("확인했어요. 상대가 확인할 때까지 기다려 주세요."));
+    if (Platform.OS === 'web') { if (globalThis.confirm(tr("{0}님을 현장에서 직접 만났을 때만 확인해 주세요. 상대도 확인해야 참석으로 인정돼요.", (nickname)))) save(); return; }
+    Alert.alert(tr("같은 회차에 함께했나요?"), tr("{0}님을 현장에서 직접 만났을 때만 확인해 주세요. 상대도 확인해야 참석으로 인정돼요.", (nickname)), [
       { text: tr("취소"), style: 'cancel', onPress: () => play('selection') },
       { text: tr("현장에서 만났어요"), onPress: save },
     ]);
@@ -214,17 +214,17 @@ function Session({ zone, session, meId, kind, isHost, canStaffCheckIn, onChanged
     {session.canReview && !session.reviewStatus && !submitted && <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
       <ThemedText accessibilityRole="header" style={Typography.menu}>{tr("이 회차 후기")}</ThemedText>
       <ScoreStepper score={score} disabled={busy} onChange={setScore} />
-      <TextInput accessibilityLabel={tr("공개 모임 후기")} value={body} editable={!busy} onChangeText={setBody} onFocus={() => play('selection')} multiline maxLength={300} placeholder={tr("운영·분위기·설명과 같았는지 알려주세요. 개인을 비난하거나 개인정보를 적지 마세요.")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
+      <TextInput accessibilityLabel={tr("공개 모임 후기")} value={body} editable={!busy} onChangeText={setBody} onFocus={() => play('selection')} multiline maxLength={300} placeholder={tr("운영은 어땠는지, 소개와 분위기가 같았는지 알려 주세요. 특정인을 비난하거나 개인정보는 적지 말아 주세요.")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
       {reasonMissing && <ThemedText themeColor="textSecondary" style={Typography.supporting}>{tr('5점 이하는 이유를 10자 이상 적어 주세요.')}</ThemedText>}
-      <RaisedActionButton analyticsId="meetup.review.submit" label={tr("후기 내기")} busy={busy} disabled={reasonMissing} onPress={() => void act(async () => { await writeMeetupReview(supabase, session.id, score, body); setSubmitted(true); if (score >= 4) askForStoreReviewSoon(); }, tr("후기를 냈어요. 검토 후 모임에 반영돼요."))} />
+      <RaisedActionButton analyticsId="meetup.review.submit" label={tr("후기 남기기")} busy={busy} disabled={reasonMissing} onPress={() => void act(async () => { await writeMeetupReview(supabase, session.id, score, body); setSubmitted(true); if (score >= 4) askForStoreReviewSoon(); }, tr("후기를 남겼어요. 확인을 거쳐 모임에 올라가요."))} />
     </View>}
-    {!!session.reviewStatus && card(session.reviewStatus === 'published' ? tr('이 회차 후기는 반영되었어요.') : tr('이 회차 후기는 제출했어요. 검토 상태에 따라 공개돼요.'))}
-    {session.claimStatus === 'pending' && card(tr("운영팀이 참석 확인 이의제기를 검토 중이에요."))}
+    {!!session.reviewStatus && card(session.reviewStatus === 'published' ? tr('이 회차 후기가 올라갔어요.') : tr('이 회차 후기는 이미 남겼어요. 확인 결과에 따라 공개돼요.'))}
+    {session.claimStatus === 'pending' && card(tr("운영팀이 참석 확인 요청을 살펴보고 있어요."))}
     {!!notice && <ThemedText type="small" accessibilityLiveRegion="polite" themeColor="textSecondary">{notice}</ThemedText>}
     {inWindow && !session.verified && session.claimStatus === 'none' && <Disclosure analyticsId="meetup.attendance.claim" title={tr('갔는데 확인을 못 받았나요')}>
-      <ThemedText themeColor="textSecondary" style={Typography.supporting}>{tr('회차와 함께한 상황을 적어 보내면 운영팀이 검토해요. 자동으로 인증되지는 않아요.')}</ThemedText>
-      <TextInput accessibilityLabel={tr("참석 확인 이의제기")} value={claim} editable={!busy} onChangeText={setClaim} onFocus={() => play('selection')} multiline maxLength={1000} placeholder={tr("회차와 함께한 상황을 구체적으로 적어주세요. 불필요한 개인정보는 제외해주세요. (10자 이상)")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
-      <RaisedActionButton analyticsId="meetup.attendance.claim-send" tone="secondary" label={tr("참석 검토 요청")} busy={busy} disabled={claim.trim().length < 10} onPress={() => void act(() => claimMeetupAttendance(supabase, session.id, claim), tr("운영팀에 참석 검토를 요청했어요. 자동으로 참석 인증되지 않아요."))} />
+      <ThemedText themeColor="textSecondary" style={Typography.supporting}>{tr('어느 회차에 어떻게 함께했는지 적어 보내면 운영팀이 살펴봐요. 보낸다고 바로 인정되지는 않아요.')}</ThemedText>
+      <TextInput accessibilityLabel={tr("참석 확인 다시 요청")} value={claim} editable={!busy} onChangeText={setClaim} onFocus={() => play('selection')} multiline maxLength={1000} placeholder={tr("어느 회차에 어떻게 함께했는지 자세히 적어 주세요. 필요 없는 개인정보는 빼 주세요. (10자 이상)")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
+      <RaisedActionButton analyticsId="meetup.attendance.claim-send" tone="secondary" label={tr("참석 검토 요청")} busy={busy} disabled={claim.trim().length < 10} onPress={() => void act(() => claimMeetupAttendance(supabase, session.id, claim), tr("운영팀에 참석 확인을 요청했어요. 요청만으로 참석이 인정되지는 않아요."))} />
     </Disclosure>}
     <Disclosure analyticsId="meetup.attendance.how" title={tr('참석 확인은 어떻게 되나요')}>
       <ThemedText themeColor="textSecondary" style={Typography.supporting}>{tr('실제로 함께한 회차만 확인해 주세요. 체크인만으로는 후기나 매너 평가를 쓸 수 없고, 서로 확인하거나 운영팀 검토를 받아야 해요.')}</ThemedText>

@@ -87,7 +87,7 @@ test('a late GPS completion cannot override a chosen pin or a backgrounded scree
   }
 });
 
-test('Top 25 merges only visible recommendations before filtering and keeps the 500-row bound', () => {
+test('Top 25 merges only visible recommendations before filtering and keeps the 5,000-row bound', () => {
   const start = source.indexOf('  const publicItems = '), end = source.indexOf('  const pins = ', start);
   assert.ok(start > 0 && end > start, 'the map needs a privacy-filtered Top 25 merge');
   const pick = { id: 'park', cityId: 'vancouver', title: '공원', label: '공개 장소', category: 'nature', latitude: 49.28, longitude: -123.12, reason: '선정 이유', sourceUrl: 'https://example.org/park', postIds: ['hidden-post'] };
@@ -108,9 +108,9 @@ test('Top 25 merges only visible recommendations before filtering and keeps the 
   context.days = [];
   context.hidden = () => false;
   context.selectedFilters = [];
-  context.current.items = Array.from({ length: 500 }, (_, i) => ({ ...item, id: `post:${i}`, sourceId: String(i), category: 'used', post: { ...item.post, id: String(i), kind: 'listing', listingStatus: 'open', expiresAt: '2099-01-01T00:00:00Z' } }));
+  context.current.items = Array.from({ length: 5000 }, (_, i) => ({ ...item, id: `post:${i}`, sourceId: String(i), category: 'used', post: { ...item.post, id: String(i), kind: 'listing', listingStatus: 'open', expiresAt: '2099-01-01T00:00:00Z' } }));
   const bounded = exports.run();
-  assert.equal(bounded.items.length, 500);
+  assert.equal(bounded.items.length, 5000);
   assert.equal(bounded.limited, true);
 });
 
@@ -137,8 +137,13 @@ test('changing accounts remounts the map and clears the previous private GPS cam
   const code = ts.transpileModule(source.slice(start, end), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(code, { exports, CityMap: 'CityMap', useAuth: () => auth, useCommunityCity: () => ({ city: { id: 'vancouver' } }),
     CITIES: [{ id: 'toronto' }, { id: 'vancouver' }], useLocalSearchParams: () => params,
-    require: () => ({ jsx: (_type, props, key) => ({ key, props }) }),
+    useTheme: () => ({}), useState: initial => [initial()], View: 'View', styles: {},
+    require: () => ({ jsx: (type, props, key) => ({ type, key, props }), jsxs: (type, props, key) => ({ type, key, props }) }),
   });
+  // The map page sits beside the per-account, per-city screen and stays; only that screen remounts.
+  const screen = exports.default, mapScreen = props => screen(props).props.children.find(child => child.type === 'CityMap');
+  exports.default = mapScreen;
+  assert.ok(screen().props.children.some(child => child.type?.name === 'MapHost' && child.key == null));
   const first = exports.default().key;
   auth = { isAuthed: true, me: { id: 'viewer-b' } };
   assert.notEqual(exports.default().key, first);

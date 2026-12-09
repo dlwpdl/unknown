@@ -38,9 +38,9 @@ export function MeetupWaitlist(props: MeetupHostToolsProps) {
 const notices = {
   joined: ['대기 신청했어요. 초대가 와도 참여 신청과 호스트 승인이 필요해요.', 'You’re on the waitlist. If you’re invited, you’ll still need to apply and get host approval.'],
   cancelled: ['대기 신청을 취소했어요.', 'You left the waitlist.'],
-  invited: ['다음 대기자에게 참여를 제안했어요. 승인되거나 자리가 예약되지는 않아요.', 'Invited the next person on the waitlist. This doesn’t approve them or hold a spot.'],
+  invited: ['다음 대기자에게 참여해 보라고 알렸어요. 아직 승인되거나 자리가 잡힌 건 아니에요.', 'Invited the next person on the waitlist. This doesn’t approve them or hold a spot.'],
   empty: ['지금 초대할 대기자가 없어요.', 'No one to invite from the waitlist right now.'],
-  role: ['공동 호스트 상태를 변경했어요.', 'Co-host updated.'],
+  role: ['공동 호스트를 바꿨어요.', 'Co-host updated.'],
   feeSaved: ['회비를 저장했어요.', 'Dues saved.'],
   feeCleared: ['회비를 없앴어요.', 'Dues removed.'],
   feePaid: ['회비 낸 사람을 표시했어요.', 'Payment status updated.'],
@@ -170,7 +170,7 @@ function HostTools({ postId, onChanged, waitlistOnly, language: side, sections, 
     <ThemedText type="subtitle" accessibilityRole="header">{say('모임 대기 신청', 'Meetup waitlist')}</ThemedText>
     {loading && <GlingLoader color={theme.accent} accessibilityLabel={say('운영 상태 불러오는 중', 'Loading meetup status')} />}
     {state && <>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{say('초대 알림을 받을 때까지 기다려요. 대기·초대는 참여 승인이나 자리 예약이 아니에요.', 'We’ll notify you if you’re invited. The waitlist and invitations don’t approve you or hold a spot.')}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{say('초대 알림이 올 때까지 기다려요. 대기하거나 초대를 받아도 아직 승인되거나 자리가 잡힌 건 아니에요.', 'We’ll notify you if you’re invited. The waitlist and invitations don’t approve you or hold a spot.')}</ThemedText>
       {state.waitlist && <ThemedText type="small" style={styles.bodyText}>{state.waitlist.invitedAt ? say('참여 제안이 도착했어요. 모임에서 신청을 확인해주세요.', 'You’ve been invited. Check your request on this meetup.') : say(`현재 대기 순서 ${state.waitlist.position}번`, `Your waitlist position: ${state.waitlist.position}`)}</ThemedText>}
       <Pressable analyticsId="meetup_host_tools.control.1" accessibilityRole="button" disabled={locked || (!state.waitlist && !state.canJoinWaitlist)} accessibilityState={{ disabled: locked || (!state.waitlist && !state.canJoinWaitlist) }} style={button}
         onPress={() => void act(() => !state.waitlist && side ? setLanguageExchangeWaitlist(supabase, postId, side) : setMeetupWaitlist(supabase, postId, !state.waitlist), state.waitlist ? 'cancelled' : 'joined', value => state.waitlist ? !!value.waitlist : value.canJoinWaitlist && !value.waitlist)}>
@@ -195,7 +195,7 @@ function HostTools({ postId, onChanged, waitlistOnly, language: side, sections, 
       </View>}
       {show('waitlist') && managing && <View>
         <SectionLabel>{say(`대기 ${state.waitlistCount ?? '—'}명`, `${state.waitlistCount ?? '—'} waiting`)}</SectionLabel>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.helperGap}>{state.canInvite ? say('신청한 순서대로 제안해요. 승인과 자리는 별도예요.', 'Invites go out in join order. Approval and spots are handled separately.') : say('다음 대기자에게 먼저 제안하는 건 프로 멤버십부터 쓸 수 있어요.', 'Inviting the next person first is available from Pro.')}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.helperGap}>{state.canInvite ? say('신청한 순서대로 연락해요. 승인과 자리 확정은 따로예요.', 'Invites go out in join order. Approval and spots are handled separately.') : say('다음 대기자에게 먼저 제안하는 건 프로 멤버십부터 쓸 수 있어요.', 'Inviting the next person first is available from Pro.')}</ThemedText>
         <HostWide analyticsId="meetup_host_tools.control.8" label={say('다음 대기자 초대', 'Invite next person')} onPress={() => void act(() => inviteNextMeetupWaitlist(supabase, postId), 'invited', value => (value.isHost || value.isCohost) && value.canInvite && !!value.waitlistCount)} disabled={!state.canInvite || !state.waitlistCount} locked={locked} />
       </View>}
       {state.isHost && <>
@@ -254,10 +254,10 @@ function HostTools({ postId, onChanged, waitlistOnly, language: side, sections, 
           <SectionLabel>{say('내 모임 통계', 'My meetup totals')}</SectionLabel>
           {metrics ? <View style={styles.stats}>
             <ThemedText type="small" style={styles.bodyText}>{say(`신청한 사람 ${metrics.applications}명 · 현재 승인 ${metrics.approvals}명`, `${metrics.applications} applicants · ${metrics.approvals} currently approved`)}</ThemedText>
-            <ThemedText type="small" style={styles.bodyText}>{say(`확인된 참석 ${metrics.confirmedAttendance}건 · 회차별 합계`, `Confirmed attendance: ${metrics.confirmedAttendance} · total across sessions`)}</ThemedText>
-            <ThemedText type="small" style={styles.bodyText}>{say(`재참가자 ${metrics.repeatParticipants}명 · 두 회차 이상 참석 확인`, `Repeat participants: ${metrics.repeatParticipants} · confirmed in two or more sessions`)}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{say('신청한 사람은 계정당 한 번 세고, 참석은 회차별로 합산해요. 호스트 본인은 참석 집계에서 제외해요.', 'Each applicant is counted once. Attendance is added up across sessions, excluding the host.')}</ThemedText>
-          </View> : <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{metricError ? say('통계를 확인하지 못했어요. 수치를 추정하지 않아요.', 'Couldn’t load stats. We never show estimates.') : say('실제 참석 집계는 호스트만 볼 수 있어요.', 'Only the host can view verified totals.')}</ThemedText>}
+            <ThemedText type="small" style={styles.bodyText}>{say(`참석 확인 ${metrics.confirmedAttendance}건 · 회차마다 더한 수`, `Confirmed attendance: ${metrics.confirmedAttendance} · total across sessions`)}</ThemedText>
+            <ThemedText type="small" style={styles.bodyText}>{say(`다시 온 사람 ${metrics.repeatParticipants}명 · 두 회차 이상 참석 확인`, `Repeat participants: ${metrics.repeatParticipants} · confirmed in two or more sessions`)}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{say('신청한 사람은 계정마다 한 번만 세고, 참석은 회차마다 더해요. 호스트 본인은 참석 수에 넣지 않아요.', 'Each applicant is counted once. Attendance is added up across sessions, excluding the host.')}</ThemedText>
+          </View> : <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{metricError ? say('통계를 불러오지 못했어요. 짐작한 숫자는 보여 주지 않아요.', 'Couldn’t load stats. We never show estimates.') : say('실제 참석 수는 호스트만 볼 수 있어요.', 'Only the host can view verified totals.')}</ThemedText>}
         </View>}
       </>}
     </>}

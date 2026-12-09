@@ -79,11 +79,11 @@ test('서버 영수증 저장이 불확실하면 네이버가 반환한 실제 �
   f.render(); await f.settle();
   find(f, '카페에 발행').props.onPress(); await f.settle();
   assert.equal(JSON.parse(f.storage.get('gling:merchant-naver:owner:merchant')).observedArticleUrl, actualUrl);
-  assert.ok(find(f, '반환된 카페 링크 확인'));
+  assert.ok(find(f, '네이버가 준 카페 링크 확인'));
   assert.equal(f.calls.filter(([type]) => type === 'publish').length, 1);
   const restored = fixture('in_flight', [currentDraft]);
   restored.storage.set('gling:merchant-naver:owner:merchant', f.storage.get('gling:merchant-naver:owner:merchant'));
   restored.render(); await restored.settle();
-  assert.ok(find(restored, '반환된 카페 링크 확인'));
+  assert.ok(find(restored, '네이버가 준 카페 링크 확인'));
   assert.equal(restored.calls.filter(([type]) => type === 'publish').length, 0);
 });

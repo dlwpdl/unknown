@@ -46,9 +46,9 @@ export function NearbyCityCard({ onSelect, onChooseCity, onFix, settings = false
       </Pressable>
     </View>
     {detailsOpen && <View style={[styles.details, { borderColor: theme.line }]}>
-      <ThemedText type="small" themeColor="textSecondary">{tr("직접 선택해 저장한 선호 지역이 우선 적용돼요. 위치 공유에 동의하지 않아도 도시를 직접 고를 수 있어요.")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr("직접 골라 저장한 지역을 먼저 보여 드려요. 위치 공유를 켜지 않아도 도시는 직접 고를 수 있어요.")}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{tr("동의하면 로그인과 글·모임 작성 때만 위치를 한 번 확인해요. 다른 회원에게는 선택한 도시만 공개돼요.")}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">{tr("좌표·정확도·측정 시각은 안전 운영을 위해 30일 보관하며 권한 있는 관리자만 조회해요. 설정에서 공유를 끄고 기록을 삭제할 수 있어요.")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr("좌표·정확도·측정 시각은 안전하게 운영하려고 30일 동안 보관하고, 권한 있는 관리자만 볼 수 있어요. 설정에서 공유를 끄고 기록을 지울 수 있어요.")}</ThemedText>
     </View>}
     {!!location.message && <ThemedText type="small" accessibilityLiveRegion="polite">{tr(location.message)}</ThemedText>}
     {recommended && onSelect && <Pressable analyticsId="components_nearby-city-card.pressable.2" accessibilityRole="button" onPress={() => { play('selection'); onSelect(recommended.id); }} style={({ pressed }) => [styles.button, clay && styles.clayButton, pressed && styles.pressed]}>

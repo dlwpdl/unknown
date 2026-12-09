@@ -55,15 +55,15 @@ const errorText = (error: unknown) => ({
   MERCHANT_ACCOUNT_REQUIRED: '현재 계정의 비즈니스 관리 권한을 다시 확인해 주세요.',
   MERCHANT_OWNER_VERIFICATION_REQUIRED: '비즈니스 소유 확인이 완료되면 글링에 게시할 수 있어요.',
   MERCHANT_OPERATIONS_PAUSED: '운영이 중단된 비즈니스는 새 안내글을 게시할 수 없어요.',
-  MERCHANT_PLAN_REQUIRED: '여러 건을 한 번에 승인하거나 입출고하려면 비즈니스 체험·유료 운영 기간이 필요해요. 한 건씩은 계속 이용할 수 있어요.',
+  MERCHANT_PLAN_REQUIRED: '여러 건을 한 번에 승인하거나 입출고하려면 비즈니스 체험 기간이거나 유료로 쓰는 중이어야 해요. 한 건씩은 계속 할 수 있어요.',
   MERCHANT_STOCK_NEGATIVE: '출고할 수량이 현재 재고보다 많아요.', MERCHANT_REQUEST_CONFLICT: '이전 입출고 요청과 내용이 달라요. 기록을 새로 확인한 뒤 다시 입력해 주세요.',
-  MERCHANT_STOCK_STORAGE_REQUIRED: '이전 입출고 요청을 안전하게 저장·확인하지 못했어요. 저장 공간을 확인한 뒤 같은 요청을 다시 확인해 주세요.',
-  MERCHANT_STOCK_PENDING_RESTORED: '결과를 확인하지 못한 이전 입출고 요청을 복구했어요. 아래에서 같은 요청을 다시 확인해 주세요.',
-  MERCHANT_DRAFT_APPROVAL_REQUIRED: '저장된 최신 초안을 먼저 승인해 주세요.', MERCHANT_DRAFT_PUBLISHED: '이미 올린 소식이에요. 새 초안으로 복제해 주세요.',
+  MERCHANT_STOCK_STORAGE_REQUIRED: '지난 입출고 요청이 제대로 저장됐는지 확인하지 못했어요. 저장 공간을 확인한 뒤 같은 요청을 다시 확인해 주세요.',
+  MERCHANT_STOCK_PENDING_RESTORED: '결과를 모르는 지난 입출고 요청을 다시 불러왔어요. 아래에서 같은 요청을 다시 확인해 주세요.',
+  MERCHANT_DRAFT_APPROVAL_REQUIRED: '저장된 최신 초안을 먼저 승인해 주세요.', MERCHANT_DRAFT_PUBLISHED: '이미 올린 소식이에요. 복사해서 새 초안으로 써 주세요.',
   MERCHANT_DRAFT_CHANGED: '최신 저장본이 바뀌었어요. 입력은 그대로 두었으니 목록에서 그 소식을 다시 열어 확인해 주세요.',
   INVALID_MERCHANT_CAFE_URL: '직접 올린 다음·네이버 카페 게시글의 HTTPS 주소를 넣어주세요.',
   INVALID_ORIGINAL_URL: '원문 주소는 공개된 HTTPS 링크여야 해요.', ACCOUNT_CHANGED: '계정이 바뀌었어요. 현재 계정으로 다시 열어주세요.',
-  INVALID_COST_INPUT: '금액은 0 이상, 수량은 0 초과, 수수료율은 100 미만으로 입력해 주세요.',
+  INVALID_COST_INPUT: '금액은 0 이상, 수량은 0보다 크게, 수수료율은 100보다 작게 적어 주세요.',
   CONTENT_REJECTED: '게시 기준에 맞지 않는 내용이에요. 초안을 확인해 주세요.', RATE_LIMITED: '요청이 많아요. 잠시 후 다시 시도해 주세요.',
   IMAGE_TOO_LARGE: '사진 용량이 커요. 다른 사진으로 다시 시도해 주세요.', INVALID_IMAGE_PATH: '현재 계정의 소식 사진을 다시 확인해 주세요.',
   MERCHANT_PHOTOS_UNAVAILABLE: '사진을 모두 불러오지 못했어요. 소식을 다시 열어 주세요.', INVALID_IMAGE_COUNT: `사진은 최대 ${MAX_POST_IMAGES}장까지 추가할 수 있어요.`,
@@ -115,7 +115,7 @@ async function confirmAction(title: string, message: string, confirm = tr("계�
 }
 async function shareText(text: string) {
   if (Platform.OS === 'web' && navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-  else if (Platform.OS === 'web') window.prompt('내용을 복사하세요', text);
+  else if (Platform.OS === 'web') window.prompt('아래 내용을 복사해 주세요', text);
   else await Share.share({ message: text });
 }
 
@@ -250,7 +250,7 @@ function MerchantWorkspaceContent({ merchantId, refreshSignal = 0, initialMercha
     {error && <ThemedText accessibilityRole="alert">{tr(error)}</ThemedText>}
     {!checking && !registering && (choosing || !selected) && <Section title={tr("관리할 비즈니스")}>
       {rows?.map((m) => <ToolRow key={m.id} title={m.name} detail={tr(m.city_name)} disabled={busy} onPress={() => { void choose(m.id); }} />)}
-      {rows?.length === 0 && <ThemedText>{tr("아직 등록한 비즈니스가 없어요. 비즈니스 등록으로 시작해 주세요.")}</ThemedText>}
+      {rows?.length === 0 && <ThemedText>{tr("아직 등록한 비즈니스가 없어요. 비즈니스부터 등록해 주세요.")}</ThemedText>}
       <View style={styles.actions}><Action label={tr("비즈니스 등록")} disabled={busy} onPress={() => { void choose(null); }} />{selected && <Action label={tr("선택 닫기")} onPress={() => setChoosing(false)} />}</View>
     </Section>}
     {checking && !error && <GlingLoader accessibilityLabel={tr("내 비즈니스를 불러오는 중")} />}
@@ -259,7 +259,7 @@ function MerchantWorkspaceContent({ merchantId, refreshSignal = 0, initialMercha
       <Field label={tr("비즈니스 이름")} value={registration.name} disabled={busy} onChange={(name) => setRegistration({ ...registration, name })} />
       <Field label={tr("담당자 · 연락처")} value={registration.contact} maxLength={1000} disabled={busy} onChange={(contact) => setRegistration({ ...registration, contact })} />
       <ThemedText type="small">{tr("운영 도시")}</ThemedText><View style={styles.actions}>{CITIES.filter((c) => c.state === 'open').map((c) => <Action key={c.id} label={c.name} selected={registration.city_id === c.id} disabled={busy} onPress={() => setRegistration({ ...registration, city_id: c.id })} />)}</View>
-      <ThemedText type="small" themeColor="textSecondary">{tr("기본 도구는 무료예요. 등록일부터 14일 동안 일괄 승인·입출고도 체험할 수 있어요. 공개 게시 전에는 비즈니스 소유를 확인해요.")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr("기본 도구는 무료예요. 등록한 날부터 14일 동안 여러 건 한 번에 승인·입출고도 써 볼 수 있어요. 글을 공개하기 전에 이 비즈니스 주인이 맞는지 확인해요.")}</ThemedText>
       <Action primary label={tr(busy ? tr("등록 중…") : tr("비즈니스 등록하기"))} disabled={busy || !registration.name.trim()} onPress={() => { void register(); }} />
       <Action label={tr("비즈니스 등록 취소")} disabled={busy} onPress={() => { setRegistering(false); setChoosing(true); }} />
     </Section>}
@@ -649,7 +649,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
     {/* One way back (QA A-biz-04): under a header back button only the business name stays, as small text. */}
     {activeTab === 'overview' || sidebar && !composing ? null : <View style={styles.businessHeader}>{(!nativeBack || sidebar) && <Action back label={composing ? draftStep === 'channels' ? tr('쓰기') : tr('소식 목록') : tr("비즈니스 관리")} disabled={busy} onPress={goBack} />}{!sidebar && <ThemedText type="small" themeColor="textSecondary" style={styles.toolText}>{data.merchant.name}</ThemedText>}</View>}
     {sidebar && activeTab !== 'overview' && pageCopy[activeTab] && <MerchantPageHeader title={pageCopy[activeTab]![0]} subtitle={pageCopy[activeTab]![1]} action={newLabel ? <RaisedActionButton compact analyticsId="merchant.primary" label={newLabel} disabled={busy} onPress={() => { play('selection'); void openDraft(); }} /> : undefined} />}
-    {error && <><ThemedText accessibilityRole="alert">{tr(error)}</ThemedText><Action label={tr("자료 새로 확인")} disabled={busy} onPress={() => { setError(''); setRevision((v) => v + 1); }} />{error === errorText(new Error('BUSINESS_MONTHLY_LIMIT_REACHED')) && <Action label={tr("요금제 보기")} onPress={showPlans} />}</>}{notice && <ThemedText accessibilityLiveRegion="polite">{tr(notice)}</ThemedText>}
+    {error && <><ThemedText accessibilityRole="alert">{tr(error)}</ThemedText><Action label={tr("새로고침")} disabled={busy} onPress={() => { setError(''); setRevision((v) => v + 1); }} />{error === errorText(new Error('BUSINESS_MONTHLY_LIMIT_REACHED')) && <Action label={tr("요금제 보기")} onPress={showPlans} />}</>}{notice && <ThemedText accessibilityLiveRegion="polite">{tr(notice)}</ThemedText>}
     {activeTab === 'overview' && sidebar && <MerchantHome name={data.merchant.name} place={`${tr(data.merchant.city_name)} · ${data.merchant.owner_verified_at ? tr('비즈니스 소유 확인됨') : tr('비즈니스 소유 확인 대기')}`} onChoose={onChoose}
       purposes={draftPurposes} purpose={purpose} onPurpose={value => setPurpose(value as (typeof draftPurposes)[number])} facts={facts} onFacts={setFacts}
       onGenerate={() => { void startHomeDraft(true); }} onWrite={() => { void openDraft(); }} resume={dirty ? () => { setDraftView('composer'); setTab('drafts'); } : undefined}
@@ -668,7 +668,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
         </>}
       </View>
       <Action primary label={tr("소식 쓰기")} disabled={busy} onPress={() => { void openDraft(); }} />
-      {dirty && <Action label={tr("작성 중인 초안 이어쓰기")} disabled={busy} onPress={() => { setDraftView('composer'); setTab('drafts'); }} />}
+      {dirty && <Action label={tr("쓰던 초안 이어 쓰기")} disabled={busy} onPress={() => { setDraftView('composer'); setTab('drafts'); }} />}
       {([
         [tr("알리기"), <>
           <ToolTile title={tr("소식")} detail={tr("쓰고 있는 글과 저장한 초안")} icon={tileIcon('square.and.pencil', 'edit_note')} badge={openDrafts ? tr("작성 중 {0}", openDrafts) : undefined} disabled={busy} onPress={() => goTool('drafts')} />
@@ -699,12 +699,12 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
     </View>}
     {activeTab === 'channels' && <><MerchantChannelList /><MerchantNaverCafe merchantId={id} drafts={data.drafts} onChanged={() => setRevision(v => v + 1)} /></>}
     {activeTab === 'drafts' && <>
-      {draftView === 'list' && dirty && <Action label={tr("작성 중인 초안 이어쓰기")} disabled={busy} onPress={() => setDraftView('composer')} />}
+      {draftView === 'list' && dirty && <Action label={tr("쓰던 초안 이어 쓰기")} disabled={busy} onPress={() => setDraftView('composer')} />}
       {draftView === 'list' && <Section title={tr("소식 관리")}>
         {!sidebar && <Action primary label={tr("새 소식 쓰기")} disabled={busy} onPress={() => { void openDraft(); }} />}
         <MerchantSegments value={draftFilter} disabled={busy} onChange={(filter) => { setDraftFilter(filter); setSelection([]); }} items={[
           { key: 'open', label: tr('작성 중 {0}', data.drafts.filter(d => draftMatches(d, 'open')).length) },
-          { key: 'published', label: tr('게시됨 {0}', data.drafts.filter(d => draftMatches(d, 'published')).length) },
+          { key: 'published', label: tr('올린 글 {0}', data.drafts.filter(d => draftMatches(d, 'published')).length) },
           { key: 'archived', label: tr('보관함') },
         ]} />
         {data.drafts.filter((d) => draftMatches(d, draftFilter)).map((d) => <View key={d.id} style={styles.draftRow}>
@@ -712,13 +712,13 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
             {...(Platform.OS === 'web' ? { onKeyDown: (event: KeyDownEvent) => { if (event.nativeEvent.key === ' ') { event.preventDefault(); toggleDraft(d.id); } } } : {})}
             style={styles.checkbox}><ThemedText>{selection.includes(d.id) ? '☑' : '□'}</ThemedText></Pressable>
           <Pressable analyticsId="merchant.open_draft" accessibilityRole="button" accessibilityLabel={`${d.title}, ${MERCHANT_CHANNELS[d.channel]}`} disabled={busy} onPress={() => { play('selection'); void openDraft(d); }} style={styles.draftTitle}><ThemedText type="smallBold">{d.title}</ThemedText><ThemedText type="small" themeColor="textSecondary">{MERCHANT_CHANNELS[d.channel]} · {new Date(d.updated_at).toLocaleDateString(appLocale)}</ThemedText></Pressable>
-          <MerchantBadge label={d.published_at ? tr("글링 게시됨") : d.external_url ? tr("카페 URL 기록됨") : d.approved_at ? tr("승인됨") : tr("초안")} tone={d.published_at || d.external_url ? 'ok' : d.approved_at ? 'accent' : 'neutral'} />
+          <MerchantBadge label={d.published_at ? tr("글링에 올림") : d.external_url ? tr("카페 주소 저장함") : d.approved_at ? tr("승인됨") : tr("초안")} tone={d.published_at || d.external_url ? 'ok' : d.approved_at ? 'accent' : 'neutral'} />
         </View>)}
         {!data.drafts.some((d) => draftMatches(d, draftFilter)) && <ThemedText type="small" themeColor="textSecondary">{draftFilter === 'archived' ? tr("보관한 소식이 없어요.") : draftFilter === 'published' ? tr('아직 게시한 소식이 없어요.') : tr("새 초안을 작성해 주세요.")}</ThemedText>}
         {selection.length > 0 && <><ThemedText type="small">{selection.length}{tr("개 선택")}</ThemedText><View style={styles.actions}>
           {!showArchived && <Action label={tr("선택한 소식 승인")} disabled={busy || !canApprove || (!draftReady && selection.includes(editor.id)) || picked.some((d) => d.published_at || d.external_url)} onPress={() => {
             const expected = Object.fromEntries(picked.map((d) => [d.id, d.updated_at]));
-            void run(async () => { await approveMerchantDrafts(supabase, id, selection, true, expected); if (selection.includes(editor.id)) editorReload.current = editor; }, '선택한 저장본을 승인했어요.');
+            void run(async () => { await approveMerchantDrafts(supabase, id, selection, true, expected); if (selection.includes(editor.id)) editorReload.current = editor; }, '고른 소식을 승인했어요.');
           }} />}
           <Action label={tr(showArchived ? '선택한 소식 복원' : '선택한 소식 보관')} disabled={busy} onPress={() => { void run(async () => { await archiveMerchantDrafts(supabase, id, selection, !showArchived); setSelection([]); }, showArchived ? '소식을 복원했어요.' : '소식을 보관했어요. 이미 올린 글은 그대로 보여요.'); }} />
           <Action label={tr("선택 해제")} disabled={busy} onPress={() => setSelection([])} />
@@ -763,17 +763,17 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
           {editor.channel === 'gling' && <View style={styles.footerButton}><RaisedActionButton analyticsId="merchant.primary" label={tr("다음")} disabled={busy || draftChanged || !editor.title.trim() || !editor.body.trim() || !!saved?.archived_at} onPress={() => { play('selection'); if (draftReady) setDraftStep('channels'); else void saveEditor('channels'); }} /></View>}
         </View>}
         {editor.channel !== 'gling' && <>
-        {saved && !published && !saved.archived_at && <Action label={tr(saved.approved_at ? tr("승인 취소") : tr("이 저장본 승인"))} disabled={busy || !draftReady} onPress={() => {
+        {saved && !published && !saved.archived_at && <Action label={tr(saved.approved_at ? tr("승인 취소") : tr("이 소식 승인"))} disabled={busy || !draftReady} onPress={() => {
           const expected = { [saved.id]: saved.updated_at };
-          void run(async () => { await approveMerchantDrafts(supabase, id, [saved.id], !saved.approved_at, expected); editorReload.current = editor; }, saved.approved_at ? tr("승인을 취소했어요.") : tr("최신 저장본을 승인했어요."));
+          void run(async () => { await approveMerchantDrafts(supabase, id, [saved.id], !saved.approved_at, expected); editorReload.current = editor; }, saved.approved_at ? tr("승인을 취소했어요.") : tr("마지막으로 저장한 내용을 승인했어요."));
         }} />}
         <Action label={tr(Platform.OS === 'web' ? tr("소식 복사") : tr("소식 공유·복사"))} disabled={busy || !draftReady || !saved?.approved_at} onPress={() => { void run(() => shareText(merchantDraftCopy(saved!)), tr("저장된 소식을 준비했어요."), false); }} />
-          <ThemedText type="small" themeColor="textSecondary">{tr("카페의 가입·게시 규칙을 확인한 뒤 직접 올려주세요. 아래 주소는 직접 올린 글을 관리하기 위한 기록이에요.")}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr("카페 가입·게시 규칙을 확인하고 직접 올려 주세요. 올린 카페 글 주소를 아래 칸에 적어 두면 나중에 관리하기 편해요.")}</ThemedText>
           <Field label={tr("직접 올린 카페 글 주소")} value={externalUrl} maxLength={2048} disabled={busy} onChange={setExternalUrl} />
-          <Action label={tr("게시 URL 기록")} disabled={busy || !draftReady || !saved?.approved_at || !externalUrl.trim() || !!saved.archived_at} onPress={() => {
+          <Action label={tr("글 주소 저장")} disabled={busy || !draftReady || !saved?.approved_at || !externalUrl.trim() || !!saved.archived_at} onPress={() => {
             if (!saved || !draftReady) return;
             const expected = saved.updated_at;
-            void run(async () => { await recordMerchantExternalPost(supabase, id, saved.id, externalUrl.trim(), expected); editorReload.current = editor; }, tr("카페 게시 URL을 기록했어요."));
+            void run(async () => { await recordMerchantExternalPost(supabase, id, saved.id, externalUrl.trim(), expected); editorReload.current = editor; }, tr("카페 글 주소를 저장했어요."));
           }} />
         </>}
         </> : <>
@@ -784,7 +784,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
             <Switch analyticsId={`merchant.channel.${key}`} accessibilityLabel={`${name}, ${detail}`} value={channels[key]} disabled={busy || (key === 'gling' && published)} onValueChange={(value) => { play('selection'); setChannels({ ...channels, [key]: value }); }} style={styles.channelSwitch} />
           </View>)}
           {channels.gling && !data.merchant.owner_verified_at && <ThemedText type="small" themeColor="textSecondary">{tr("글링에 올리려면 비즈니스 소유 확인이 필요해요.")}</ThemedText>}
-          <ThemedText type="small" themeColor="textSecondary">{tr("글링에는 비즈니스 안내 표시와 게시 기준이 적용돼요. 카페는 가입·게시 규칙을 확인해 직접 올려주세요.")}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr("글링에 올리면 ‘비즈니스 안내’ 표시가 붙고 게시 기준을 따라요. 카페에는 가입·게시 규칙을 확인하고 직접 올려 주세요.")}</ThemedText>
           {published ? <ThemedText accessibilityLiveRegion="polite">{tr("글링에 올린 소식이에요.")}</ThemedText> : <Action primary label={tr(channels.gling ? tr("글링에 올리기") : channels.naver || channels.daum ? tr("카페용 글 준비하기") : tr("올릴 곳을 골라 주세요"))} disabled={busy || !draftReady || !!saved?.archived_at || (!channels.gling && !channels.naver && !channels.daum) || (channels.gling && (!data.merchant.owner_verified_at || data.merchant.status === 'paused'))} onPress={() => { void confirmChannels(); }} />}
           {(['naver', 'daum'] as const).map((key) => channels[key] && (preparedChannels?.[key] || published) && <Action key={key} label={tr("{0} 카페용 글 {1}", key === 'naver' ? tr("네이버") : tr("다음"), Platform.OS === 'web' ? tr("복사") : tr("공유·복사"))} disabled={busy || !draftReady} onPress={() => { void run(() => shareText(merchantDraftCopy(saved!)), tr("글을 준비했어요. 카페 글쓰기에 붙여 넣어 주세요."), false); }} />)}
         </>}
@@ -867,7 +867,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
         {!stockReady && <ThemedText type="small" accessibilityLiveRegion="polite">{tr(stockRestoreError ? tr("이전 입출고 요청을 확인해야 새 수량을 입력할 수 있어요.") : tr("이 계정·비즈니스의 이전 입출고 요청을 확인하고 있어요."))}</ThemedText>}
         {!stockReady && stockRestoreError && <Action label={tr("입출고 요청 다시 확인")} disabled={busy} onPress={() => { setError(''); setStockRecoveryRevision((v) => v + 1); }} />}
         <Action primary label={tr(stockPending ? tr("같은 입출고 요청 재확인") : tr("이유 적고 저장"))} disabled={busy || !stockReady || (!stockPending && !stockValid)} onPress={() => { void submitStock(); }} />
-        {stockPending && <ThemedText type="small" accessibilityLiveRegion="polite" themeColor="textSecondary">{tr("입출고 요청을 보관했어요. 결과가 확인될 때까지 수량과 사유는 고정돼요. 매장을 바꾸거나 앱을 다시 열어도 같은 요청 재확인 버튼으로 원래 요청의 결과를 확인할 수 있어요.")}</ThemedText>}
+        {stockPending && <ThemedText type="small" accessibilityLiveRegion="polite" themeColor="textSecondary">{tr("입출고 요청을 따로 저장해 뒀어요. 결과가 나올 때까지 수량과 사유는 바꿀 수 없어요. 다른 비즈니스로 바꾸거나 앱을 다시 열어도 ‘같은 입출고 요청 재확인’을 누르면 결과를 볼 수 있어요.")}</ThemedText>}
       </View>}
       {data.movements.length > 0 && <Section title={tr("최근 기록")}>
         {data.movements.slice(0, allMovements ? 20 : 5).map((m) => <View key={m.id} style={[styles.stockItem, { borderColor: theme.line }]}>
@@ -909,14 +909,14 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
       </View>
       {data.reports.length > 0 && <Section title={tr("성과 보고서")}><View style={styles.actions}>{data.reports.map((report) => <Action key={report.id} label={tr("{0} 보고서 공유", (report.period_end))} disabled={busy} onPress={() => { void run(() => shareText(merchantReportText(report)), '저장된 보고서를 준비했어요.', false); }} />)}</View></Section>}
       <MerchantHelp label={tr("측정 기준과 이용 규칙")} items={[
-        tr("로그인 회원 최초 열람 {0}회 · {1}명", data.metrics.first_reads, data.metrics.unique_readers),
-        tr("로그인 클릭 회원 {0}명 · 익명 클릭 세션 {1}개", data.metrics.member_clickers, data.metrics.anonymous_sessions),
-        tr("누적 표시 조회 {0}회는 익명 조회·운영 조정을 포함해 실제 열람 인원과 달라요.", data.metrics.displayed_views),
+        tr("로그인한 회원이 처음 연 횟수 {0}회 · {1}명", data.metrics.first_reads, data.metrics.unique_readers),
+        tr("원문을 누른 회원 {0}명 · 로그인 안 한 방문 {1}번", data.metrics.member_clickers, data.metrics.anonymous_sessions),
+        tr("화면에 보이는 조회 {0}회에는 로그인 안 한 조회와 운영 조정이 섞여 있어서 실제로 본 사람 수와 달라요.", data.metrics.displayed_views),
         tr("원문 클릭은 문의·주문 완료를 뜻하지 않아요."),
-        tr("비즈니스 소유자·작성자·관리자 기록은 측정 성과에서 제외해요."),
+        tr("비즈니스 주인·글쓴이·관리자가 본 기록은 성과에 넣지 않아요."),
         tr("같은 소식은 새 글로 다시 올리지 않고 기존 글을 수정하거나 끌어올려 주세요."),
         tr("체험·기존 운영 기간 또는 비즈니스 유료 멤버십에서는 여러 건을 한 번에 승인하거나 입출고할 수 있어요."),
-        tr("개인 멤버십과 비즈니스 구독은 별도로 관리해요."),
+        tr("개인 멤버십과 비즈니스 멤버십은 따로 관리해요."),
         tr("앱의 멤버십 → 비즈니스에서 스토어 상품이 준비되면 가입할 수 있어요."),
       ]} />
     </> : <Section title={tr("성과·멤버십")}><ThemedText>{tr("성과 정보를 아직 불러오지 못했어요.")}</ThemedText><Action label={tr("다시 확인")} disabled={busy} onPress={() => { setError(''); setRevision(v => v + 1); }} /></Section>)}

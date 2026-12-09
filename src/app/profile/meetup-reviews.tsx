@@ -28,8 +28,8 @@ import { supabase } from '@/lib/supabase';
 
 // The rules that used to sit as paragraphs between the sections, folded into one place at the bottom.
 const RULES = [
-  ['참석 확인', '종료 후 7일 안에 참석 확인과 평가를 남길 수 있어요. 모임 퇴장·차단 이후에도 이미 참여한 회차의 권한은 유지돼요.'],
-  ['공개', '양쪽 제출 또는 7일 경과 후 검토된 결과만 보여요. 작성자와 개인 원문은 공개하지 않아요. 이의제기한 평가는 검토 중 점수에서 제외돼요.'],
+  ['참석 확인', '모임이 끝나고 7일 안에 참석 확인과 평가를 남길 수 있어요. 모임에서 나가거나 차단한 뒤에도, 이미 참여한 회차에는 그대로 남길 수 있어요.'],
+  ['공개', '둘 다 제출했거나 7일이 지난 뒤, 검토를 마친 결과만 보여요. 누가 썼는지와 적은 내용은 공개하지 않아요. 이의를 낸 평가는 검토하는 동안 점수에서 빼요.'],
   ['점수', '10점 만점 · 최근 30일 · 같은 상대는 한 번만 반영 · 서로 다른 5명부터 평점 표시. 활동 이력과 함께 참고해주세요.'],
 ] as const;
 
@@ -94,7 +94,7 @@ function Inbox() {
         </View>)}</View>
       </View>}
       {feedback.length > 0 && <View>
-        <SectionLabel>{tr("받은 글링 리뷰")}</SectionLabel>
+        <SectionLabel>{tr("내가 받은 리뷰")}</SectionLabel>
         <View style={styles.stack}>{feedback.map(item => <Feedback key={item.id} item={item} onChanged={reload} />)}</View>
       </View>}
       {!!error && <ThemedText type="small" accessibilityRole="alert" style={styles.gapTop}>{tr(error)}</ThemedText>}
@@ -127,7 +127,7 @@ function Feedback({ item, onChanged }: { item: MyMannerFeedback; onChanged: () =
     if (pending.current || body.trim().length < 10) return;
     pending.current = true; setBusy(true); play('selection');
     try { await appealMannerReview(supabase, item.id, body); setOpen(false); onChanged(); play('success'); }
-    catch { setError("접수 결과를 확인하지 못했어요. 입력은 유지했어요. 최신 상태를 확인해주세요."); play('warning'); }
+    catch { setError("접수됐는지 확인하지 못했어요. 적은 내용은 그대로 있어요. 지금 상태를 다시 확인해 주세요."); play('warning'); }
     finally { pending.current = false; setBusy(false); }
   }
   return <View style={[styles.card, clayBox ? styles.clayCard : { borderColor: theme.line }]}>
@@ -137,7 +137,7 @@ function Feedback({ item, onChanged }: { item: MyMannerFeedback; onChanged: () =
     {MANNER_QUESTIONS.filter(({ key }) => item.context !== 'chat' || key !== 'punctual').map(({ key, label }) => <ThemedText key={key} type="small">{tr(label)} · {item.signals[key] === null ? tr("확인 못함") : item.signals[key] ? tr("그랬어요") : tr("아쉬웠어요")}</ThemedText>)}
     {!item.appealed && item.status === 'published' && <Pressable accessibilityRole="button" onPress={() => { play('selection'); setOpen(old => !old); }} style={button}><ThemedText type="small">{tr("리뷰에 이의제기")}</ThemedText></Pressable>}
     {open && <>
-      <TextInput accessibilityLabel={tr("사용자 리뷰 이의제기 사유")} editable={!busy} value={body} onChangeText={setBody} onFocus={() => play('selection')} multiline maxLength={1000} placeholder={tr("사실관계·맥락을 적어주세요. (10자 이상)")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
+      <TextInput accessibilityLabel={tr("사용자 리뷰 이의제기 사유")} editable={!busy} value={body} onChangeText={setBody} onFocus={() => play('selection')} multiline maxLength={1000} placeholder={tr("어떤 상황이었는지 적어 주세요. (10자 이상)")} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
       <Pressable accessibilityRole="button" disabled={busy || body.trim().length < 10} accessibilityState={{ disabled: busy || body.trim().length < 10 }} onPress={() => void submit()} style={button}><ThemedText type="smallBold">{busy ? tr("접수 중…") : tr("운영팀에 검토 요청")}</ThemedText></Pressable>
     </>}
     {!!error && <ThemedText type="small" accessibilityRole="alert">{tr(error)}</ThemedText>}

@@ -98,7 +98,7 @@ export type ClayBoxKind = keyof typeof BOXES;
 // iOS only: Android's tab bar tints every icon, so it keeps the Material symbols. The bar itself and its selected glass are the system's, only the icons can be drawings.
 const tab = (name: string, selected: number, plain: number) => ({ [name]: { default: plain, selected } });
 export const CLAY_TABS = {
-  ...tab('store', require('@/assets/images/ui-3d/store.png'), require('@/assets/images/ui-3d/store.png')),
+  ...tab('store', require('@/assets/images/ui-3d/tab_store.png'), require('@/assets/images/ui-3d/tab_store.png')),
   ...tab('home', require('@/assets/images/ui-3d/tab_home_on.png'), require('@/assets/images/ui-3d/tab_home.png')),
   ...tab('meetups', require('@/assets/images/ui-3d/tab_meetups_on.png'), require('@/assets/images/ui-3d/tab_meetups.png')),
   ...tab('map', require('@/assets/images/ui-3d/tab_map_on.png'), require('@/assets/images/ui-3d/tab_map.png')),
@@ -106,7 +106,7 @@ export const CLAY_TABS = {
   ...tab('bell', require('@/assets/images/ui-3d/tab_bell_on.png'), require('@/assets/images/ui-3d/tab_bell.png')),
 };
 export const CLAY_TABS_DARK = {
-  ...tab('store', require('@/assets/images/ui-3d/store_d.png'), require('@/assets/images/ui-3d/store_d.png')),
+  ...tab('store', require('@/assets/images/ui-3d/tab_store_d.png'), require('@/assets/images/ui-3d/tab_store_d.png')),
   ...tab('home', require('@/assets/images/ui-3d/tab_home_on_d.png'), require('@/assets/images/ui-3d/tab_home_d.png')),
   ...tab('meetups', require('@/assets/images/ui-3d/tab_meetups_on_d.png'), require('@/assets/images/ui-3d/tab_meetups_d.png')),
   ...tab('map', require('@/assets/images/ui-3d/tab_map_on_d.png'), require('@/assets/images/ui-3d/tab_map_d.png')),

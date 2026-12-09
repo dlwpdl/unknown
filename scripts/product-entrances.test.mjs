@@ -222,7 +222,7 @@ test('P3/P4: 길찾기 offers address copy, Apple and Google maps; 전화·인�
   const sheet = ui.nodes().find(node => node.type === 'MeetupManageSheet');
   assert.equal(sheet.props.title, place.name);
   assert.deepEqual(plain(sheet.props.actions.map(action => [action.key, action.label, action.analyticsId])),
-    [['copy', '주소 복사', 'post.share.copy'], ['apple', 'Apple 지도', 'company.location'], ['google', 'Google 지도', 'discovery.google']]);
+    [['copy', '주소 복사', 'post.share.copy'], ['apple', 'Apple 지도', 'company.location'], ['google', 'Google 지도', 'discovery.google'], ['parking', '주변 주차', 'discovery.parking']]);
   assert.equal(sheet.props.actions[0].hint, place.address);
   sheet.props.actions[0].onPress(); ui.render();
   assert.deepEqual(ui.copied, [place.address]);
@@ -244,7 +244,7 @@ test('P3/P4: 길찾기 offers address copy, Apple and Google maps; 전화·인�
   t.after(android.cleanup);
   assert.ok(android.listeners.has('keyboardDidShow'), 'Android only reports the keyboard once it is up');
   android.nodes().find(node => node.props?.analyticsId === 'company.about.maps').props.onPress(); android.render();
-  assert.deepEqual(plain(android.nodes().find(node => node.type === 'MeetupManageSheet').props.actions.map(action => action.key)), ['copy', 'google'], 'Apple Maps is offered on iPhone only');
+  assert.deepEqual(plain(android.nodes().find(node => node.type === 'MeetupManageSheet').props.actions.map(action => action.key)), ['copy', 'google', 'parking'], 'Apple Maps is offered on iPhone only');
   const rich = mount('app/places/[id].tsx', 'default', {}, { params: { id, cityId: 'vancouver' },
     places: [{ ...place, phone: '+1 (604) 555-0100', instagram: 'https://instagram.com/Gling.App' }] });
   t.after(rich.cleanup);

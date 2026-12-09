@@ -112,7 +112,7 @@ export function FolderMembers({ folder, onChanged }: { folder: FolderDetail; onC
       detail={member.accepted ? tr('같이 만드는 중') : tr('수락을 기다리는 중')}
       trailing={<RemoveButton analyticsId="folder.member.remove" label={tr('{0}님 빼기', member.nickname)} disabled={busy}
         onPress={() => void act(() => removeFolderMember(supabase, folder.id, member.id), tr('빼지 못했어요. 다시 시도해 주세요.'))} />} />)}</ListCard>
-      : <ThemedText type="supporting" themeColor="textSecondary">{tr('친구를 초대하면 이 폴더에 장소를 같이 모을 수 있어요. 이름과 공개 범위는 나만 바꿔요.')}</ThemedText>}
+      : <ThemedText type="supporting" themeColor="textSecondary">{tr('친구를 초대하면 이 폴더에 장소를 같이 모을 수 있어요. 이름과 공개 범위는 나만 바꿀 수 있어요.')}</ThemedText>}
     {!!error && !inviting && <ThemedText type="supporting" accessibilityRole="alert">{error}</ThemedText>}
     <View style={styles.actions}><SavedLibraryButton analyticsId="folder.member.open" label={tr('친구 초대')} disabled={busy || members.length >= 10}
       onPress={() => { setError(''); setFriends(null); setInviting(true); }} /></View>
