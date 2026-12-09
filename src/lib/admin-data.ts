@@ -507,6 +507,23 @@ export async function reviewAdminListingPhotoCheck(client: SupabaseClient, postI
   if (result.error) throw new Error(result.error.message);
 }
 
+// 생활 서비스 가격 제보 (20261208120000_service_price_reports.sql): the sender stays hidden; every receipt open is logged.
+export type AdminServicePriceReport = { id: string; cityId: string; serviceId: string; serviceName: string | null; sub: string; item: string; unit: string;
+  price: number; tax: 'included' | 'extra'; paidOn: string; photoPath: string; createdAt: string; current: number | null; senderApproved: number };
+export async function loadAdminServicePriceReports(client: SupabaseClient): Promise<AdminServicePriceReport[]> {
+  return dataOrThrow<AdminServicePriceReport[]>(await client.rpc('get_admin_service_price_reports'));
+}
+export async function loadAdminServiceReceiptUrl(client: SupabaseClient, path: string): Promise<string> {
+  const result = await client.storage.from('service-price-receipts').createSignedUrl(path, 300);
+  if (result.error) throw result.error;
+  if (!result.data?.signedUrl) throw new Error('SERVICE_RECEIPT_UNAVAILABLE');
+  return result.data.signedUrl;
+}
+export async function reviewAdminServicePriceReport(client: SupabaseClient, id: string, approve: boolean, note?: string) {
+  const result = await client.rpc('review_admin_service_price_report', { p_id: id, p_approve: approve, p_note: note ?? null });
+  if (result.error) throw new Error(result.error.message);
+}
+
 export async function loadAdminMerchantReceiptUrl(client: SupabaseClient, path: string): Promise<string> {
   const result = await client.storage.from('merchant-review-receipts').createSignedUrl(path, 300);
   if (result.error) throw result.error;

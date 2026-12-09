@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
@@ -7,12 +7,16 @@ import { SectionLabel, Tag } from '@/components/list-card';
 import { DragSheet } from '@/components/drag-sheet';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { SelectionChip } from '@/components/selection-chip';
+import { ServiceReceiptForm } from '@/components/service-receipt-form';
 import { ThemedText } from '@/components/themed-text';
 import { ControlStyles } from '@/constants/design-system';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
-import { SERVICE_MIDS, compareServices, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, type CityService, type ServicePrice, type ServiceSort } from '@/lib/city-services';
+import { useAuth } from '@/lib/auth';
+import { SERVICE_MIDS, compareServices, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { loadServiceReceipts } from '@/lib/service-price-reports';
+import { supabase } from '@/lib/supabase';
 
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
 export const serviceMidOf = (sub: string) => SERVICE_MIDS.find(mid => mid.subs.some(value => value.id === sub));
@@ -46,8 +50,18 @@ export function ServiceRefineChips({ services, sub, onSub, chip }: { services: C
 }
 
 /** The sheet body: one item's prices across the businesses of a service, as cards or a table. */
-export function ServiceCompare({ services, sub, bottomInset }: { services: CityService[]; sub: string; bottomInset: number }) {
-  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
+export function ServiceCompare({ cityId, services: listed, sub, bottomInset }: { cityId: string; services: CityService[]; sub: string; bottomInset: number }) {
+  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback(), { isAuthed, promptLogin } = useAuth();
+  // Members' receipt prices (approved for everyone, the caller's own pending/rejected ones only for them).
+  const [receipts, setReceipts] = useState<ServiceReceipt[]>([]), [receiptRevision, setReceiptRevision] = useState(0);
+  const [reporting, setReporting] = useState<CityService | null>(null);
+  useEffect(() => {
+    if (!isAuthed) return;
+    let active = true;
+    loadServiceReceipts(supabase, cityId).then(value => { if (active) setReceipts(value); }, () => {});
+    return () => { active = false; };
+  }, [cityId, isAuthed, receiptRevision]);
+  const services = useMemo(() => withReceiptPrices(listed, isAuthed ? receipts : []), [listed, receipts, isAuthed]);
   const items = useMemo(() => serviceItems(services, sub), [services, sub]);
   const [chosen, setChosen] = useState<string | null>(null), [sort, setSort] = useState<ServiceSort>('price');
   const [view, setView] = useState<'list' | 'table'>('list'), [openId, setOpenId] = useState<string | null>(null), [menu, setMenu] = useState(false);
@@ -55,7 +69,8 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
   const [now] = useState(() => Date.now());
   const result = useMemo(() => compareServices(services, sub, key, sort, now), [services, sub, key, sort, now]);
   const warn = () => play('warning');
-  const checked = useMemo(() => servicesIn(services, sub).flatMap(service => service.prices.map(price => price.observedAt)).sort().at(-1), [services, sub]);
+  const checked = useMemo(() => servicesIn(listed, sub).flatMap(service => service.prices.map(price => price.observedAt)).sort().at(-1), [listed, sub]);
+  const anyReceipt = servicesIn(services, sub).some(service => service.prices.some(price => price.source === 'receipt'));
   const sameLabel = (label: string) => items.filter(item => item.label === label).length > 1;
   const choose = (next: string) => { play('selection'); setChosen(next); setOpenId(null); };
   const pill = (id: string, label: string, selected: boolean, analyticsId: string, onPress: () => void, accessibilityLabel = label) =>
@@ -69,11 +84,14 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
     {price.tax && <Tag label={price.tax === 'included' ? tr('세금 포함') : tr('+세금')} tone="quiet" />}
     {/* The business's own name for the item, so a compare of two different things shows at once. */}
     {price.itemKo && price.item !== price.itemKo && <Tag label={price.item} tone="quiet" />}
-    <Tag label={tr(price.source === 'post' ? '{0} 비즈니스 글' : '{0} 홈페이지', monthDay(price.observedAt))} tone={stale ? 'danger' : 'quiet'} />
+    <Tag label={price.source === 'receipt' ? tr('회원 영수증 · {0}', monthDay(price.observedAt)) : tr(price.source === 'post' ? '{0} 비즈니스 글' : '{0} 홈페이지', monthDay(price.observedAt))} tone={stale ? 'danger' : price.source === 'receipt' ? 'accent' : 'quiet'} />
+    {price.was && <Tag label={tr('홈페이지 값 ${0} · {1}', price.was.price, monthDay(price.was.observedAt))} tone="quiet" />}
     {stale && <Tag label={tr('60일 넘은 가격')} tone="danger" />}
   </View>;
   const card = (service: CityService, price: ServicePrice | null, stale: boolean, cheapest: boolean) => {
     const expanded = openId === service.id, site = service.bookingUrl ?? service.website;
+    // The sender's newest unapproved receipt for this business, only on their own phone.
+    const mine = receipts.find(r => r.mine && r.status !== 'approved' && r.serviceId === service.id && r.sub === sub);
     return <View key={service.id} style={[styles.card, { backgroundColor: theme.card, borderColor: cheapest ? theme.accent : theme.line }]}>
       <Pressable analyticsId="discovery.detail" accessibilityRole="button" accessibilityState={{ expanded }}
         accessibilityLabel={[service.name, price ? `${priceLabel(price)} ${unitLabel(price.unit, language)}` : '', cheapest ? tr('가장 싸요') : ''].filter(Boolean).join(', ')}
@@ -93,12 +111,17 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
           {service.korean && <Tag label={tr('한인')} />}
         </View>
         {price && tags(price, stale)}
+        {mine && (mine.status === 'pending'
+          ? <View style={styles.tags}><Tag label={tr('확인 중 · 내가 보낸 ${0}', mine.price)} /></View>
+          : <ThemedText type="caption" themeColor="textSecondary">{tr('이번 영수증은 반영하지 못했어요 · {0} · 다시 보낼 수 있어요', tr(mine.note ?? ''))}</ThemedText>)}
       </Pressable>
       {expanded && <View style={styles.actions}>
         {site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr(service.bookingUrl ? '예약 ↗' : '홈페이지 ↗')} onPress={() => { play('selection'); open(site, warn); }} />}
-        {price && price.sourceUrl !== site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr('가격 출처 ↗')} onPress={() => { play('selection'); open(price.sourceUrl, warn); }} />}
+        {price && price.source !== 'receipt' && price.sourceUrl !== site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr('가격 출처 ↗')} onPress={() => { play('selection'); open(price.sourceUrl, warn); }} />}
         {service.address && <RaisedActionButton compact tone="secondary" analyticsId="discovery.google" label="Google Maps"
           onPress={() => { play('selection'); open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${service.name} ${service.address}` })}`, warn); }} />}
+        <RaisedActionButton compact tone="secondary" analyticsId="service.receipt.open" label={tr('가격이 달라요 · 영수증으로 알려 주기')}
+          onPress={() => { play('selection'); if (isAuthed) setReporting(service); else promptLogin(tr('영수증으로 가격을 알려 주려면 로그인해 주세요.')); }} />
       </View>}
     </View>;
   };
@@ -168,7 +191,10 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
       {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{result.none.map(service => card(service, null, false, false))}</>}
       {result.quotes.length > 0 && <><SectionLabel>{tr('견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
     </>}
-    {checked && <ThemedText type="caption" themeColor="textSecondary" style={styles.footer}>{tr('가격은 각 비즈니스 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요', monthDay(checked))}</ThemedText>}
+    {checked && <ThemedText type="caption" themeColor="textSecondary" style={styles.footer}>{anyReceipt
+      ? tr('가격은 각 비즈니스 홈페이지와 회원 영수증 기준이에요 · 실제와 다를 수 있어요')
+      : tr('가격은 각 비즈니스 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요', monthDay(checked))}</ThemedText>}
+    {reporting && <ServiceReceiptForm cityId={cityId} service={reporting} sub={sub} onClose={() => setReporting(null)} onSent={() => setReceiptRevision(value => value + 1)} />}
   </ScrollView>;
 }
 
