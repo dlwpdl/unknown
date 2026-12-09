@@ -86,7 +86,7 @@ export function LaunchMoment({ ready, onComplete }: { ready: boolean; onComplete
     style={[styles.screen, { opacity }]}>
     {!reducedMotion && <Animated.Image source={require('@/assets/brand/gling-night-splash-light.png')} resizeMode="cover" fadeDuration={0} style={[styles.light, { opacity: glowOpacity, transform: [{ scale: glowScale }] }]} />}
     <Animated.View style={[styles.wordmark, { opacity: reducedMotion ? 1 : wordmarkOpacity, transform: [{ translateY: wordmarkY }, { scale: wordmarkScale }] }]}>
-      <Image source={require('@/assets/brand/gling-night-wordmark.png')} resizeMode="contain" fadeDuration={0} style={styles.wordmarkImage} />
+      <Image source={require('@/assets/brand/gling-3d-wordmark-dark.png')} resizeMode="contain" fadeDuration={0} style={styles.wordmarkImage} />
     </Animated.View>
   </Animated.View>;
 }
@@ -95,5 +95,6 @@ const styles = StyleSheet.create({
   screen: { ...StyleSheet.absoluteFill, zIndex: 1000, elevation: 1000, backgroundColor: '#0B0B12', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   light: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   wordmark: { alignItems: 'center', justifyContent: 'center' },
-  wordmarkImage: { width: 305, height: 132 },
+  // The white 3D clay wordmark on the dark launch screen (owner 2026-12-09).
+  wordmarkImage: { width: 300, height: 115 },
 });
