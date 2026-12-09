@@ -509,7 +509,7 @@ function screen(file, params = { cityId: 'toronto' }, dev = true, placeData = da
   let cursor = 0;
   const jsx = (type, props) => ({ type, props });
   const exports = module(file, {
-    react: { useRef: current => ({ current }), useEffect() {}, useLayoutEffect() {}, useCallback: fn => fn,
+    react: { useRef: current => ({ current }), useEffect() {}, useLayoutEffect() {}, useCallback: fn => fn, useMemo: fn => fn(),
       useState(v) { const i = cursor++; if (!(i in states)) states[i] = v; return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next; }]; } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'expo-router': { useIsFocused: () => true, useRouter: () => ({ push: p => routes.push(p), navigate: p => routes.push(p), canGoBack: () => true, back: () => routes.push('back') }), useLocalSearchParams: () => params },
@@ -1509,7 +1509,28 @@ test('a service price compares only with the same item in the same unit, fresh a
   assert.equal(s.serviceCounts(rows).get('beauty'), 5);
   assert.equal(s.unitLabel('per_hour (2 movers + truck)', 'ko'), '시간당 · 2 movers + truck');
   assert.equal(s.unitLabel('per_whatever', 'en'), 'per_whatever');
-  assert.equal(s.priceLabel({ price: 89.99, type: 'from' }), '$89.99~');
+  assert.equal(s.priceLabel({ price: 89.99, type: 'from' }), '$89.99\u00a0~');
+  assert.equal(s.priceLabel({ price: 1200, type: 'fixed' }), '$1,200');
+  assert.equal(s.priceLabel({ price: 1234.5, type: 'from' }), '$1,234.50\u00a0~');
+  assert.equal(s.priceLabel({ price: 999, type: 'range', max: 1500 }), '$999–1,500');
   assert.equal(s.priceLabel({ price: 189, max: 209, type: 'range' }), '$189–209');
 });
 
+
+test('city place reads are built once per catalog revision and a new catalog replaces them', () => {
+  const { seed, place } = regionalFixture(), api = data(seed);
+  const first = api.getCityDiscoveryPlaces('vancouver');
+  assert.ok(first.some(row => row.id === place.id));
+  // Each read is its own array, so one screen sorting or trimming its copy leaves the next read whole.
+  first.length = 0;
+  api.getCityPlaces('vancouver').reverse();
+  assert.ok(api.getCityDiscoveryPlaces('vancouver').some(row => row.id === place.id));
+  assert.equal(api.getCityPlaces('vancouver').map(row => row.id).join(), data(seed).getCityPlaces('vancouver').map(row => row.id).join());
+  assert.equal(api.getCityPlaces('vancouver')[0], api.getCityPlaces('vancouver')[0]);
+  const removed = structuredClone(seed);
+  removed.cities.vancouver.regionalPlaces = []; removed.cities.vancouver.regionalPhotos = [];
+  removed.collectedAt = new Date(fixtureTime).toISOString();
+  assert.equal(api.replaceCityPlacesCatalog(removed, fixtureNow), true);
+  assert.ok(!api.getCityDiscoveryPlaces('vancouver').some(row => row.id === place.id));
+  assert.ok(!api.getCityPlaces('vancouver').some(row => row.id === place.id));
+});

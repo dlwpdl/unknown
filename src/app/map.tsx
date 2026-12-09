@@ -56,7 +56,7 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
-import { ServiceCompare, ServiceRefineRow, firstServiceSub, serviceMidOf } from '@/components/service-compare';
+import { ServiceCompare, ServiceRefineChips, firstServiceSub, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { loadDiscoveryPosts } from '@/lib/discovery-data';
@@ -102,6 +102,10 @@ export default function MapScreen({ onClose, initialFilter, tab = false }: { onC
   const { isAuthed, me } = useAuth();
   return <CityMap key={`${city.id}:${isAuthed ? me.id : 'guest'}`} city={city} placeId={onClose ? undefined : placeId} onClose={onClose} initialFilter={initialFilter} tab={tab} />;
 }
+// Going back to the map from a place or post within a minute shows what it already loaded instead of asking the server again
+// (owner 2026-12-08 back-button lag). Only a load that succeeded is remembered, so a failed one is asked again on return.
+type Loaded = Record<string, { key: string; at: number }>;
+const loadedRecently = (loaded: Loaded, kind: string, key: string) => loaded[kind]?.key === key && Date.now() - loaded[kind].at < 60_000;
 function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof CITIES)[number]; placeId?: string; onClose?: () => void; initialFilter?: DiscoveryFilter; tab: boolean }) {
   const { tr, language } = useLanguage();
   const searchLabel = language === 'en' ? 'Search businesses, places and people' : '비즈니스·장소·사람·이야기 검색';
@@ -163,12 +167,15 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const [locating, setLocating] = useState(false), [locationError, setLocationError] = useState('');
   const [attempt, setAttempt] = useState(0), [now, setNow] = useState(() => Date.now());
   const [result, setResult] = useState<Result | null>(null), [pendingKey, setPendingKey] = useState<string | null>(null);
-  const request = useRef<AbortController | null>(null), locationRevision = useRef(0), morePending = useRef(false);
+  const request = useRef<AbortController | null>(null), locationRevision = useRef(0), morePending = useRef(false), loaded = useRef<Loaded>({});
   useEffect(() => {
-    if (!isFocused) return;
+    const loadedKey = `${registryKey}:${attempt}`;
+    if (!isFocused || loadedRecently(loaded.current, 'registry', loadedKey)) return;
     const controller = new AbortController();
     void Promise.allSettled([loadCityBusinessLinks(supabase, city.id, controller.signal), loadCityWebshops(supabase, city.id, controller.signal), loadCityBusinessMapPhotos(supabase, city.id, controller.signal)]).then(([links, shops, photos]) => {
-      if (!controller.signal.aborted) setRegistry({ key: registryKey, links: links.status === 'fulfilled' ? links.value : {}, shops: shops.status === 'fulfilled' ? shops.value : [], photos: photos.status === 'fulfilled' ? photos.value : {}, failed: links.status === 'rejected' || shops.status === 'rejected', ready: true });
+      if (controller.signal.aborted) return;
+      if (links.status === 'fulfilled' && shops.status === 'fulfilled' && photos.status === 'fulfilled') loaded.current.registry = { key: loadedKey, at: Date.now() };
+      setRegistry({ key: registryKey, links: links.status === 'fulfilled' ? links.value : {}, shops: shops.status === 'fulfilled' ? shops.value : [], photos: photos.status === 'fulfilled' ? photos.value : {}, failed: links.status === 'rejected' || shops.status === 'rejected', ready: true });
     });
     return () => controller.abort();
   }, [city.id, attempt, isFocused, registryKey]);
@@ -179,9 +186,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const deliveryUnavailable = selectedFilters.includes('delivery') && registry.failed;
   const scopeKey = `${city.id}:${viewerScope}:${scope}:${attempt}`, scopeData = scopeResult?.key === scopeKey ? scopeResult : null;
   useEffect(() => {
-    if (scope === 'all' || !isAuthed || !isFocused) return;
+    if (scope === 'all' || !isAuthed || !isFocused || loadedRecently(loaded.current, 'scope', scopeKey)) return;
     let active = true;
-    void loadMapScope(supabase, scope, city.id, me.id).then(value => { if (active) setScopeResult({ key: scopeKey, value }); }, () => { if (active) setScopeResult({ key: scopeKey, value: null }); });
+    void loadMapScope(supabase, scope, city.id, me.id).then(value => { if (active) { loaded.current.scope = { key: scopeKey, at: Date.now() }; setScopeResult({ key: scopeKey, value }); } }, () => { if (active) setScopeResult({ key: scopeKey, value: null }); });
     return () => { active = false; };
   }, [scope, isAuthed, isFocused, scopeKey, city.id, me.id]);
   // M5 (owner 2026-11-05): my own saves get a small mark on their pins in every scope; 내가 저장한 곳 already holds that list, and a failed read just leaves pins plain.
@@ -189,26 +196,27 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const [savedNow, setSavedNow] = useState<Record<string, boolean>>({});
   const mineKey = `${city.id}:${viewerScope}:${attempt}`, mineScope = scope === 'mine';
   useEffect(() => {
-    if (mineScope || !isAuthed || !isFocused) return;
+    if (mineScope || !isAuthed || !isFocused || loadedRecently(loaded.current, 'mine', mineKey)) return;
     let active = true;
-    void loadMapScope(supabase, 'mine', city.id, me.id).then(value => { if (active) setMineResult({ key: mineKey, places: value.places }); }, () => {});
+    void loadMapScope(supabase, 'mine', city.id, me.id).then(value => { if (active) { loaded.current.mine = { key: mineKey, at: Date.now() }; setMineResult({ key: mineKey, places: value.places }); } }, () => {});
     return () => { active = false; };
   }, [mineScope, isAuthed, isFocused, mineKey, city.id, me.id]);
   // 친구가 저장 (M1, owner 2026-11-13): friends' shared saves mark their places in every scope; 친구가 저장한 곳 already holds that list, and a failed read just leaves pins plain.
   const [friendsResult, setFriendsResult] = useState<{ key: string; places: MapScopePlaces['places'] } | null>(null);
   const friendsScope = scope === 'friends';
   useEffect(() => {
-    if (friendsScope || !isAuthed || !isFocused) return;
+    if (friendsScope || !isAuthed || !isFocused || loadedRecently(loaded.current, 'friends', mineKey)) return;
     let active = true;
-    void loadMapScope(supabase, 'friends', city.id, me.id).then(value => { if (active) setFriendsResult({ key: mineKey, places: value.places }); }, () => {});
+    void loadMapScope(supabase, 'friends', city.id, me.id).then(value => { if (active) { loaded.current.friends = { key: mineKey, at: Date.now() }; setFriendsResult({ key: mineKey, places: value.places }); } }, () => {});
     return () => { active = false; };
   }, [friendsScope, isAuthed, isFocused, mineKey, city.id, me.id]);
   // M3 (owner 2026-11-05): saver totals for this city (CityMap remounts per city). An older server answers null and a failed read keeps what we had, so the map still works without them.
   const [placeSaves, setPlaceSaves] = useState<Map<string, CityPlaceSave> | null>(null);
   useEffect(() => {
-    if (!isFocused) return;
+    const savesKey = `${city.id}:${attempt}`;
+    if (!isFocused || loadedRecently(loaded.current, 'saves', savesKey)) return;
     let active = true;
-    void loadCityPlaceSaves(supabase, city.id).then(value => { if (active) setPlaceSaves(value); }, () => {});
+    void loadCityPlaceSaves(supabase, city.id).then(value => { if (active) { loaded.current.saves = { key: savesKey, at: Date.now() }; setPlaceSaves(value); } }, () => {});
     return () => { active = false; };
   }, [isFocused, city.id, attempt]);
   // M7 (owner 2026-11-05): the compass runs only while this map is on screen after a location fix (that fix already asked for permission).
@@ -241,14 +249,19 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
 
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 300); return () => clearTimeout(timer); }, [query]);
   useEffect(() => {
-    const timer = setInterval(() => { if (AppState.currentState === 'active') setNow(Date.now()); }, 60000);
     const listener = AppState.addEventListener('change', state => {
       if (state === 'background') { locationRevision.current++; setLocating(false); }
       else if (state === 'active') setNow(Date.now());
     });
     const revision = locationRevision;
-    return () => { clearInterval(timer); listener.remove(); revision.current++; };
+    return () => { listener.remove(); revision.current++; };
   }, []);
+  // The minute clock re-sorts every place (up to 5,000 a city), so it ticks only while the map is on screen (the next tick catches up).
+  useEffect(() => {
+    if (!isFocused) return;
+    const timer = setInterval(() => { if (AppState.currentState === 'active') setNow(Date.now()); }, 60000);
+    return () => clearInterval(timer);
+  }, [isFocused]);
   const loadPage = useCallback((previous: Result | null) => {
     request.current?.abort();
     const controller = new AbortController();
@@ -279,6 +292,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     })() : Promise.resolve({ items: [], hasMore: false, warning: '', festivalIds: previous?.festivalIds });
     void Promise.allSettled([posts, events]).then(([postResult, eventResult]) => {
       if (controller.signal.aborted || request.current !== controller) return;
+      if (postResult.status === 'fulfilled' && eventResult.status === 'fulfilled' && !eventResult.value.warning && !previous?.errors?.length) loaded.current.page = { key, at: Date.now() };
+      else delete loaded.current.page;
       const added = [...(postResult.status === 'fulfilled' ? postResult.value.items : []), ...(eventResult.status === 'fulfilled' ? eventResult.value.items : [])];
       const unique = [...new Map([...(previous?.items ?? []), ...added].map(item => [item.id, item])).values()];
       setResult({ key, page, items: unique.slice(0, 500), limited: unique.length > 500 || (unique.length === 500 && (postResult.status === 'fulfilled' && postResult.value.hasMore || eventResult.status === 'fulfilled' && eventResult.value.hasMore)),
@@ -292,9 +307,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     });
   }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);
   useFocusEffect(useCallback(() => {
-    loadPage(null);
-    return () => { request.current?.abort(); request.current = null; morePending.current = false; locationRevision.current++; setLocating(false); };
-  }, [loadPage]));
+    if (!loadedRecently(loaded.current, 'page', key)) loadPage(null);
+    // A next page cut off by leaving is not left spinning when the kept results come back.
+    return () => { request.current?.abort(); request.current = null; morePending.current = false; locationRevision.current++; setLocating(false); setPendingKey(null); };
+  }, [key, loadPage]));
 
   // Map lag 2026-11-11 (owner "화면 통째로 다시 계산"): the places, list and pins below are rebuilt only when something they show changes,
   // not on a pan, a layout pass or a live-map refresh. A new place catalog comes in as a new revision.
@@ -583,7 +599,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     {deliveryOnly && registry.ready && !registry.failed && !hasVerifiedDiscount && <ThemedText type="caption" themeColor="textSecondary">{tr('아직 할인율을 확인한 가게가 없어요')}</ThemedText>}
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
-  const refineRow = serviceSub ? <ServiceRefineRow services={services} sub={serviceSub} onSub={setServiceSub} /> : subcategoryOptions.length > 0 && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>{subcategoryOptions.map(subcategoryChip)}</ScrollView>;
+  const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
+    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
+  const refineRow = (serviceSub || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {serviceSub ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>

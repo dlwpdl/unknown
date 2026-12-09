@@ -164,7 +164,7 @@ function requests({ deferFirst = false, filter = 'used', events = filter !== 'us
   vm.runInNewContext(compile(`export function run(previous) { ${source.slice(start, end)}\n}`), {
     exports, request, tr, key: previous.key, AbortController, Promise, Map, Set, isAuthed: true, festivalOnly: filter === 'festival',
     city: { id: 'vancouver' }, search: '', viewerScope: 'viewer', daysKey, supabase: {}, morePending: { current: false },
-    setResult: value => results.push(value), setPendingKey() {},
+    setResult: value => results.push(value), setPendingKey() {}, loaded: { current: {} },
     EVENT_CITIES: events ? { vancouver: 'Vancouver' } : {}, discoveryEvent: (event, _city, _now, festival) => ({ id: `event:${event.id}`, category: festival ? 'festival' : 'event' }),
     loadTicketmasterEvents: async query => { await asked(query); if (query.date && query.date === failDay) throw new Error('offline'); return { events: [{ id: `available${query.date ? `-${query.date}` : ''}` }], hasMore: false }; },
     loadPublicFestivals: async (_client, cityId) => { await asked({ cityId, festival: true }); if (festivalRow) return { events: festivalRow }; throw new Error('offline'); },
@@ -178,12 +178,13 @@ function requests({ deferFirst = false, filter = 'used', events = filter !== 'us
 }
 test('focus entry starts at page zero and cancels the request on blur', () => {
   const marker = '  useFocusEffect(useCallback(() => {';
-  const end = source.indexOf('  }, [loadPage]));'), start = source.lastIndexOf(marker, end);
+  const end = source.indexOf('  }, [key, loadPage]));'), start = source.lastIndexOf(marker, end);
   assert.ok(start > 0 && end > start);
   const calls = [], exports = {}, request = { current: new AbortController() }, locationRevision = { current: 0 };
   const signal = request.current.signal;
   vm.runInNewContext(compile(`export function run() { ${source.slice(start + marker.length, end)}\n}`), {
     exports, request, locationRevision, setLocating() {}, morePending: { current: true }, loadPage: cursor => calls.push(cursor),
+    key: 'viewer-and-city', loaded: { current: {} }, loadedRecently: () => false, setPendingKey() {},
   });
   const cleanup = exports.run();
   assert.deepEqual(calls, [null]);
