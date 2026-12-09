@@ -2157,6 +2157,7 @@ export const uiEnglish: Record<string, string> = {
   "선택한 위치의 지도. OpenStreetMap·OpenMapTiles": "Map of the selected location. OpenStreetMap · OpenMapTiles",
   "지도": "Map",
   "지도에서 위치 선택": "Choose a location on the map",
+  "지도를 불러오지 못했어요. 인터넷 연결을 확인하거나 위 검색칸으로 장소를 찾아 보세요.": "Couldn’t load the map. Check your connection or use the search box above to find a place.",
   "지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.": "Couldn’t load the map. Check your internet connection.",
   "투표를 불러오지 못했어요. 다시 불러오기": "Couldn’t load the poll. Tap to reload",
   "투표 참여": "Votes:",

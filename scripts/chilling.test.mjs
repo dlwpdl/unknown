@@ -113,6 +113,12 @@ test('same-day schedules show the date once and zones read as names, not IANA id
   assert.equal(chillingTimezoneLabel({ eventKind: 'once' }, 'ko-KR'), null);
 });
 
+test('the zone name follows the meetup date: standard time in December, daylight time in July', () => {
+  const zone = (startsAt) => chillingTimezoneLabel({ eventKind: 'once', startsAt, timezone: 'America/Vancouver' }, 'en-CA');
+  assert.match(zone('2026-12-26T21:00:00Z'), /Standard/);
+  assert.match(zone('2026-07-12T21:00:00Z'), /Daylight/);
+});
+
 test('moving a start keeps the chosen duration and leaves an unreadable schedule for validation', () => {
   const draft = { startsAt: '2099-09-26T17:00:00.000Z', endsAt: '2099-09-26T19:30:00.000Z' };
   assert.deepEqual(shiftChillingSchedule(draft, '2099-09-27T09:00:00.000Z'), { startsAt: '2099-09-27T09:00:00.000Z', endsAt: '2099-09-27T11:30:00.000Z' });

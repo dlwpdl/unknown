@@ -116,7 +116,7 @@ export function PostLocationPicker({ visible, initialPin, initialLabel = '', cit
         style={({ pressed }) => [ControlStyles.icon, styles.back, controlPresentation(theme, { pressed, clay }).container]}><SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={IconSize.toolbar} tintColor={theme.text} /></Pressable><ThemedText type="smallBold" accessibilityRole="header">{tr("장소 붙이기")}</ThemedText><View style={styles.control} /></View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.canvas}>
         {visible && (free ? <PostPinMap pin={pin} label={label} cityName={cityName} onSelect={select} onReadyChange={setReady} bottomInset={cardHeight + 24} />
-          : <DiscoveryMap markers={markers} cityName={cityName} selectedId={chosen ? chosen.id : pin ? 'chosen' : null} center={center} zoom={center ? 15 : undefined} topInset={74} bottomInset={cardHeight + 100}
+          : <DiscoveryMap markers={markers} cityName={cityName} selectedId={chosen ? chosen.id : pin ? 'chosen' : null} center={center} zoom={center ? 15 : undefined} topInset={74} bottomInset={cardHeight + 100} errorText="지도를 불러오지 못했어요. 인터넷 연결을 확인하거나 위 검색칸으로 장소를 찾아 보세요."
             onSelect={id => { const place = places.find(item => item.id === id); if (place) pick(place, true); }} />)}
         <View style={[styles.search, { backgroundColor: theme.card, borderColor: theme.line }]}>
           <TextInput value={query} onChangeText={value => { revision.current++; setBusy(false); setQuery(value); setFolded(false); }} accessibilityLabel={tr("장소·주소 검색")} placeholder={tr("장소나 주소 찾기")} placeholderTextColor={theme.textSecondary}

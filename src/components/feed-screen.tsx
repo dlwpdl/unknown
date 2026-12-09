@@ -393,7 +393,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     () => getSuggestedHashtags(cityPosts, selectedFilterTag, 10, trendingTags),
     [cityPosts, selectedFilterTag, trendingTags],
   );
-  const writerHashtags = useMemo(() => getSuggestedHashtags(cityPosts, tag, 8), [cityPosts, tag]);
+  const writerHashtags = useMemo(() => getSuggestedHashtags(cityPosts, tag, 8, [], language === 'en'), [cityPosts, tag, language]);
   const selectedHashtags = parseHashtags(hashtagInput);
 
   useEffect(() => {

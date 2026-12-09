@@ -35,7 +35,7 @@ export default function AppTabs() {
       iconColor={{ default: colors.textSecondary, selected: colors.accent }}
       labelStyle={{ default: { color: colors.textSecondary }, selected: { color: colors.accent, fontWeight: '600' } }}
       indicatorColor={colors.backgroundElement}>
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="index" accessibilityLabel={t.tabs.today}>
         <NativeTabs.Trigger.Label>{t.tabs.today}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           {...(art('home') ?? { sf: { default: 'house', selected: 'house.fill' } })}
@@ -44,13 +44,13 @@ export default function AppTabs() {
       </NativeTabs.Trigger>
 
       {/* Acting as a business, the meetup tab becomes the business home (meetups stay personal-only). */}
-      <NativeTabs.Trigger name="meetups">
+      <NativeTabs.Trigger name="meetups" accessibilityLabel={business ? tr('내 가게') : t.tabs.meetups}>
         <NativeTabs.Trigger.Label>{business ? tr('내 가게') : t.tabs.meetups}</NativeTabs.Trigger.Label>
         {business ? <NativeTabs.Trigger.Icon {...(art('store') ?? { sf: 'storefront' as const })} md="storefront" /> : <NativeTabs.Trigger.Icon {...(art('meetups') ?? { sf: { default: 'person.2', selected: 'person.2.fill' } })} md="groups" />}
       </NativeTabs.Trigger>
 
       {/* 지도가 글쓰기 탭 자리로 (owner 2026-11-01 A안). 글쓰기는 오늘 화면의 떠 있는 버튼. */}
-      <NativeTabs.Trigger name="discover">
+      <NativeTabs.Trigger name="discover" accessibilityLabel={t.tabs.map}>
         <NativeTabs.Trigger.Label>{t.tabs.map}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           {...(art('map') ?? { sf: { default: 'map', selected: 'map.fill' } })}
@@ -58,7 +58,7 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="chat">
+      <NativeTabs.Trigger name="chat" accessibilityLabel={t.tabs.chat}>
         <NativeTabs.Trigger.Label>{t.tabs.chat}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           {...(art('chat') ?? { sf: { default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' } })}
@@ -67,7 +67,7 @@ export default function AppTabs() {
         {chatCount > 0 && <NativeTabs.Trigger.Badge>{chatCount > 99 ? '99+' : String(chatCount)}</NativeTabs.Trigger.Badge>}
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="notifications">
+      <NativeTabs.Trigger name="notifications" accessibilityLabel={t.tabs.notifications}>
         <NativeTabs.Trigger.Label>{t.tabs.notifications}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           {...(art('bell') ?? { sf: { default: 'bell', selected: 'bell.fill' } })}
