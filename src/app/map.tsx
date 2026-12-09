@@ -4,7 +4,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { PageHeader } from '@/components/page-header';
 import { PostAdLabel } from '@/components/post-ad-label';
 import { hasAdLabel } from '@/lib/hashtags';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, AppState, KeyboardAvoidingView, Linking, Modal, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -100,13 +100,39 @@ export default function MapScreen({ onClose, initialFilter, tab = false }: { onC
   const { cityId, placeId } = useLocalSearchParams<{ cityId?: string; placeId?: string }>();
   const city = (!onClose && CITIES.find(value => value.id === cityId)) || selectedCity;
   const { isAuthed, me } = useAuth();
-  return <CityMap key={`${city.id}:${isAuthed ? me.id : 'guest'}`} city={city} placeId={onClose ? undefined : placeId} onClose={onClose} initialFilter={initialFilter} tab={tab} />;
+  const theme = useTheme(), [slot] = useState(mapSlot);
+  // The map page lives outside the per-city screen below, so a city change moves it instead of starting a new one (owner 2026-12-09: 4.7–6.6s per city).
+  return <View style={[styles.screen, { backgroundColor: theme.background }]}>
+    <MapHost slot={slot} />
+    <CityMap key={`${city.id}:${isAuthed ? me.id : 'guest'}`} city={city} placeId={onClose ? undefined : placeId} onClose={onClose} initialFilter={initialFilter} tab={tab} slot={slot} />
+  </View>;
+}
+type MapFrame = { left: number; top: number; width: number; height: number };
+type MapSlot = ReturnType<typeof mapSlot>;
+function mapSlot() {
+  let value: { map: ReactElement | null; frame: MapFrame | null } = { map: null, frame: null };
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    set: (next: Partial<typeof value>) => { value = { ...value, ...next }; listeners.forEach(listener => listener()); },
+  };
+}
+function MapHost({ slot }: { slot: MapSlot }) {
+  const { map, frame } = useSyncExternalStore(slot.subscribe, slot.get);
+  if (!map || !frame) return null;
+  return <View style={[styles.mapHost, frame]}>{map}</View>;
+}
+// Hands the city screen's map to MapHost instead of drawing it here.
+function MapPortal({ slot, children }: { slot: MapSlot; children: ReactElement }) {
+  useLayoutEffect(() => { slot.set({ map: children }); });
+  return null;
 }
 // Going back to the map from a place or post within a minute shows what it already loaded instead of asking the server again
 // (owner 2026-12-08 back-button lag). Only a load that succeeded is remembered, so a failed one is asked again on return.
 type Loaded = Record<string, { key: string; at: number }>;
 const loadedRecently = (loaded: Loaded, kind: string, key: string) => loaded[kind]?.key === key && Date.now() - loaded[kind].at < 60_000;
-function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof CITIES)[number]; placeId?: string; onClose?: () => void; initialFilter?: DiscoveryFilter; tab: boolean }) {
+function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (typeof CITIES)[number]; placeId?: string; onClose?: () => void; initialFilter?: DiscoveryFilter; tab: boolean; slot: MapSlot }) {
   const { tr, language } = useLanguage();
   const searchLabel = language === 'en' ? 'Search businesses, places and people' : '비즈니스·장소·사람·이야기 검색';
   const theme = useTheme(), router = useRouter(), reduced = useReducedMotion();
@@ -636,7 +662,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const routeHeader = !tab && !onClose;
   const headerActions = <>{sheet === 'full' && <Pressable analyticsId="discovery.refresh" accessibilityRole="button" accessibilityLabel={tr("지도 결과 새로고침")} onPress={() => { play('selection'); refresh(); }} style={styles.icon}><SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={21} tintColor={theme.text} /></Pressable>}
       <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={listShown ? tr("지도 보기") : tr("리스트 보기")} onPress={() => listShown ? showMap() : showList('full')} style={styles.icon}><ClayIcon clay={listShown ? 'map' : 'list'} claySize={28} name={listShown ? { ios: 'map', android: 'map', web: 'map' } : { ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={21} tintColor={theme.text} /></Pressable></>;
-  return <SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]} edges={routeHeader ? ['bottom', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}>
+  // Transparent and passing touches through where nothing is drawn, so the map page below shows and takes them.
+  return <SafeAreaView pointerEvents="box-none" style={styles.screen} edges={routeHeader ? ['bottom', 'left', 'right'] : ['top', 'bottom', 'left', 'right']}>
     {routeHeader ? <PageHeader title={tr('{0} 지도', tr(city.name))} analyticsId="discovery.back" right={<View style={styles.headerActions}>{headerActions}</View>} />
     : <View style={[styles.header, tab && styles.tabHeader]}>
       {!tab && <Pressable analyticsId="discovery.back" accessibilityRole="button" accessibilityLabel={tr("지도를 닫고 이전 화면으로")} onPress={() => { play('selection'); if (onClose) onClose(); else if (router.canGoBack()) router.back(); else router.replace('/'); }} style={styles.icon}><SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={21} tintColor={theme.text} /></Pressable>}
@@ -673,9 +700,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
       </Pressable>}
     </View>}
     {!!current?.errors.length && <View style={styles.notice}><ThemedText type="small" accessibilityRole="alert">{current.errors.map(error => tr(error)).join(' ')} {tr("새로고침으로 다시 시도할 수 있어요.")}</ThemedText></View>}
-    <View style={styles.content} onLayout={event => setContentHeight(event.nativeEvent.layout.height)}>
-      <DiscoveryMap markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
-        bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} />
+    <View style={styles.content} pointerEvents="box-none" onLayout={event => { const { x, y, width, height } = event.nativeEvent.layout; setContentHeight(height); slot.set({ frame: { left: x, top: y, width, height } }); }}>
+      <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
+        bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} /></MapPortal>
       <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
         {/* Map labels stop running into the chip names (owner 2026-11-06 "칩 줄 뒤에 옅은 그라데이션"); the chips themselves stay as they are.
           Back to the 11-06 light fade (owner 2026-11-13 "다시 옅게", QA C15-2·H43-2): each chip name's own line tells it from the map. */}
@@ -875,7 +902,7 @@ const styles = StyleSheet.create({
   notice: { marginHorizontal: 16, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   noticeAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  content: { flex: 1, minHeight: 180 }, mapControls: { position: 'absolute', right: 22, top: 22, gap: 8 }, mapControl: { minWidth: 44, minHeight: 44, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  content: { flex: 1, minHeight: 180 }, mapHost: { position: 'absolute' }, mapControls: { position: 'absolute', right: 22, top: 22, gap: 8 }, mapControl: { minWidth: 44, minHeight: 44, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   listLinkText: { flexShrink: 1, alignItems: 'center' },
   listLink: { position: 'absolute', alignSelf: 'center', minHeight: 56, maxWidth: '55%', paddingVertical: 8, paddingHorizontal: 16, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   selected: { position: 'absolute', bottom: 12, left: 20, right: 20, maxWidth: 560, borderRadius: 18, borderWidth: 1, padding: 12, gap: 12, shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 }, selectedScroll: { flexShrink: 1, minHeight: 0 }, selectedContent: { gap: 12 }, cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 4 },

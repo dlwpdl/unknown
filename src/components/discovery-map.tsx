@@ -30,10 +30,12 @@ type Props = {
   loading?: boolean;
   /** A small preview: no zoom buttons, and it opens framed on its first markers (QA A-prof-01). */
   preview?: boolean;
+  /** Keep this page when the city changes and move it to the new city instead of loading a new one (the map tab: a new page took 4.7–6.6s). */
+  keepPage?: boolean;
 };
 
 export function DiscoveryMap(props: Props) {
-  return <Canvas key={props.cityName} {...props} />;
+  return <Canvas key={props.keepPage ? undefined : props.cityName} {...props} />;
 }
 
 const NO_CITIES: DiscoveryCity[] = [];
@@ -67,6 +69,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
     catch { return null; }
   }, [seed, citiesKey, language, sessionId, parentOrigin, clay, dark]);
   const source = useMemo(() => ({ html: html ?? '' }), [html]);
+  const cityId = cities.find(city => city.englishName === cityName)?.id ?? null;
   const ready = !!html && readyHtml === html;
   const markerData = useMemo(() => {
     try { const safe = discoveryMarkers(markers); return { markers: safe, key: JSON.stringify(safe) }; }
@@ -74,11 +77,11 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
   }, [markers]);
   const update = useMemo(() => {
     try {
-      const state = { selectedId, center: center && { latitude: center.latitude, longitude: center.longitude, ...(center.requestId !== undefined ? { requestId: center.requestId } : {}) },
+      const state = { city: cityId, selectedId, center: center && { latitude: center.latitude, longitude: center.longitude, ...(center.requestId !== undefined ? { requestId: center.requestId } : {}) },
         userLocation: userLocation && { latitude: userLocation.latitude, longitude: userLocation.longitude }, heading, topInset, bottomInset };
       return { state, script: discoveryMapScript(state, sessionId) };
     } catch { return null; }
-  }, [selectedId, center, userLocation, heading, topInset, bottomInset, sessionId]);
+  }, [cityId, selectedId, center, userLocation, heading, topInset, bottomInset, sessionId]);
   // WebView/GPU startup can stall before the page's own timeout ever runs; the page's progress messages restart this wait, so a slow first download is not a failure.
   const stall = useRef<ReturnType<typeof setTimeout>>(undefined);
   const watch = useCallback(() => { clearTimeout(stall.current); stall.current = setTimeout(() => setFailed(true), 15000); }, []);
