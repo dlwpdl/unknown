@@ -15,7 +15,7 @@ import { discoveryMapHtml, discoveryMapMessage, discoveryMapScript, discoveryMar
 export type { DiscoveryCity, DiscoveryMarker } from '@/lib/discovery-map-html';
 type Props = {
   markers: DiscoveryMarker[]; cityName: string; selectedId?: string | null;
-  center?: { latitude: number; longitude: number; requestId?: number } | null; onSelect: (id: string) => void; onMoved?: (bounds: DiscoveryBounds, zoom?: number) => void;
+  center?: { latitude: number; longitude: number; requestId?: number; zoom?: number } | null; onSelect: (id: string) => void; onMoved?: (bounds: DiscoveryBounds, zoom?: number) => void;
   /** City pills for the far zoom stage; tapping another open city calls onCity. */
   cities?: DiscoveryCity[]; onCity?: (id: string) => void;
   userLocation?: { latitude: number; longitude: number } | null;
@@ -77,7 +77,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
   }, [markers]);
   const update = useMemo(() => {
     try {
-      const state = { city: cityId, selectedId, center: center && { latitude: center.latitude, longitude: center.longitude, ...(center.requestId !== undefined ? { requestId: center.requestId } : {}) },
+      const state = { city: cityId, selectedId, center: center && { latitude: center.latitude, longitude: center.longitude, ...(center.requestId !== undefined ? { requestId: center.requestId } : {}), ...(center.zoom !== undefined ? { zoom: center.zoom } : {}) },
         userLocation: userLocation && { latitude: userLocation.latitude, longitude: userLocation.longitude }, heading, topInset, bottomInset };
       return { state, script: discoveryMapScript(state, sessionId) };
     } catch { return null; }
