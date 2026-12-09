@@ -75,7 +75,7 @@ function WelcomeMomentBody({ nickname, cityId, onContinue }: { nickname: string;
           <Image source={clay ? require('@/assets/brand/gling-3d-wordmark-dark.png') : require('@/assets/brand/gling-night-wordmark.png')} resizeMode="contain" style={[styles.mark, list && styles.markSmall]} />
         </Animated.View>
         <ThemedText accessibilityRole="header" style={styles.title}>{tr('{0}님, 반가워요!', nickname)}</ThemedText>
-        <ThemedText style={styles.subtitle}>{tr("페스티벌도, 동네의 작은 한잔도. 마음 맞는 사람을 여기서 만나요.")}</ThemedText>
+        <ThemedText style={styles.subtitle}>{tr("페스티벌도, 동네에서 가볍게 한잔도. 마음 맞는 사람을 여기서 만나요.")}</ThemedText>
       </Animated.View>
       {list && <Reanimated.View style={styles.meetups} entering={reducedMotion ? FadeIn.duration(150) : FadeInDown.duration(250)}>
         {list.mode === 'welcome' ? <View style={styles.sectionCopy}>

@@ -81,8 +81,8 @@ export const WEB_STORY_BLOCKS = [
     id: 'how',
     kicker: '02 · 가까운 동네부터',
     title: '어느 동네로\n갈까요?',
-    body: '내가 사는 도시도, 다음에 가보고 싶은 도시도. 직접 동네를 골라 그곳의 이야기를 펼쳐보세요.',
-    points: ['밴쿠버 · 토론토 · 몬트리올 · 에드먼튼에서 시작', '기기 위치 권한 없이 직접 도시 선택', '다음 도시의 일정은 추후 안내'],
+    body: '내가 사는 도시도, 다음에 가 보고 싶은 도시도. 동네를 직접 골라 거기 이야기를 둘러봐요.',
+    points: ['밴쿠버 · 토론토 · 몬트리올 · 에드먼튼에서 시작', '기기 위치 권한 없이 직접 도시 선택', '다음 도시는 정해지면 알려 드려요'],
     image: 'cities' as const,
   },
 ] as const;
@@ -143,8 +143,8 @@ export const WEB_FOOTER_GROUPS = [
 
 function buildCitySummary(city: (typeof CITIES)[number]): WebHomeCitySummary {
   const copy = CITY_COPY[city.id] ?? {
-    headline: `${city.name} 커뮤니티는 준비 중입니다.`,
-    blurb: '확장 일정은 추후 안내합니다.',
+    headline: `${city.name} 커뮤니티는 준비 중이에요.`,
+    blurb: '언제 열지는 정해지면 알려 드릴게요.',
     launchNote: city.state === 'open' ? '출시 준비 중' : '추후 검토',
   };
 

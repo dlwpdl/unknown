@@ -108,7 +108,7 @@ export default function MerchantWebIndex() {
           </View>
             : current?.value?.kind === 'member' ? <View style={[styles.state, { backgroundColor: theme.card, borderColor: theme.line }]}>
               <ThemedText type="subtitle" accessibilityRole="header">{tr('모임과 대화는 앱에서 이어가요')}</ThemedText>
-              <ThemedText themeColor="textSecondary">{tr('공개 글은 로그인한 뒤 웹에서 읽을 수 있어요. 글쓰기·모임 참여·대화는 글링 앱에서 이용해 주세요.')}</ThemedText>
+              <ThemedText themeColor="textSecondary">{tr('공개 글은 로그인한 뒤 웹에서 읽을 수 있어요. 글쓰기·모임 참여·대화는 글링 앱에서 할 수 있어요.')}</ThemedText>
               <Pressable analyticsId="merchant-web.member.app" accessibilityRole="button" accessibilityLabel={tr('글링 앱에서 이어가기')} onPress={() => { play('selection'); window.location.assign('gling://'); }}
                 style={({ pressed }) => [styles.primary, { backgroundColor: theme.accent, opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr('글링 앱에서 이어가기')}</ThemedText></Pressable>
               <View style={styles.storeChoices}><AppStoreChoices /></View>
@@ -116,7 +116,7 @@ export default function MerchantWebIndex() {
             : <>
               {current?.value?.kind === 'unassigned' && <View style={[styles.state, { backgroundColor: theme.card, borderColor: theme.line }]}>
                 <ThemedText type="subtitle" accessibilityRole="header">{tr('관리할 비즈니스를 연결해 주세요')}</ThemedText>
-                <ThemedText themeColor="textSecondary">{tr('비즈니스 운영 승인은 완료됐어요. 아래에서 받은 초대를 확인하거나 비즈니스를 등록해 주세요. AI 신규 연결은 소유권 확인 후 이용할 수 있어요.')}</ThemedText>
+                <ThemedText themeColor="textSecondary">{tr('비즈니스 운영 승인은 끝났어요. 아래에서 받은 초대를 확인하거나 비즈니스를 등록해 주세요. AI 새 연결은 소유권이 확인되면 쓸 수 있어요.')}</ThemedText>
               </View>}
               {callback && <MerchantNaverCallback key={me.id} callback={callback} onConnected={merchantId => { setConnected({ user: me.id, merchantId }); setCallback(null); }} />}
               <MerchantWorkspace layout="sidebar" key={`${me.id}:${initialMerchantId ?? ''}`} refreshSignal={revision} initialMerchantId={initialMerchantId} initialTab={initialMerchantId ? 'channels' : undefined} assignedOnly onBusinessesChanged={() => setRevision(value => value + 1)} onCityChange={setFeedCity} />

@@ -111,7 +111,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
       play('success'); setEditing(false);
       setNotice(proof?.path && proof.path === page.my_review?.receipt_path && page.my_review.receipt_status === 'verified'
         ? tr("인증 후기를 수정했어요.") : proof ? employment ? tr("후기를 저장했어요. 근무 증빙 확인 전에는 나에게만 보여요.") : tr("후기를 저장했어요. 영수증 확인 전에는 비즈니스에만 전달돼요.")
-          : employment ? tr("후기를 나에게만 저장했어요. 근무 증빙 인증 후에 공개돼요.") : tr("후기를 비즈니스에 전달했어요. 다른 사용자에게는 공개되지 않아요."));
+          : employment ? tr("후기를 저장했어요. 근무 증빙이 인증되기 전까지는 나만 볼 수 있어요.") : tr("후기를 비즈니스에 전달했어요. 다른 회원에게는 보이지 않아요."));
       const old = [page.my_review?.receipt_path, ...uploads.current].filter((path): path is string => !!path);
       if (old.length) void supabase.storage.from('merchant-review-receipts').remove([...new Set(old)]).catch(() => {});
       refresh();
@@ -125,7 +125,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
         : message.includes('INVALID_REVIEW_RECEIPT') ? tr("{0} 사진을 다시 선택해 주세요. 입력은 남아 있어요.", tr(proofLabel))
         : message.includes('MERCHANT_OWNER_REVIEW_FORBIDDEN') ? '내가 운영하는 비즈니스에는 후기를 남길 수 없어요.'
         : message.includes('ACCOUNT_CHANGED') ? '계정이 바뀌었어요. 현재 계정으로 다시 열어주세요.'
-        : '후기를 저장하지 못했어요. 입력은 남아 있어요. 다시 시도해 주세요.');
+        : '후기를 저장하지 못했어요. 적은 내용은 남아 있어요. 다시 시도해 주세요.');
       play('warning');
     } finally {
       pendingSave.current = false;
@@ -161,7 +161,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
 
   return <View style={[styles.section, { borderTopColor: theme.line }]}>
     <View style={styles.header}>
-      <ThemedText type="smallBold" style={styles.heading}>{employment ? tr("근무 리뷰") : tr("상품·서비스 이용 리뷰")}</ThemedText>
+      <ThemedText type="smallBold" style={styles.heading}>{employment ? tr("근무 후기") : tr("상품·서비스 이용 후기")}</ThemedText>
       {page && !editing && (!isAuthed || page.can_review) && <Pressable analyticsId="merchant.review.edit" accessibilityRole="button"
         disabled={loading || isAuthLoading} accessibilityState={{ disabled: loading || isAuthLoading }}
         style={[styles.outlineButton, { borderColor: theme.line, opacity: loading ? 0.5 : 1 }]} onPress={openEditor}>
@@ -182,7 +182,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
       </View>
     </View>}
     {page && <MerchantRatingBar score={page.rating_average} reviewKind={reviewKind} />}
-    {mine?.status === 'removed' && <ThemedText type="small" themeColor="textSecondary">{tr("내 후기는 관리자 검토로 숨겨졌어요.")}</ThemedText>}
+    {mine?.status === 'removed' && <ThemedText type="small" themeColor="textSecondary">{tr("관리자가 검토하고 내 후기를 숨겼어요.")}</ThemedText>}
     {page && isAuthed && !page.can_review && mine?.status !== 'removed' && <ThemedText type="small" themeColor="textSecondary">{tr("이 계정에서는 후기를 남길 수 없어요.")}</ThemedText>}
     {!!notice && <ThemedText type="small" themeColor="accent" accessibilityLiveRegion="polite">{tr(notice)}</ThemedText>}
     {editing && <View style={[styles.editor, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
@@ -213,7 +213,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
       <ThemedText type="small" themeColor="textSecondary" style={styles.counter}>{body.length}/300</ThemedText>
       <ThemedText type="smallBold">{tr("{0} 인증", (tr(proofLabel)))} <ThemedText type="small" themeColor="textSecondary">{employment ? tr("(공개하려면 필수)") : tr("(선택)")}</ThemedText></ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{employment ? tr("관리자가 실제 근무 증빙을 확인한 후기만 공개돼요. 확인 전에는 나에게만 보이고 공개 평균에도 포함되지 않아요. 증빙 원본은 작성자와 권한 있는 관리자만 확인해요.")
-        : tr("인증한 후기만 다른 사용자에게 공개돼요. 영수증 사진은 검토 관리자만 확인하며 공개되지 않아요.")}</ThemedText>
+        : tr("인증된 후기만 다른 회원에게 공개돼요. 영수증 사진은 검토하는 관리자만 보고, 공개하지 않아요.")}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{employment ? tr("재직증명서·근로계약서·급여명세서 중 회사명, 본인 이름, 근무 기간을 확인할 수 있는 사진 1장을 제출해 주세요. 주민등록번호·계좌번호·주소·급여액 등 불필요한 정보는 가려 주세요.")
         : tr("비즈니스명·이용 날짜가 보이게 제출하고, 이름·전화번호·카드번호는 가려 주세요.")}</ThemedText>
       {receipt?.uri && <Image source={{ uri: receipt.uri }} contentFit="contain" style={styles.receiptImage} accessibilityLabel={tr("내가 첨부한 비공개 {0}", (tr(proofLabel)))} />}
@@ -227,9 +227,9 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
           onPress={() => { play('selection'); setReceipt(null); }}><ThemedText type="small" themeColor="textSecondary">{tr("첨부 제거")}</ThemedText></Pressable>}
       </View>
       <ThemedText type="small" themeColor="textSecondary">{tr("비즈니스마다 계정당 이용 리뷰와 근무 리뷰를 각각 1개씩 남길 수 있어요. 저장한 후기도 수정할 수 있어요.")}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">{tr("후기글은 안전 점검을 위해 AI와 권한 있는 관리자가 검토할 수 있어요.")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr("안전을 확인하려고 AI와 권한 있는 관리자가 후기를 볼 수 있어요.")}</ThemedText>
       {!!writeError && <ThemedText type="small" accessibilityRole="alert">{tr(writeError)}</ThemedText>}
-      <Pressable analyticsId="merchant.review.save" accessibilityRole="button" accessibilityLabel={mine ? tr("내 후기 수정 저장") : tr("후기 저장")}
+      <Pressable analyticsId="merchant.review.save" accessibilityRole="button" accessibilityLabel={mine ? tr("수정한 후기 저장") : tr("후기 저장")}
         disabled={saving || pickingReceipt || score == null} accessibilityState={{ disabled: saving || pickingReceipt || score == null, busy: saving }}
         style={[styles.save, { backgroundColor: theme.accent, opacity: saving || pickingReceipt || score == null ? 0.5 : 1 }]}
         onPress={() => { play('selection'); void save(); }}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{saving ? tr("저장 중…") : tr("후기 저장")}</ThemedText></Pressable>
@@ -256,7 +256,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
 
 export function merchantReceiptLabel(status: MerchantReview['receipt_status'], reviewKind: MerchantReviewKind = 'usage') {
   if (reviewKind === 'employment') return status === 'verified' ? '근무 증빙 인증' : status === 'pending' ? '나에게만 표시 · 근무 증빙 확인 중'
-    : status === 'rejected' ? '나에게만 표시 · 근무 증빙 재확인 필요' : '나에게만 표시 · 근무 미인증';
+    : status === 'rejected' ? '나에게만 표시 · 근무 증빙 재확인 필요' : '나에게만 표시 · 근무 인증 전';
   return status === 'verified' ? '영수증 인증' : status === 'pending' ? '비즈니스에만 전달 · 영수증 확인 중'
     : status === 'rejected' ? '비즈니스에만 전달 · 영수증 재확인 필요' : '비즈니스에만 전달';
 }

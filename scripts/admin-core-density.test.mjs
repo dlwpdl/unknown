@@ -136,7 +136,7 @@ test('trust state labels distinguish attendance evidence from private review inc
     const tree = render({ targetType, targetId: 'target-exact' });
     assert.ok(text(tree).includes(expected));
     assert.ok(text(tree).includes('원문 조회와 판단은 모두 감사 기록'));
-    if (targetType === 'meetup_attendance') assert.ok(text(tree).includes('독립 증거'));
+    if (targetType === 'meetup_attendance') assert.ok(text(tree).includes('다른 증거'));
   }
 });
 

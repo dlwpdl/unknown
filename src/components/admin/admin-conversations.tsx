@@ -85,7 +85,7 @@ export function AdminConversationDetail({ conversationId, title, subtitle, profi
     const rows = localMessages?.filter(message => message.conversation_id === conversationId).sort((a, b) => b.created_at.localeCompare(a.created_at));
     const request = rows ? Promise.resolve({ rows, total: rows.length, profiles: [] }) : loadAdminConversationMessages(supabase, conversationId);
     void request.then(next => { if (revision.current === generation) { setMoreBusy(false); setMoreError(''); setResponse({ key, page: next }); } })
-      .catch(() => { if (revision.current === generation) { setMoreBusy(false); setMoreError(''); setResponse({ key, error: '대화를 불러오지 못했습니다. 권한과 연결 상태를 확인해주세요.' }); } });
+      .catch(() => { if (revision.current === generation) { setMoreBusy(false); setMoreError(''); setResponse({ key, error: '대화를 불러오지 못했어요. 권한과 연결 상태를 확인해 주세요.' }); } });
     return () => { revision.current = generation + 1; };
   }, [conversationId, key, localMessages]);
 

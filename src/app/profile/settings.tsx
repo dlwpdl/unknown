@@ -185,10 +185,10 @@ export default function SettingsScreen() {
           <ProfileSharingCard />
           <PhotoConsentCard />
 
-          {section(tr("위치 및 지역"))}
+          {section(tr("위치·지역"))}
           <NearbyCityCard settings />
 
-          {section(tr("도움말 및 정책"))}
+          {section(tr("도움말·정책"))}
           <Card>
             <Pressable analyticsId="settings.start-guide.reset" accessibilityRole="button" style={pressedRow}
               onPress={() => { play('selection'); void resetStartGuide().then(() => router.navigate('/')); }}>
@@ -211,8 +211,8 @@ export default function SettingsScreen() {
                 play('selection');
                 void showAdPrivacyOptions().then((shown) => {
                   if (!shown) Alert.alert(tr("광고 개인정보 설정"), tr(Platform.OS === 'ios'
-                    ? "변경할 Google 광고 동의 설정이 없거나, iPhone에서 추적을 허용하지 않은 상태입니다. 추적 허용은 기기의 설정 > 개인정보 보호 및 보안 > 추적에서 변경할 수 있습니다. 글링은 개인 맞춤 광고를 요청하지 않습니다."
-                    : "현재 지역에서 변경할 광고 동의 설정이 없습니다. 글링은 개인 맞춤 광고를 요청하지 않습니다."));
+                    ? "바꿀 Google 광고 동의 설정이 없거나, iPhone에서 추적을 허용하지 않은 상태예요. 추적 허용은 기기의 설정 > 개인정보 보호 및 보안 > 추적에서 바꿀 수 있어요. 글링은 개인 맞춤 광고를 요청하지 않아요."
+                    : "지금 지역에서는 바꿀 광고 동의 설정이 없어요. 글링은 개인 맞춤 광고를 요청하지 않아요."));
                 }).catch(() => Alert.alert(tr("광고 설정을 열지 못했어요"), tr("잠시 후 다시 시도해 주세요.")));
               }}><ThemedText type="smallBold" style={styles.navCopy}>{tr("광고 개인정보 설정")}</ThemedText><Chevron /></Pressable>
             </>}

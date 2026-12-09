@@ -8,7 +8,7 @@ import { GUIDE_HUBS, prerenderPublicPosts, topicHubs } from './prerender-public-
 import { PUBLIC_SITE, publicCitySubpage, publicPostDescription } from '../src/lib/public-seo.ts';
 
 // The real 404 shell carries the reader's own H1; prerendered pages must not inherit it.
-const SHELL = '<html><head><meta charSet="utf-8"/><title data-rh="true">글링 | 앱에서 이어가기</title><meta name="robots" content="noindex, nofollow" data-rh="true"/></head><body><div id="root"><section class="reader-hero"><h1>앱에서 이어가세요.</h1></section></div></body></html>';
+const SHELL = '<html><head><meta charSet="utf-8"/><title data-rh="true">글링 | 앱에서 이어가기</title><meta name="robots" content="noindex, nofollow" data-rh="true"/></head><body><div id="root"><section class="reader-hero"><h1>나머지는 앱에서 해요.</h1></section></div></body></html>';
 const NOW = Date.parse('2026-10-30T12:00:00Z');
 const uuid = n => `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`;
 const h1s = html => (html.match(/<h1\b/g) ?? []).length;

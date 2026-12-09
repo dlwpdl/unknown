@@ -43,7 +43,8 @@ export function useCityPlacesRevision(cityId: string | undefined) {
   useFocusEffect(useCallback(() => {
     if (!cityId) return;
     const refresh = () => { void refreshCityPlaces(catalogStorage, () => fetchCity(cityId), replaceCityPlacesCatalog, Date.now(), `gling.city-places.v2.${cityId}`); };
-    // Reading and checking a saved city (up to 5,000 places) blocks the JS thread, so it waits until the screen that just opened has drawn.
+    // Reading and checking a saved city (up to 5,000 places) blocks the JS thread for about 0.1–0.3s. It only waits for the JS thread to go idle:
+    // measured on a release build (2026-12-09), it ran 0–45ms after a screen opened, usually before that screen had drawn.
     // React Native 0.88 removed InteractionManager; requestIdleCallback is its replacement. Safari has no requestIdleCallback, so web reads at once.
     const idle = Platform.OS === 'web' ? null : requestIdleCallback(refresh, { timeout: 1000 });
     if (idle == null) refresh();

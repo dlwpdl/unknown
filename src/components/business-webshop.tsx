@@ -33,7 +33,7 @@ export function usePublicWebshop(client: SupabaseClient, merchantId: string | un
 export function UberOrderNotice() {
   const { language } = useLanguage();
   return <ThemedText type="caption" themeColor="textSecondary">{language === 'ko'
-    ? '주문 관련 문의·클레임은 Uber 고객지원을 통해 접수해주세요.' : 'For order questions or claims, contact Uber Support.'}</ThemedText>;
+    ? '주문 문의나 불만은 Uber 고객지원에 남겨 주세요.' : 'For order questions or claims, contact Uber Support.'}</ThemedText>;
 }
 
 export function WebshopBanner({ shop, onPress, notice = true }: { shop: Webshop; onPress: () => void; notice?: boolean }) {

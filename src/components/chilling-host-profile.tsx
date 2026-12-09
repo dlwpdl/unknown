@@ -100,7 +100,7 @@ export function MeetupNotes({ post }: { post: Post }) {
     tr('호스트가 답변과 프로필을 보고 승인해요. 신청만으로는 자리가 잡히지 않아요.'),
     tr('정확한 집결 장소는 승인 후 모임 대화에서 알려줘요.'),
     tr('인원에는 호스트도 들어가요.'),
-    recommendedAgeLabel(room, appLocale) + (room.recommendedAgeMin != null ? ` · ${tr('범위 밖이어도 신청할 수 있어요')}` : ''),
+    recommendedAgeLabel(room, appLocale) + (room.recommendedAgeMin != null ? ` · ${tr('나이가 달라도 신청할 수 있어요')}` : ''),
     room.timezone ? tr('일정은 {0} 기준이에요.', chillingTimezoneLabel(room, appLocale)) : '',
   ].filter(Boolean);
   return <View style={[styles.notes, { borderColor: theme.line }]}>

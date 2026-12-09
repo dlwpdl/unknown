@@ -28,7 +28,7 @@ export function PostAttachmentLink({ url: input, enabled = true, row = false }: 
     </View>
     <View style={styles.rowText}>
       <ThemedText type="smallBold" numberOfLines={1}>{postLinkLabel(url)}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{profile ? tr("인스타그램") : tr("웹사이트 · 악성 여부 미확인")}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{profile ? tr("인스타그램") : tr("웹사이트 · 안전 확인 전")}</ThemedText>
     </View>
     <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={13} tintColor={theme.textSecondary} />
   </> : <>
@@ -56,7 +56,7 @@ export function PostAttachmentLink({ url: input, enabled = true, row = false }: 
               { text: tr('이동하기'), onPress: () => { play('selection'); open(); } },
             ]);
           }}>{content}</Pressable>}
-    {!profile && !row && <ThemedText type="small" themeColor="textSecondary">{tr("악성 여부 미확인")}</ThemedText>}
+    {!profile && !row && <ThemedText type="small" themeColor="textSecondary">{tr("안전 확인 전")}</ThemedText>}
   </View>;
 }
 

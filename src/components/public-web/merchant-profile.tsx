@@ -122,7 +122,7 @@ export function PublicMerchantProfileLink({ postId }: { postId: string }) {
   }, [postId]);
   if (result?.postId !== postId) return null;
   return <a className="reader-company-link" href={`/company/${result.page.merchantId}`} onClick={() => play('selection')}
-    aria-label={ko ? `${result.page.merchantName} 비즈니스 프로필과 인증 이용 리뷰 보기` : `See ${result.page.merchantName}’s business profile and verified customer reviews`}>
+    aria-label={ko ? `${result.page.merchantName} 비즈니스 프로필과 인증 후기 보기` : `See ${result.page.merchantName}’s business profile and verified customer reviews`}>
     <span><strong>{result.page.merchantName}</strong><Rating page={result.page} /></span><span aria-hidden="true">↗</span>
   </a>;
 }
@@ -172,8 +172,8 @@ function PublicReviews({ merchantId, postId, kind = 'usage' }: { merchantId: str
   }
 
   return <section id={`company-reviews-${kind}`} className="reader-company-reviews" data-review-kind={kind} aria-labelledby={`company-reviews-title-${kind}`} aria-busy={loading}>
-    <div className="reader-company-section-heading"><div><h2 id={`company-reviews-title-${kind}`}>{ko ? kind === 'usage' ? '상품·서비스 이용 리뷰' : '근무 리뷰' : kind === 'usage' ? 'Customer reviews' : 'Employee reviews'}</h2>
-      <p>{ko ? <>{kind === 'usage' ? '영수증 인증을 마친 이용 리뷰예요.' : '사람이 근무 증빙을 확인한 공개 리뷰예요.'} 10점 척도로 표시해요.</>
+    <div className="reader-company-section-heading"><div><h2 id={`company-reviews-title-${kind}`}>{ko ? kind === 'usage' ? '상품·서비스 이용 후기' : '근무 후기' : kind === 'usage' ? 'Customer reviews' : 'Employee reviews'}</h2>
+      <p>{ko ? <>{kind === 'usage' ? '영수증으로 확인한 이용 후기예요.' : '사람이 근무 증빙을 직접 확인한 후기예요.'} 10점 척도로 표시해요.</>
         : `${kind === 'usage' ? 'Reviews from customers who verified a receipt.' : 'Public reviews where our team checked proof of employment.'} Scores are out of 10.`}</p></div>{page && <Rating page={page} kind={kind} animated />}</div>
     {loading && <p role="status">{ko ? `인증 ${label} 리뷰를 불러오고 있어요…` : `Loading verified ${noun} reviews…`}</p>}
     {current?.failed && <div role="alert" className="reader-company-error"><p>{ko ? `${label} 리뷰를 불러오지 못했어요.` : `Couldn’t load ${noun} reviews.`}</p>
@@ -266,9 +266,9 @@ function PublicProfilePosts({ merchantId, kind, onRead, onPosts }: {
         {thumbnail ? <img className="reader-company-post-cover" src={thumbnail} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} />
           : <span className="reader-company-post-arrow" aria-hidden="true">›</span>}</a></article>;
     })}
-    {!loading && !current?.failed && !page && <p className="reader-company-empty">{ko ? '현재 공개된 비즈니스 글을 확인할 수 없어요.' : 'This business’s public posts aren’t available right now.'}</p>}
+    {!loading && !current?.failed && !page && <p className="reader-company-empty">{ko ? '지금은 비즈니스 글을 볼 수 없어요.' : 'This business’s public posts aren’t available right now.'}</p>}
     {!loading && !current?.failed && page && !page.posts.length && <div className="reader-company-empty"><h3>{ko ? kind === 'jobs' ? '진행 중인 채용이 없어요' : '아직 공개된 게시글이 없어요' : kind === 'jobs' ? 'No open jobs' : 'No posts yet'}</h3>
-      <p>{ko ? kind === 'jobs' ? '새로운 모집 글이 등록되면 여기에 표시돼요.' : '비즈니스에 연결된 공개 글이 등록되면 여기에 표시돼요.'
+      <p>{ko ? kind === 'jobs' ? '새 모집 글이 올라오면 여기에 보여요.' : '이 비즈니스가 공개 글을 올리면 여기에 보여요.'
         : kind === 'jobs' ? 'New job posts will show up here.' : 'Public posts linked to this business will show up here.'}</p>
       {kind === 'jobs' && onPosts && <button onClick={() => { play('selection'); onPosts(); }}>{ko ? '게시글 보기' : 'See posts'}</button>}</div>}
     {page?.has_more && <button className="reader-more" disabled={loading} onClick={() => void more()}>{ko ? `${label} 더 보기` : `More ${noun}`}</button>}
@@ -323,7 +323,7 @@ function ProfilePage({ merchantId }: { merchantId: string }) {
     {busy && <p role="status">{ko ? '비즈니스 프로필을 불러오고 있어요…' : 'Loading business profile…'}</p>}
     {current?.failed && <div role="alert" className="reader-company-error"><p>{ko ? '비즈니스 프로필을 불러오지 못했어요.' : 'Couldn’t load this business profile.'}</p>
       <button disabled={busy} onClick={() => { play('selection'); setRetry((value) => value + 1); }}>{ko ? '다시 시도' : 'Try again'}</button></div>}
-    {unavailable && <div className="reader-notice"><h1>{ko ? '비즈니스 프로필을 찾을 수 없어요' : 'Business profile not found'}</h1><p>{ko ? '현재 공개된 비즈니스 프로필이 아니에요.' : 'This business profile isn’t public right now.'}</p></div>}
+    {unavailable && <div className="reader-notice"><h1>{ko ? '비즈니스 프로필을 찾을 수 없어요' : 'Business profile not found'}</h1><p>{ko ? '지금은 공개되지 않은 비즈니스 프로필이에요.' : 'This business profile isn’t public right now.'}</p></div>}
     {profile && <>
       <div className="reader-company-hero">
       <div className="reader-company-banner">{profile.bannerUri && !broken.banner
@@ -363,7 +363,7 @@ function ProfilePage({ merchantId }: { merchantId: string }) {
         aria-labelledby={`company-tab-${merchantId}-${item.id}`} tabIndex={0} hidden={tab !== item.id}>
         {tab === item.id && (item.id === 'posts' || item.id === 'jobs' ? <PublicProfilePosts key={`${merchantId}:${item.id}`} merchantId={merchantId} kind={item.id} onRead={setPostCounts} onPosts={() => setTab('posts')} />
           : item.id === 'reviews' ? profile.review_post_id ? <>
-            <div className="reader-company-review-kinds" role="group" aria-label={ko ? '리뷰 종류' : 'Review type'}>{(['usage', 'employment'] as const).map((kind) => <button type="button" key={kind}
+            <div className="reader-company-review-kinds" role="group" aria-label={ko ? '후기 종류' : 'Review type'}>{(['usage', 'employment'] as const).map((kind) => <button type="button" key={kind}
               aria-pressed={reviewKind === kind} aria-controls="company-reviews" onClick={() => { play('selection'); setReviewKind(kind); }}>
               {ko ? kind === 'usage' ? '상품·서비스 후기' : '직원 후기' : kind === 'usage' ? 'Customer reviews' : 'Employee reviews'}{reviews?.[kind] != null && <span>{reviews[kind]}</span>}</button>)}</div>
             <div id="company-reviews"><PublicReviews key={`${merchantId}:${profile.review_post_id}:${reviewKind}`} merchantId={merchantId} postId={profile.review_post_id} kind={reviewKind} /></div>

@@ -163,7 +163,7 @@ function MeetupDiscovery({ destination, sourceInvalid, routedMine = false }: { d
       if (request !== version.current) return;
       setPosts(current => after ? appendUniquePosts(current, page) : page);
       setCursor(discoveryCursor(page));
-    } catch { if (request === version.current) { failedCursor.current = after; setError(true); if (destination?.kind === 'event') setSourceError('행사 정보나 모임을 확인하지 못했어요. 행사 상세를 다시 확인하거나 재시도해 주세요.'); } }
+    } catch { if (request === version.current) { failedCursor.current = after; setError(true); if (destination?.kind === 'event') setSourceError('행사 정보나 모임을 불러오지 못했어요. 행사 화면을 다시 열거나 잠시 후 다시 시도해 주세요.'); } }
     finally { if (request === version.current) { busy.current = false; setLoading(false); } }
   }, [city.id, city.state, scope, query, destination, sourceInvalid]);
   // Coming back from a detail keeps loaded pages and scroll; only a new query/scope (or an interrupted load) reloads.
@@ -328,15 +328,15 @@ function MeetupDiscovery({ destination, sourceInvalid, routedMine = false }: { d
           onPress={() => { play('selection'); setSearch(''); setQuery(''); }} style={({ pressed }) => [styles.clear, { opacity: pressed ? 0.65 : 1 }]}><ThemedText type="small" style={Typography.menu} themeColor="accent">{tr("검색어 “{0}” · 지우기", (query))}</ThemedText></Pressable>}
       </>}
       renderItem={({ item, index }) => <Reanimated.View entering={reducedMotion ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: listOpacity }}><ChillingEvent post={item} city={tr(city.name)} requestStatus={myRequests[item.id]} onOpen={() => void open(item.id)} onAuthor={() => router.push({ pathname: '/meetup-profile', params: { postId: item.id } })} /></Animated.View></Reanimated.View>}
-      ListEmptyComponent={sourceInvalid ? <StateCard kind="error" title={copy('장소·행사 정보를 확인하지 못했어요', 'Couldn’t verify this place or event')} body={copy('원래 상세에서 다시 열거나 전체 모임을 둘러보세요.', 'Open it again from its details, or browse all meetups.')} actionLabel={copy('전체 모임 보기', 'Browse all meetups')} onAction={clearDestination} /> : initialLoading ? <View style={styles.loadingState}><GlingLoader color={theme.accent} accessibilityLabel={tr("모임 불러오는 중")} /></View>
+      ListEmptyComponent={sourceInvalid ? <StateCard kind="error" title={copy('장소·행사 정보를 확인하지 못했어요', 'Couldn’t verify this place or event')} body={copy('장소나 행사 화면에서 다시 열거나 전체 모임을 둘러보세요.', 'Open it again from its details, or browse all meetups.')} actionLabel={copy('전체 모임 보기', 'Browse all meetups')} onAction={clearDestination} /> : initialLoading ? <View style={styles.loadingState}><GlingLoader color={theme.accent} accessibilityLabel={tr("모임 불러오는 중")} /></View>
         : !loading && !error ? <Animated.View style={{ opacity: listOpacity }}>{city.state !== 'open'
-        ? <StateCard title={tr("이 지역은 아직 준비 중이에요")} body={tr("다른 동네를 골라보거나, 곧 문을 열 때 알려드릴게요.")} />
-        : cursor ? <StateCard title={copy('아직 모든 모임을 확인하지 않았어요', 'More meetups to check')} body={copy('현재 페이지에는 조건에 맞는 모임이 없어요. 아래에서 더 확인해 보세요.', 'No matches on this page. Load more to keep looking.')} />
+        ? <StateCard title={tr("이 지역은 아직 준비 중이에요")} body={tr("다른 동네를 골라 보세요. 이 지역이 열리면 알려 드릴게요.")} />
+        : cursor ? <StateCard title={copy('아직 다 불러오지 않았어요', 'More meetups to check')} body={copy('지금까지 불러온 모임 중엔 맞는 게 없어요. 아래에서 더 불러와 보세요.', 'No matches on this page. Load more to keep looking.')} />
           : destination ? <StateCard title={narrowed ? tr("조건에 맞는 모임이 없어요") : copy('이곳에 갈 모임이 아직 없어요', 'No meetups for this yet')} body={copy('모임 종류·검색어·필터를 바꾸거나, 이곳에 갈 모임을 직접 열어보세요.', 'Try another meetup type or filter, or start a meetup here.')} actionLabel={createDisabled ? undefined : copy('이곳에 갈 모임 만들기', 'Start a meetup here')} onAction={() => action('/meetup-create')} />
           // A search alone offers to clear the search; filters (with or without one) clear everything, and the button says so.
           : narrowed ? <StateCard title={query && !activeFilters ? tr("“{0}”에 맞는 모임이 없어요", query) : tr("조건에 맞는 모임이 없어요")} body={tr(query && !activeFilters ? "다른 검색어로 찾아보세요." : "검색어나 필터를 바꾸면 더 찾을 수 있어요.")}
             actionLabel={tr(!activeFilters ? "검색어 지우기" : query ? "검색어·필터 지우기" : "필터 초기화")} onAction={() => { setSearch(''); setQuery(''); clearFilters(); }} />
-            : <StateCard title={tr("아직 등록된 모임이 없어요")} body={tr("가까운 동네에서 첫 모임을 열어보세요. 한 명이 신청하면 바로 알려드려요.")} actionLabel={tr("모임 만들기")} onAction={() => action('/meetup-create')} />}</Animated.View> : undefined}
+            : <StateCard title={tr("아직 등록된 모임이 없어요")} body={tr("가까운 동네에서 첫 모임을 열어 보세요. 누가 신청하면 바로 알려 드려요.")} actionLabel={tr("모임 만들기")} onAction={() => action('/meetup-create')} />}</Animated.View> : undefined}
       ListFooterComponent={initialLoading ? undefined : <View style={{ gap: 16, paddingTop: Spacing.four }}>{loading && <GlingLoader color={theme.accent} accessibilityLabel={tr("모임 더 불러오는 중")} />}
         {error && <StateCard kind="error" title={tr("모임을 불러오지 못했어요")} body={sourceError ? copy(sourceError, 'Couldn’t verify the event or load meetups. Check the event details or try again.') : tr("연결이 잠시 끊겼어요. 다시 시도해 주세요.")} actionLabel={tr("다시 시도")} onAction={() => { play('selection'); void fetchPage(failedCursor.current); }} />}
         {!loading && !error && cursor && <Pressable analyticsId="app_tabs_meetups.pressable.6" accessibilityRole="button" onPress={() => { play('selection'); void fetchPage(cursor); }} style={styles.more}><ThemedText style={Typography.menu} themeColor="accent">{tr("모임 더 보기")}</ThemedText></Pressable>}
@@ -365,10 +365,10 @@ function MeetupDiscovery({ destination, sourceInvalid, routedMine = false }: { d
         {/* 켜짐/꺼짐은 칩이 아니라 스위치로 — 모양이 의미를 따라간다. */}
         <View style={styles.switchRow}>
           <View style={styles.flexText}>
-            <ThemedText type="smallBold" style={Typography.menu}>{tr("자리 남음만 보기")}</ThemedText>
+            <ThemedText type="smallBold" style={Typography.menu}>{tr("자리 있는 모임만 보기")}</ThemedText>
             <ThemedText type="small" style={styles.support} themeColor="textSecondary">{tr("정원이 찬 모임은 숨겨요.")}</ThemedText>
           </View>
-          <Switch analyticsId="app_tabs_meetups.switch.1" accessibilityLabel={tr("자리 남음만 보기")} value={seatsOnly} onValueChange={value => { play('selection'); setSeatsOnly(value); }} />
+          <Switch analyticsId="app_tabs_meetups.switch.1" accessibilityLabel={tr("자리 있는 모임만 보기")} value={seatsOnly} onValueChange={value => { play('selection'); setSeatsOnly(value); }} />
         </View>
       </ScrollView>
       <View style={styles.sheetActions}>
