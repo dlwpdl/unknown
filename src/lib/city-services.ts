@@ -56,7 +56,7 @@ export const SERVICE_MIDS: ServiceMid[] = [
 // 크리스마스 마켓 입장료 (owner 2026-12-09): the same compare window under 페스티벌, a separate list so the 생활 서비스 chips never offer it.
 export const ADMISSION_SUB = 'christmas_market';
 export const ADMISSION_MIDS: ServiceMid[] = [
-  m('festival', '페스티벌', 'Festivals', [[ADMISSION_SUB, '크리스마스 마켓 입장료', 'Christmas market admission']]),
+  m('festival', '페스티벌', 'Festivals', [[ADMISSION_SUB, '크리스마스 마켓', 'Christmas markets']]),
 ];
 const ALL_MIDS = [...SERVICE_MIDS, ...ADMISSION_MIDS];
 const SUB_MID = new Map(ALL_MIDS.flatMap(mid => mid.subs.map(sub => [sub.id, mid.id] as const)));

@@ -603,14 +603,14 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
     artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
   // 크리스마스 마켓 입장료 (owner 2026-12-09): a chip under 페스티벌 opens the same compare sheet; 페스티벌 stays chosen, tapping the chip again closes it.
   const admissionOn = isAdmission(serviceSub), admissionChip = selectedFilters.includes('festival') && services.some(value => value.subs.includes(ADMISSION_SUB))
-    ? artChip({ id: 'festival', label: tr('크리스마스 마켓 입장료'), selected: admissionOn, size: 32, analyticsId: 'discovery.subcategory',
+    ? artChip({ id: 'festival', label: tr('크리스마스 마켓'), selected: admissionOn, size: 32, analyticsId: 'discovery.subcategory',
       onPress: () => { play('selection'); if (admissionOn) { setServiceSub(null); return; } setMeetupsOnly(false); setSelectedId(null); setServiceSub(ADMISSION_SUB); setSheet('half'); } }) : null;
   const refineRow = (serviceSub || subcategoryOptions.length > 0 || admissionChip) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
     {serviceSub && !admissionOn ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : <>{admissionChip}{!admissionOn && subcategoryOptions.map(subcategoryChip)}</>}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>
-      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{admissionOn ? tr('크리스마스 마켓 입장료 · {0}곳', services.filter(value => value.subs.includes(serviceSub)).length) : tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
+      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{admissionOn ? tr('크리스마스 마켓 · {0}곳', services.filter(value => value.subs.includes(serviceSub)).length) : tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
     </View>
     <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
   </View> : <>
