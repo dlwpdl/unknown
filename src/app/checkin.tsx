@@ -60,7 +60,8 @@ export default function CheckInRoute() {
   }, [key, isAuthed]); // eslint-disable-line react-hooks/exhaustive-deps -- one scan per link and account
 
   const home = () => { play('selection'); router.replace('/'); };
-  const body = !link ? <StateCard layout="start" mark="alert" title={tr('체크인 QR이 올바르지 않아요')} body={tr('모임장 폰에 뜬 QR을 다시 찍어 주세요.')}>
+  // 화면 전체 오류는 가운데 카드(디자인 시스템, QA dz-error-plain).
+  const body = !link ? <StateCard kind="error" title={tr('체크인 QR이 올바르지 않아요')} body={tr('모임장 폰에 뜬 QR을 다시 찍어 주세요.')}>
       <RaisedActionButton analyticsId="checkin.home" tone="secondary" label={tr('홈으로')} onPress={home} />
     </StateCard>
     : !isAuthed ? <StateCard layout="start" title={tr('로그인하고 체크인해 주세요')} body={tr('모임에 참여한 계정으로 로그인한 다음, 모임장 폰의 QR을 다시 찍어 주세요.')}>
@@ -70,7 +71,7 @@ export default function CheckInRoute() {
     : 'postId' in result ? <StateCard layout="start" mark="check" title={tr('체크인했어요')} body={tr('모임이 끝나면 모임장과 서로 참석 확인까지 하면 돼요.')}>
       <RaisedActionButton analyticsId="checkin.open_meetup" label={tr('모임 보기')} onPress={() => { play('selection'); router.replace({ pathname: '/post/[id]', params: { id: result.postId } }); }} />
     </StateCard>
-    : <StateCard layout="start" mark="alert" title={tr('체크인하지 못했어요')} body={tr(MESSAGES[result.error] ?? '잠시 후 모임장 폰의 QR을 다시 찍어 주세요.')}>
+    : <StateCard kind="error" title={tr('체크인하지 못했어요')} body={tr(MESSAGES[result.error] ?? '잠시 후 모임장 폰의 QR을 다시 찍어 주세요.')}>
       <RaisedActionButton analyticsId="checkin.home" tone="secondary" label={tr('홈으로')} onPress={home} />
     </StateCard>;
   return <ThemedView style={styles.container}>

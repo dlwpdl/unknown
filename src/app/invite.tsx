@@ -31,8 +31,8 @@ export default function InviteLinkRoute() {
   return <ThemedView style={styles.container}>
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.content}>
-        {/* 체크인 화면과 같은 카드+표시 모양(QA dz-error-plain). */}
-        {saved === null ? <StateCard layout="start" kind="error" mark="alert" title={tr('초대 링크가 올바르지 않아요')} body={tr('링크를 보낸 분께 다시 받아 주세요.')}>
+        {/* 화면 전체 오류는 가운데 카드(디자인 시스템, QA dz-error-plain). */}
+        {saved === null ? <StateCard kind="error" title={tr('초대 링크가 올바르지 않아요')} body={tr('링크를 보낸 분께 다시 받아 주세요.')}>
           <RaisedActionButton analyticsId="invite.open_app" tone="secondary" label={tr('홈으로')} onPress={() => { play('selection'); router.replace('/'); }} />
         </StateCard> : <StateCard layout="start" title={tr('초대 링크를 받았어요')} body={tr('가입하면 이 초대가 바로 연결돼요.')}>
           {saved && !isAuthed && <RaisedActionButton analyticsId="invite.open_app" label={tr('가입하고 연결하기')} disabled={isAuthLoading}
