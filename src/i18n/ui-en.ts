@@ -5366,6 +5366,7 @@ export const uiEnglish: Record<string, string> = {
   "한인": "Korean-run",
   "주소 비공개": "Address not listed",
   "시작가": "Starting price",
+  "2주 {0} 기준": "Billed {0} every 2 weeks",
   "세금 포함": "Tax included",
   "+세금": "+ tax",
   "{0} 홈페이지": "Website {0}",

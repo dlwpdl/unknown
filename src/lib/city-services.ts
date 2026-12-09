@@ -7,6 +7,8 @@ export type ServicePriceType = 'fixed' | 'from' | 'range' | 'hourly';
 export type ServicePrice = {
   item: string; itemKo?: string; sub?: string; price: number; max?: number; type: ServicePriceType; unit: string;
   tax?: 'included' | 'extra'; source?: 'post'; sourceUrl: string; observedAt: string;
+  /** The business only lists a two-week rate: `price` is that rate × 26 ÷ 12 so it compares per month (owner 2026-12-08). */
+  biweekly?: number;
 };
 export type CityService = {
   id: string; name: string; mid: string; subs: string[]; address?: string; area?: string; website?: string; bookingUrl?: string;
@@ -157,9 +159,9 @@ export function unitLabel(unit: string, language: 'ko' | 'en') {
   const base = match && UNITS[match[1]] ? UNITS[match[1]][language === 'en' ? 1 : 0] : unit;
   return match?.[2] ? `${base} · ${match[2]}` : base;
 }
-const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
+export const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 /** $40, $40~ (a starting price), $40–60; the unit line says 시간당. */
 export function priceLabel(price: ServicePrice) {
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
-  return dollars(price.price) + (price.type === 'from' ? '~' : '');
+  return (price.biweekly ? '≈' : '') + dollars(price.price) + (price.type === 'from' ? '~' : '');
 }

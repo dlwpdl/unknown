@@ -11,7 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ControlStyles } from '@/constants/design-system';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
-import { SERVICE_MIDS, compareServices, priceLabel, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, type CityService, type ServicePrice, type ServiceSort } from '@/lib/city-services';
+import { SERVICE_MIDS, compareServices, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, type CityService, type ServicePrice, type ServiceSort } from '@/lib/city-services';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
@@ -65,6 +65,7 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
     </SelectionChip>;
   const tags = (price: ServicePrice, stale: boolean) => <View style={styles.tags}>
     {price.type === 'from' && <Tag label={tr('시작가')} tone="quiet" />}
+    {price.biweekly ? <Tag label={tr('2주 {0} 기준', dollars(price.biweekly))} tone="quiet" /> : null}
     {price.tax && <Tag label={price.tax === 'included' ? tr('세금 포함') : tr('+세금')} tone="quiet" />}
     {/* The business's own name for the item, so a compare of two different things shows at once. */}
     {price.itemKo && price.item !== price.itemKo && <Tag label={price.item} tone="quiet" />}
