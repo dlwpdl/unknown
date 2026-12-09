@@ -345,10 +345,11 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
       <MeetupPolicyNotice mode="join" />
   </>;
   const sentRow = (detail?: string) => <ListRow analyticsId="app_meetup-join.pressable.11" title={tr('보낸 프로필과 답변')} detail={detail} onPress={() => router.push({ pathname: '/meetup-application', params: { requestId: participation!.id } })} />;
+  const retryButton = <RaisedActionButton analyticsId="app_meetup-join.pressable.9" tone="secondary" onPress={() => { play('selection'); reload(); }} label={tr("다시 불러오기")} />;
   const footerError = !!error && !!post && <>
     {errorCode !== 'MEETUP_FULL' && errorCode !== 'MEETUP_RECRUITING_CLOSED' && errorCode !== 'LANGUAGE_SIDE_FULL' && <ThemedText style={[Typography.supporting, styles.center]} accessibilityRole="alert" themeColor="danger">{tr(error)}</ThemedText>}
     {membershipError && <Pressable analyticsId="app_meetup-join.pressable.10" accessibilityRole="button" onPress={() => { play('selection'); router.push('/profile/membership'); }} style={styles.button}><ThemedText type="smallBold" style={[styles.support, styles.center]} themeColor="accent">{tr("멤버십과 모임 자리 보기 ›")}</ThemedText></Pressable>}
-    <RaisedActionButton analyticsId="app_meetup-join.pressable.9" tone="secondary" onPress={() => { play('selection'); reload(); }} label={tr("다시 불러오기")} />
+    {retryButton}
   </>;
   // 로그인 전 (시안 A): 모임 상세와 같은 머리와 아래 고정 막대. 회비·모집 멈춤·질문은 로그인 전에 읽을 수 없어 넣지 않는다.
   const login = () => {
@@ -394,8 +395,9 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
       <ScrollView ref={scroll} onLayout={showAnswer} onContentSizeChange={revealAnswer} analyticsId="app_meetup-join.scrollview.1" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, view === 'loading' && styles.loading]}
         refreshControl={pullable ? <RefreshControl refreshing={false} tintColor={theme.accent} onRefresh={() => { play('selection'); reload(); }} /> : undefined}>
         {view === 'loading' ? <GlingLoader color={theme.accent} accessibilityLabel={tr("신청 정보 불러오는 중")} />
-            : view === 'failed' ? <StateCard kind="error" title={tr("신청 정보를 불러오지 못했어요")} body={tr(error)} actionLabel={tr("다시 불러오기")} onAction={reload} />
-            : view === 'unavailable' ? <StateCard kind={error ? 'error' : 'blocked'} title={error ? tr('모임 정보를 불러오지 못했어요') : tr("이 모임을 볼 수 없어요")} body={tr(error || "삭제됐거나 지금 볼 수 없는 모임이에요.")} actionLabel={error ? tr('다시 불러오기') : undefined} onAction={error ? reload : undefined} />
+            // 오류는 체크인·초대 링크와 같은 카드+표시 모양(QA dz-error-plain).
+            : view === 'failed' ? <StateCard layout="start" kind="error" mark="alert" title={tr("신청 정보를 불러오지 못했어요")} body={tr(error)}>{retryButton}</StateCard>
+            : view === 'unavailable' ? <StateCard layout="start" kind={error ? 'error' : 'blocked'} mark={error ? 'alert' : 'minus'} title={error ? tr('모임 정보를 불러오지 못했어요') : tr("이 모임을 볼 수 없어요")} body={tr(error || "삭제됐거나 지금 볼 수 없는 모임이에요.")}>{error ? retryButton : null}</StateCard>
               : <Rise key={view}>
                 {!!inviter && (view === 'form' || view === 'noprofile') && <View style={[styles.invited, { backgroundColor: theme.backgroundSelected }]}>
                   <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} size={18} tintColor={theme.accent} />

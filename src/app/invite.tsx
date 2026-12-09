@@ -5,9 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { RaisedActionButton } from '@/components/raised-action-button';
-import { ThemedText } from '@/components/themed-text';
+import { StateCard } from '@/components/state-card';
 import { ThemedView } from '@/components/themed-view';
-import { Typography } from '@/constants/design-system';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useAuth } from '@/lib/auth';
@@ -32,11 +31,13 @@ export default function InviteLinkRoute() {
   return <ThemedView style={styles.container}>
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.content}>
-        <ThemedText accessibilityRole="header" style={Typography.section}>{saved === null ? tr('초대 링크가 올바르지 않아요') : tr('초대 링크를 받았어요')}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">{saved === null ? tr('링크를 보낸 분께 다시 받아 주세요.') : tr('가입하면 이 초대가 바로 연결돼요.')}</ThemedText>
-        {saved && !isAuthed && <RaisedActionButton analyticsId="invite.open_app" label={tr('가입하고 연결하기')} disabled={isAuthLoading}
-          onPress={() => { play('selection'); promptLogin('가입하면 이 초대가 바로 연결돼요.'); }} />}
-        {saved === null && <RaisedActionButton analyticsId="invite.open_app" label={tr('홈으로')} onPress={() => { play('selection'); router.replace('/'); }} />}
+        {/* 체크인 화면과 같은 카드+표시 모양(QA dz-error-plain). */}
+        {saved === null ? <StateCard layout="start" kind="error" mark="alert" title={tr('초대 링크가 올바르지 않아요')} body={tr('링크를 보낸 분께 다시 받아 주세요.')}>
+          <RaisedActionButton analyticsId="invite.open_app" tone="secondary" label={tr('홈으로')} onPress={() => { play('selection'); router.replace('/'); }} />
+        </StateCard> : <StateCard layout="start" title={tr('초대 링크를 받았어요')} body={tr('가입하면 이 초대가 바로 연결돼요.')}>
+          {saved && !isAuthed && <RaisedActionButton analyticsId="invite.open_app" label={tr('가입하고 연결하기')} disabled={isAuthLoading}
+            onPress={() => { play('selection'); promptLogin('가입하면 이 초대가 바로 연결돼요.'); }} />}
+        </StateCard>}
       </View>
     </SafeAreaView>
   </ThemedView>;

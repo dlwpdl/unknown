@@ -1,11 +1,11 @@
 import { useLanguage } from '@/hooks/use-language';
 import { GlingLoader } from '@/components/gling-loader';
 import { useEffect, useState } from 'react';
-import { useRouter } from 'expo-router';
 import { ZoomLink } from '@/components/post-zoom-link';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { SymbolView } from '@/components/symbol-view';
+import { PageHeader } from '@/components/page-header';
 import type { SymbolViewProps } from 'expo-symbols';
 import { Spacing } from '@/constants/theme';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -46,7 +46,7 @@ export default function EventsScreen() {
 function EventListScreen() {
   const { locale, tr } = useLanguage();
   const PRICE_FILTERS: { key: EventPriceFilter; label: string }[] = [{ key: 'all', get label() { return tr("전체 가격"); } }, { key: 'free', get label() { return tr("무료"); } }, { key: 'under50', get label() { return tr("CA$50 이하"); } }, { key: 'under100', get label() { return tr("CA$100 이하"); } }, { key: 'unknown', get label() { return tr("가격 미확인"); } }];
-  const theme = useTheme(), clay = useClay(), router = useRouter();
+  const theme = useTheme(), clay = useClay();
   const reducedMotion = useReducedMotion();
   const { city } = useCommunityCity();
   const { play } = useInteractionFeedback();
@@ -116,13 +116,11 @@ function EventListScreen() {
     else Animated.timing(calendarProgress, { toValue: open ? 1 : 0, duration: 250, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
   };
   const changeMonth = (step: number) => { play('selection'); setCalendarMonth(dateKey(new Date(calendarYear, calendarMonthNumber - 1 + step, 1)).slice(0, 7)); setDate(''); setPage(0); };
-  return <SafeAreaView style={[styles.root, { backgroundColor: theme.background }]}>
-    <View style={[styles.header, { backgroundColor: theme.background }]}>
-      <Pressable analyticsId="ticketmaster.back" accessibilityRole="button" accessibilityLabel={tr("뒤로가기")} onPress={() => { play('selection'); if (router.canGoBack()) router.back(); else router.replace('/'); }} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={22} tintColor={theme.text} /></Pressable>
-      <View style={styles.headerCopy}>
-        <ThemedText style={styles.headerTitle} accessibilityRole="header" numberOfLines={2}>{tr("공연·행사")}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{tr(city.name)} · Ticketmaster{tr(date ? tr(" · {0}월 {1}일", (Number(date.slice(5, 7))), (Number(date.slice(8)))) : '')}</ThemedText>
-      </View>
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.root, { backgroundColor: theme.background }]}>
+    {/* 앱 대부분과 같은 가운데 제목 헤더(QA dz-header-left). 도시·출처는 아래 작은 줄. */}
+    <PageHeader title={tr("공연·행사")} analyticsId="ticketmaster.back" />
+    <View style={styles.header}>
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{tr(city.name)} · Ticketmaster{tr(date ? tr(" · {0}월 {1}일", (Number(date.slice(5, 7))), (Number(date.slice(8)))) : '')}</ThemedText>
     </View>
     <Animated.View style={{ flex: 1, opacity: pageReveal, transform: [{ translateY: pageReveal.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }] }}>
     <FlatList analyticsId="ticketmaster.events" data={visibleEvents} keyExtractor={item => item.id} contentContainerStyle={styles.content}
@@ -188,7 +186,7 @@ function EventListScreen() {
 }
 const styles = StyleSheet.create({
   clayPad: { overflow: 'visible', paddingHorizontal: 18, borderWidth: 0 },
-  root: { flex: 1 }, header: { width: '100%', maxWidth: 640, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 8 }, back: { width: 44, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, headerCopy: { flex: 1, minWidth: 0 }, headerTitle: { fontSize: 20, lineHeight: 27, fontWeight: '700', letterSpacing: -0.5 },
+  root: { flex: 1 }, header: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 16, paddingBottom: 8 },
   listHeader: { gap: 8, marginBottom: 8 }, calendarHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 }, calendarToggle: { marginLeft: 'auto', minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
   monthHeader: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, monthArrow: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   weekRow: { flexDirection: 'row' }, weekday: { width: '14.2857%', textAlign: 'center' }, daysGrid: { flexDirection: 'row', flexWrap: 'wrap' }, daySlot: { width: '14.2857%', height: DAY_SIZE, alignItems: 'center', justifyContent: 'center' }, dayButton: { width: '100%', maxWidth: DAY_SIZE, height: DAY_SIZE, borderRadius: DAY_SIZE / 2, alignItems: 'center', justifyContent: 'center' }, dayDot: { position: 'absolute', bottom: 3, width: 5, height: 5, borderRadius: 3 }, calendarNote: { minHeight: 30, flexDirection: 'row', alignItems: 'center', gap: 7 }, legendDot: { width: 5, height: 5, borderRadius: 3 }, legendText: { flex: 1 },
