@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { discoveryDistanceKm, preferVisitedPlaces, sortDiscoveryItems, sortEventList } from '../src/lib/discovery-sort.ts';
+import { discoveryDistanceKm, nearbyZoom, preferVisitedPlaces, sortDiscoveryItems, sortEventList } from '../src/lib/discovery-sort.ts';
 
 const origin = { latitude: 49.25, longitude: -122.86 };
 const place = (id, latitude, discount) => ({ id, source: 'place', sourceId: id, cityId: 'vancouver', title: id, category: 'dining', label: id, latitude, longitude: origin.longitude, price: null, webshopDiscount: discount });
@@ -78,4 +78,15 @@ test('final QA C22-3: rows follow the venue clock they show, even when the feed 
     event('sassy-la', '19:00:00', '2026-11-14T03:00:00Z'), event('wolf', '20:00:00', '2026-11-14T03:00:00Z'), event('luzia', '19:30:00', '2026-11-14T03:30:00Z'),
     event('tba', null, null), event('canucks', '19:00:00', '2026-11-14T02:00:00Z')]);
   assert.deepEqual(list.map(item => item.id), ['cyclops', 'canucks', 'sassy-la', 'boy', 'luzia', 'wolf', 'tba']);
+});
+
+test('nearby zoom frames the nearest few points around the member and stays inside the city range', () => {
+  const at = km => ({ latitude: origin.latitude + km / 111.195, longitude: origin.longitude });
+  assert.equal(nearbyZoom(origin, []), 11);
+  const close = nearbyZoom(origin, [at(0.3), at(0.5), at(0.8), at(20)]), wide = nearbyZoom(origin, [at(2), at(4), at(6)]);
+  assert.ok(close > wide && close <= 16 && wide >= 12, `${close} ${wide}`);
+  // The fourth point (20km) does not pull the zoom out.
+  assert.equal(nearbyZoom(origin, [at(0.3), at(0.5), at(0.8), at(20)]), nearbyZoom(origin, [at(0.3), at(0.5), at(0.8)]));
+  assert.equal(nearbyZoom(origin, [at(0.01)]), 16);
+  assert.equal(nearbyZoom(origin, [at(80)]), 12);
 });

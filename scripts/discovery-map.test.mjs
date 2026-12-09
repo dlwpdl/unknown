@@ -365,6 +365,16 @@ test('each explicit current-location request recenters even when GPS coordinates
   assert.deepEqual(Array.from(c.cameras.at(-1).center), [-123.12, 49.28]);
 });
 
+test('a center with a zoom sets that zoom once, and a bad zoom is refused', () => {
+  const c = canvas();
+  const state = { markers: [marker], selectedId: null, center: { latitude: 49.28, longitude: -123.12, requestId: 1, zoom: 14.5 } };
+  vm.runInNewContext(discoveryMapScript(state, sessionId), { window: c.window });
+  assert.equal(c.cameras.at(-1).zoom, 14.5);
+  vm.runInNewContext(discoveryMapScript({ ...state, center: { latitude: 49.28, longitude: -123.12, requestId: 2 } }, sessionId), { window: c.window });
+  assert.equal(c.cameras.at(-1).zoom, undefined, 'a plain recentre keeps the member zoom');
+  assert.throws(() => discoveryMapScript({ ...state, center: { ...state.center, zoom: 40 } }, sessionId), /INVALID_DISCOVERY_CENTER/);
+});
+
 test('unchanged inset does not interrupt camera motion, and resized cards finish recentering the current target', () => {
   const c = canvas([{ ...marker, top25: true }]);
   const state = { markers: [{ ...marker, top25: true }], selectedId: marker.id, center: null, bottomInset: 220 };
