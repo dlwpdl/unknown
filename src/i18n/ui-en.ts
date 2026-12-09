@@ -1592,6 +1592,7 @@ export const uiEnglish: Record<string, string> = {
   "비즈니스 권한을 확인하고 있어요.": "Checking business access…",
   "비즈니스 권한 다시 확인": "Check business access again",
   "비즈니스 계정 확인": "Verify business account",
+  "비즈니스로 바꾸기": "Switch to business",
   "계속": "Continue",
   "비즈니스 계정 초대 확인": "Review business invitation",
   "비즈니스 프로필 전환": "Switch business profile",

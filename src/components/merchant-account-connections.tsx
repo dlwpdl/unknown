@@ -31,9 +31,9 @@ function AccountAction({ label, onPress, disabled, primary = false, danger = fal
     <ThemedText type="smallBold" style={primary ? { color: clay ? theme.accentInk : theme.background } : danger ? { color: theme.danger } : undefined}>{label}</ThemedText>
   </Pressable>;
 }
-async function confirmConnection(message: string) {
+async function confirmConnection(message: string, title = tr("비즈니스 계정 확인")) {
   if (Platform.OS === 'web') return window.confirm(message);
-  return new Promise<boolean>(resolve => Alert.alert(tr("비즈니스 계정 확인"), message, [
+  return new Promise<boolean>(resolve => Alert.alert(title, message, [
     { text: tr("취소"), style: 'cancel', onPress: () => resolve(false) }, { text: tr("계속"), onPress: () => resolve(true) },
   ], { cancelable: true, onDismiss: () => resolve(false) }));
 }
@@ -68,7 +68,7 @@ export function MerchantAccountEntry() {
       if (next.merchants.length === 1 && next.merchants[0].role !== 'admin') {
         const switching = acting?.id !== next.merchants[0].id;
         // Everything posted after this goes out under the business name, so ask first (QA business-switch-no-confirm).
-        if (switching && !await confirmConnection(tr("{0} 이름으로 바꿀까요?\n\n이제부터 글과 대화가 {0} 이름으로 나가요. 내 이름으로 다시 쓰려면 더보기에서 '개인으로 돌아가기'를 누르면 돼요.", next.merchants[0].name))) return;
+        if (switching && !await confirmConnection(tr("{0} 이름으로 바꿀까요?\n\n이제부터 글과 대화가 {0} 이름으로 나가요. 내 이름으로 다시 쓰려면 더보기에서 '개인으로 돌아가기'를 누르면 돼요.", next.merchants[0].name), tr("비즈니스로 바꾸기"))) return;
         if (current.current !== me.id || serial.current !== request) return;
         // The row says it switches the whole app (QA A-menu-01); screen readers hear the switch too.
         if (switching) AccessibilityInfo.announceForAccessibility(tr('이제 {0} 이름으로 써요', next.merchants[0].name));
