@@ -152,7 +152,7 @@ const UNITS: Record<string, [string, string]> = {
   per_lesson: ['1회 레슨', 'per lesson'], per_class: ['1회 수업', 'per class'], per_hour: ['시간당', 'per hour'], per_half_hour: ['30분', 'per 30 min'],
   per_month: ['한 달', 'per month'], per_year: ['1년', 'per year'], per_term: ['한 학기', 'per term'], per_day: ['하루', 'per day'], per_night: ['1박', 'per night'],
   per_lb: ['파운드당', 'per lb'], per_item: ['개당', 'per item'], per_room: ['방 하나', 'per room'], per_person: ['1인', 'per person'], per_pack: ['묶음', 'per pack'],
-  per_load: ['1회 분량', 'per load'], per_drop_in: ['1회 입장', 'per drop-in'],
+  per_load: ['1회 분량', 'per load'], per_drop_in: ['1회 입장', 'per drop-in'], per_sqft: ['제곱피트당', 'per sq ft'], per_linear_ft: ['길이 1피트당', 'per linear ft'],
 };
 /** `per_hour (2 movers + truck)` → `시간당 · 2 movers + truck`. */
 export function unitLabel(unit: string, language: 'ko' | 'en') {
