@@ -22,7 +22,7 @@ type FeedbackKind = 'selection' | 'reaction' | 'message' | 'success' | 'meetup' 
 // Full-screen moments, kept for rare ones (owner 2026-11-08 "컨펌 답 (3D 축하): 추천대로 28곳"). art: the clay drawing on the dark screen; glyph: the flat fallback (2D design, web).
 const CELEBRATIONS: Record<Celebration, { art: keyof typeof CLAY_CELEBRATION; glyph: string; title: string; line: string; ms: number }> = {
   meetupCreated: { art: 'sparkle_d', glyph: '✦', title: '모임을 열었어요!', line: '이제 함께할 사람을 만날 차례예요.', ms: 1700 },
-  postPublished: { art: 'megaphone_d', glyph: '✓', title: '첫 글을 올렸어요!', line: '오늘의 이야기가 동네에 닿았어요.', ms: 1700 },
+  postPublished: { art: 'megaphone_d', glyph: '✓', title: '첫 글을 올렸어요!', line: '이제 동네 이웃들이 내 글을 볼 수 있어요.', ms: 1700 },
   verification2: { art: 'seal_d', glyph: '✓', title: '인증 Lv{0} 달성!', line: '새로운 인증 단계가 프로필에 반영됐어요.', ms: 2300 },
   verification3: { art: 'seal_d', glyph: '✓', title: '인증 Lv{0} 달성!', line: '새로운 인증 단계가 프로필에 반영됐어요.', ms: 2300 },
   membershipJoined: { art: 'wordmark_d', glyph: '✦', title: '멤버십을 시작했어요!', line: '가입해 주셔서 고마워요. 혜택은 지금부터 쓸 수 있어요.', ms: 2300 },

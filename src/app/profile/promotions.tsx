@@ -105,7 +105,7 @@ function PromotionsScreen() {
       const items = products.value?.all.promotions?.availablePackages ?? [];
       packages.current = { userId, items };
       setOffers({ userId, items: items.map(promotionOffer).filter((item): item is Offer => item !== null) });
-      setStoreNotice(items.length ? '' : Platform.OS === 'web' ? '크레딧 구매는 설치된 글링 iOS·Android 앱에서 이용할 수 있어요.' : '크레딧 구매를 준비하고 있어요.');
+      setStoreNotice(items.length ? '' : Platform.OS === 'web' ? '크레딧은 글링 iOS·Android 앱에서 살 수 있어요.' : '크레딧 구매를 준비하고 있어요.');
     } else { packages.current = null; setOffers(null); setStoreNotice('구매 상품을 확인하지 못했어요. 다시 확인해 주세요.'); }
     if (valid(userId) && generation.current === request) setLoading(false);
   }, [userId, valid]);
@@ -128,13 +128,13 @@ function PromotionsScreen() {
       });
       completed = true;
       await AsyncStorage.setItem(pendingKey, result.transaction.transactionIdentifier);
-      say(owner, '스토어 구매를 확인했어요. 결제 확인이 끝나면 크레딧이 반영돼요. 다시 결제하지 않고 아래에서 새로 확인할 수 있어요.');
+      say(owner, '스토어 구매를 확인했어요. 결제 확인이 끝나면 크레딧이 들어와요. 다시 결제하지 말고 아래에서 새로 확인해 주세요.');
       if (valid(owner)) await refresh();
     } catch (error) {
       if ((error as { userCancelled?: boolean })?.userCancelled) {
         await AsyncStorage.removeItem(pendingKey);
         if (valid(owner)) { setPurchasePending(null); say(owner, '구매를 취소했어요. 크레딧은 그대로예요.'); }
-      } else say(owner, completed ? '구매 후 잔액을 확인하지 못했어요. 다시 결제하지 말고 잠시 후 새로 확인해 주세요.' : '구매 상태를 확인하지 못했어요. 결제 승인 또는 크레딧 반영을 기다리고 있다면 다시 결제하지 마세요.');
+      } else say(owner, completed ? '구매 후 잔액을 확인하지 못했어요. 다시 결제하지 말고 잠시 후 새로 확인해 주세요.' : '구매 상태를 확인하지 못했어요. 결제 승인이나 크레딧이 들어오길 기다리는 중이면 다시 결제하지 마세요.');
     } finally { processing.current = false; if (mounted.current) setBusy(false); }
   };
 
@@ -174,7 +174,7 @@ function PromotionsScreen() {
   if (!auth.isAuthed) return <LoginPanel reason="홍보 크레딧과 내 글을 확인하려면 로그인해 주세요." onApple={auth.signInApple} onKakao={auth.signInKakao} onGoogle={auth.signInGoogle} onDevLogin={auth.signInDev} loading={auth.isAuthLoading} error={auth.authError} />;
   const card = clayBox ? [styles.card, styles.clayCard] : [styles.card, Depth.card, { backgroundColor: theme.card, borderColor: theme.line }];
   return <ThemedView style={styles.container}><SafeAreaView edges={['bottom']} style={styles.safeArea}><ScrollView analyticsId="app_profile_promotions.scrollview.1" contentContainerStyle={styles.content}>
-    <View style={styles.intro}><ThemedText type="smallBold" themeColor="accent">{tr("내 글을 더 멀리")}</ThemedText><ThemedText type="subtitle" accessibilityRole="header">{tr("홍보 크레딧")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr("미리 구매하고, 알리고 싶은 글에 사용해요.")}</ThemedText></View>
+    <View style={styles.intro}><ThemedText type="smallBold" themeColor="accent">{tr("내 글을 더 많은 사람에게")}</ThemedText><ThemedText type="subtitle" accessibilityRole="header">{tr("홍보 크레딧")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr("미리 구매하고, 알리고 싶은 글에 사용해요.")}</ThemedText></View>
     <View style={card}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="small" themeColor="textSecondary">{tr("사용 가능한 크레딧")}</ThemedText><ThemedText style={styles.balance}>{wallet ? tr("{0} 크레딧", (number(wallet.balance))) : loading ? tr("확인 중") : tr("확인 필요")}</ThemedText>{wallet && wallet.testBalance !== 0 && <ThemedText type="small" themeColor="textSecondary">{tr('테스트 크레딧 {0} · 실제 홍보에 사용할 수 없어요.', number(wallet.testBalance))}</ThemedText>}</View>
     <View style={styles.flow}>{([
       ['크레딧 충전', '무료 회원도 살 수 있어요.'],
@@ -185,7 +185,7 @@ function PromotionsScreen() {
       <View style={styles.flex}><ThemedText type="smallBold">{tr(title)}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr(body)}</ThemedText></View>
     </View>)}</View>
     {notice && <ThemedText type="small" accessibilityLiveRegion="polite">{tr(notice)}</ThemedText>}
-    {purchasePending === userId && <ThemedText type="small" themeColor="accent" accessibilityLiveRegion="polite">{tr("구매 확인 중이에요. 크레딧 반영을 확인할 때까지 추가 구매는 잠시 기다려 주세요.")}</ThemedText>}
+    {purchasePending === userId && <ThemedText type="small" themeColor="accent" accessibilityLiveRegion="polite">{tr("구매를 확인하고 있어요. 크레딧이 들어올 때까지 더 사지 말고 잠시 기다려 주세요.")}</ThemedText>}
     {purchasePending === userId && <ActionButton label={tr("결제 확인 문의")} onPress={() => router.push('/profile/settings')} disabled={busy} />}
     <ActionButton label={loading ? tr("확인 중…") : tr("잔액과 내역 새로 확인")} onPress={() => void refresh()} disabled={busy || loading} />
     <View style={styles.section}><ThemedText type="smallBold" accessibilityRole="header">{tr("크레딧 구매")}</ThemedText>
@@ -193,12 +193,12 @@ function PromotionsScreen() {
       {!!storeNotice && <ThemedText type="small" themeColor="textSecondary">{tr(storeNotice)}</ThemedText>}
     </View>
     <View style={styles.section}><ThemedText type="smallBold" accessibilityRole="header">{tr("내 글 끌어올리기")}</ThemedText>
-      {wallet && !wallet.configured && <ThemedText type="small" themeColor="textSecondary">{tr("게시글 홍보를 준비하고 있어요. 시작할 수 있게 되면 보관한 크레딧을 사용할 수 있어요.")}</ThemedText>}
+      {wallet && !wallet.configured && <ThemedText type="small" themeColor="textSecondary">{tr("글 홍보 기능을 준비하고 있어요. 열리면 모아 둔 크레딧을 쓸 수 있어요.")}</ThemedText>}
       {posts.length === 0 && !loading && <ThemedText type="small" themeColor="textSecondary">{tr("지금 홍보할 수 있는 내 글이 없어요. 글을 게시한 뒤 여기에서 선택해 주세요.")}</ThemedText>}
       {posts.map((post) => <Pressable analyticsId="app_profile_promotions.pressable.2" key={post.id} accessibilityRole="radio" accessibilityState={{ checked: selected === post.id, disabled: busy }} disabled={busy} onPress={() => { play('selection'); setSelection({ userId, postId, id: post.id }); setConfirmation(''); }} style={[card, selected === post.id && { borderColor: theme.accent }]}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="smallBold">{selected === post.id ? '✓ ' : ''}{post.title}</ThemedText></Pressable>)}
       {!!selected && <View style={card}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="smallBold">{tr("추가 홍보 노출")}</ThemedText><View style={styles.row}>{[900, 1700].map((amount) => <Pressable analyticsId="app_profile_promotions.pressable.3" key={amount} accessibilityRole="radio" accessibilityState={{ checked: amount === budget, disabled: busy }} disabled={busy} onPress={() => { play('selection'); setBudget(amount); setConfirmation(''); }} style={[styles.choice, { borderColor: amount === budget ? theme.accent : theme.line }]}><ThemedText type="smallBold">{tr('{0}회 노출', number(amount))}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr('{0} 크레딧', number(amount))}</ThemedText></Pressable>)}</View>
         {wallet?.slotStatus === 'ready' && wallet.slotAvailable !== null
-          ? <StatusLine tone={wallet.slotAvailable === 0 ? 'warn' : 'ok'} title={tr("새 대화 수락 가능 {0}개", (wallet.slotAvailable))} detail={wallet.slotAvailable === 0 ? tr("요청은 계속 받아요. 자리가 생기면 수락할 수 있고, 홍보도 그대로 진행할 수 있어요.") : undefined} />
+          ? <StatusLine tone={wallet.slotAvailable === 0 ? 'warn' : 'ok'} title={tr("새 대화 {0}개 더 받을 수 있어요", (wallet.slotAvailable))} detail={wallet.slotAvailable === 0 ? tr("요청은 계속 받아요. 자리가 생기면 수락할 수 있고, 홍보도 그대로 진행할 수 있어요.") : undefined} />
           : <StatusLine tone="warn" title={tr("대화 자리 확인 준비 중")} detail={tr("지금 수락할 수 있는 대화 수를 확인하지 못했어요. 홍보를 시작해도 대화 자리가 늘지는 않아요.")} />}
         <InfoNote>{tr("문의나 거래가 생긴다고 보장하지는 않아요.")}</InfoNote>
         <ActionButton label={confirmNoSlots ? tr("그대로 홍보 시작") : tr("{0} 크레딧 사용하고 홍보 시작", (number(budget)))} onPress={() => void start(confirmNoSlots)} disabled={busy || loading || !wallet?.configured || wallet.balance < budget || !posts.some((post) => post.id === selected)} primary />
@@ -206,7 +206,7 @@ function PromotionsScreen() {
       </View>}
     </View>
     <View style={styles.section}><ThemedText type="smallBold" accessibilityRole="header">{tr("홍보 현황")}</ThemedText>{wallet?.campaigns.length === 0 && <ThemedText type="small" themeColor="textSecondary">{tr("아직 시작한 홍보가 없어요.")}</ThemedText>}
-      {wallet?.campaigns.map((campaign) => <View key={campaign.id} style={card}>{clayBox && <ClayBoxFill kind="tile" />}<View style={styles.row}><ThemedText type="smallBold" style={styles.flex}>{campaign.title}</ThemedText><ThemedText type="small" themeColor="accent">{statuses[campaign.status]}</ThemedText></View><ThemedText type="small" themeColor="textSecondary">{campaign.environment !== 'PRODUCTION' ? tr("테스트 · ") : ''}{date(campaign.createdAt)}{" " + tr('· 추가 노출 {0} / {1}회', number(campaign.delivered), number(campaign.budget))}</ThemedText>{campaign.status === 'active' && <>{pauseId === campaign.id && <ThemedText type="small">{tr("홍보를 중단하면 남은 노출에 해당하는 크레딧이 잔액으로 돌아와요.")}</ThemedText>}<ActionButton label={pauseId === campaign.id ? tr("중단하고 남은 크레딧 돌려받기") : tr("홍보 중단")} onPress={() => pauseId === campaign.id ? void stop(campaign.id) : setPauseId(campaign.id)} disabled={busy} />{pauseId === campaign.id && <ActionButton label={tr("계속 홍보하기")} onPress={() => setPauseId(null)} disabled={busy} />}</>}</View>)}
+      {wallet?.campaigns.map((campaign) => <View key={campaign.id} style={card}>{clayBox && <ClayBoxFill kind="tile" />}<View style={styles.row}><ThemedText type="smallBold" style={styles.flex}>{campaign.title}</ThemedText><ThemedText type="small" themeColor="accent">{statuses[campaign.status]}</ThemedText></View><ThemedText type="small" themeColor="textSecondary">{campaign.environment !== 'PRODUCTION' ? tr("테스트 · ") : ''}{date(campaign.createdAt)}{" " + tr('· 추가 노출 {0} / {1}회', number(campaign.delivered), number(campaign.budget))}</ThemedText>{campaign.status === 'active' && <>{pauseId === campaign.id && <ThemedText type="small">{tr("홍보를 멈추면 남은 노출만큼 크레딧이 잔액으로 돌아와요.")}</ThemedText>}<ActionButton label={pauseId === campaign.id ? tr("중단하고 남은 크레딧 돌려받기") : tr("홍보 중단")} onPress={() => pauseId === campaign.id ? void stop(campaign.id) : setPauseId(campaign.id)} disabled={busy} />{pauseId === campaign.id && <ActionButton label={tr("계속 홍보하기")} onPress={() => setPauseId(null)} disabled={busy} />}</>}</View>)}
     </View>
     <View style={styles.section}><ThemedText type="smallBold" accessibilityRole="header">{tr("구매 내역")}</ThemedText>{wallet?.purchases.length === 0 && <ThemedText type="small" themeColor="textSecondary">{tr("아직 구매 내역이 없어요.")}</ThemedText>}{wallet?.purchases.map((purchase) => <View key={purchase.id} style={[styles.history, { borderBottomColor: theme.line }]}><ThemedText type="smallBold">{tr('{0} 크레딧 · {1}', number(purchase.credits), purchase.refunded ? tr('환불됨') : tr('충전'))}</ThemedText><ThemedText type="small" themeColor="textSecondary">{purchase.environment !== 'PRODUCTION' ? tr("테스트 · ") : ''}{date(purchase.createdAt)}</ThemedText></View>)}</View>
   </ScrollView></SafeAreaView></ThemedView>;

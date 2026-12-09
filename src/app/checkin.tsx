@@ -21,8 +21,8 @@ import { supabase } from '@/lib/supabase';
 const MESSAGES: Record<string, string> = {
   QR_EXPIRED: 'QR이 바뀌었어요. 모임장 폰에 뜬 새 QR을 다시 찍어 주세요.',
   CHECK_IN_CLOSED: '모임 시간 안에만 체크인할 수 있어요.',
-  SESSION_NOT_FOUND: '이 모임에 참여가 승인된 계정만 체크인할 수 있어요.',
-  CHECK_IN_UNAVAILABLE: '이 모임에 참여가 승인된 계정만 체크인할 수 있어요.',
+  SESSION_NOT_FOUND: '이 모임 참여를 승인받은 계정만 체크인할 수 있어요.',
+  CHECK_IN_UNAVAILABLE: '이 모임 참여를 승인받은 계정만 체크인할 수 있어요.',
   INVALID_ATTENDEE: '모임장은 자기 QR로 체크인할 수 없어요.',
   DEVICE_REQUIRED: '이 기기를 확인하지 못했어요. 앱을 다시 열고 QR을 찍어 주세요.',
   RATE_LIMITED: '너무 여러 번 찍었어요. 잠시 후 다시 찍어 주세요.',

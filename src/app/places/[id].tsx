@@ -197,7 +197,7 @@ export default function PlaceDetailScreen() {
               {clayBox && <ClayBoxFill kind="tile" />}
               <ThemedText type="small" themeColor="textSecondary">{tr('영업 시간')}</ThemedText>
               <PlaceHours openingHours={place.openingHours} cityId={city.id}
-                fallback={<ThemedText type="small" themeColor="textSecondary">{tr("등록된 운영 시간: {0}", (place.openingHours))}</ThemedText>} />
+                fallback={<ThemedText type="small" themeColor="textSecondary">{tr("등록된 영업시간: {0}", (place.openingHours))}</ThemedText>} />
             </View>}
           </View>}
           <View style={tile}>
@@ -268,7 +268,7 @@ export default function PlaceDetailScreen() {
             <ThemedText type="smallBold" themeColor="accent">{tr("OpenStreetMap에서 장소 정보 보기")}</ThemedText>
           </Pressable>
           {!!credits && <PostPhotoCredits credits={credits} variant="link" />}
-          <ThemedText type="small" themeColor="textSecondary">{tr("방문 전 운영 여부와 시간을 확인해 주세요.")}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr("가기 전에 지금도 영업하는지, 영업시간은 어떤지 확인해 주세요.")}</ThemedText>
           <Pressable analyticsId="places.detail.attribution" accessibilityRole="link" accessibilityLabel={tr("OpenStreetMap 자료 출처와 이용 조건")} onPress={() => openSource('https://www.openstreetmap.org/copyright')} style={styles.link}>
             <ThemedText type="small" themeColor="textSecondary">{tr("© OpenStreetMap contributors · {0} 확인 자료", (new Date(CITY_PLACES_COLLECTED_AT).toLocaleDateString(appLocale)))}</ThemedText>
           </Pressable>

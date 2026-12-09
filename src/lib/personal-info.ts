@@ -1,7 +1,7 @@
 export const PERSONAL_INFO_VERSION = '2026-09-22';
 // Older receipts stay valid: gender was added to the block without changing the name·birth-date purpose.
 export const PERSONAL_INFO_VERSIONS = ['2026-09-19', '2026-09-22'];
-export const PERSONAL_INFO_NOTICE = '이름은 비공개 계정 확인과 안전사건 대응에, 생년월일은 해당 목적과 모임의 권장 연령대 안내에, 성별은 비공개 계정 확인에 사용해요. 이름·생년월일·성별 원본은 다른 회원에게 공개하지 않으며 본인과 권한 있는 관리자만 볼 수 있어요. 설정에서 삭제하거나 탈퇴할 때까지 보관해요. 직접 입력한 내용은 실명·생년월일 인증 결과가 아니며, 입력하지 않아도 가입하거나 모임에 신청할 수 있어요.';
+export const PERSONAL_INFO_NOTICE = '이름은 공개하지 않고, 계정 확인과 안전 사고 대응에 써요. 생년월일은 같은 용도와 모임 권장 연령대 안내에 써요. 성별도 공개하지 않고 계정 확인에 써요. 이름·생년월일·성별 원본은 다른 회원에게 보이지 않고, 나와 권한이 있는 관리자만 볼 수 있어요. 설정에서 지우거나 탈퇴할 때까지 보관해요. 직접 적은 내용은 실명이나 생년월일을 인증한 결과가 아니고, 적지 않아도 가입하거나 모임에 신청할 수 있어요.';
 export const PERSONAL_INFO_GENDERS = { male: '남성', female: '여성', other: '기타' } as const;
 export type PersonalInfoGender = keyof typeof PERSONAL_INFO_GENDERS;
 
@@ -31,7 +31,7 @@ export function validatePersonalInfo(fullName: string, dateOfBirth: string, gend
   if (!name && !dateOfBirth) return gender ? '성별은 이름·생년월일과 함께 저장할 수 있어요. 이름과 생년월일을 입력하거나 성별 선택을 비워주세요.' : null;
   if (!name || !dateOfBirth) return '이름과 생년월일을 함께 입력해주세요.';
   if (Array.from(name).length > 200 || /\p{Cc}/u.test(name)) return '이름은 줄바꿈 없이 200자 이내로 입력해주세요.';
-  if (ageOnDate(dateOfBirth, today) === null) return '생년월일을 YYYY-MM-DD 형식의 실제 날짜로 확인해주세요. 미래 또는 120년 이전 날짜는 입력할 수 없어요.';
+  if (ageOnDate(dateOfBirth, today) === null) return '생년월일을 YYYY-MM-DD 형식으로, 실제 있는 날짜로 입력해 주세요. 미래 날짜나 120년보다 전 날짜는 넣을 수 없어요.';
   return null;
 }
 

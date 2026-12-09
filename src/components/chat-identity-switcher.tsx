@@ -78,7 +78,7 @@ export function ChatIdentitySwitcher({ onChanged, target = 'chat', onAvailabilit
       const next = await loadProfiles(me.id, target);
       if (user.current === me.id && request === serial.current) { setResult(next.next); setWaiting(next.waiting); }
     } catch {
-      if (user.current === me.id && request === serial.current) { setError('연결을 확인하지 못했어요. 현재 프로필은 유지돼요.'); play('warning'); }
+      if (user.current === me.id && request === serial.current) { setError('연결을 확인하지 못했어요. 지금 프로필은 그대로예요.'); play('warning'); }
     } finally {
       if (user.current === me.id && request === serial.current) { pending.current = false; setBusy(false); }
     }
@@ -99,7 +99,7 @@ export function ChatIdentitySwitcher({ onChanged, target = 'chat', onAvailabilit
       if (target === 'chat') play('success');
       if (target === 'business') router.navigate('/meetups');
     } catch {
-      if (user.current === me.id && request === serial.current) { setError('비즈니스 연결을 다시 확인해 주세요. 현재 프로필은 유지돼요.'); play('warning'); }
+      if (user.current === me.id && request === serial.current) { setError('비즈니스 연결을 다시 확인해 주세요. 지금 프로필은 그대로예요.'); play('warning'); }
     } finally {
       if (user.current === me.id && request === serial.current) { pending.current = false; setBusy(false); }
     }

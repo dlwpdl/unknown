@@ -306,7 +306,7 @@ test('Today card ··· on my own post offers edit and delete only; edit opens t
   action('글 메뉴', 'delete').onPress();
   const confirm = action('이 글을 삭제할까요?', 'delete-confirm');
   assert.equal(confirm.label, '글 삭제');
-  assert.equal(confirm.hint, '삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 보이지 않게 됩니다.');
+  assert.equal(confirm.hint, '삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 안 보이게 돼요.');
   assert.equal(confirm.danger, true);
   assert.deepEqual(card.deleted, [], 'nothing is deleted before the confirm');
   confirm.onPress();

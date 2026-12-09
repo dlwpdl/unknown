@@ -331,7 +331,7 @@ test('a platform-specific report cannot infer delivery click rate or attributed 
     assert.doesNotMatch(metric(view.container, '알림 누른 횟수'), /기록 없음/);
     assert.match(metric(view.container, '알림 누른 비율'), /기기별로는 계산할 수 없어요/);
     assert.doesNotMatch(metric(view.container, '알림 누른 비율'), /0%/);
-    assert.match(metric(view.container, '기존 행사 클릭'), /범위.*확인 불가/);
+    assert.match(metric(view.container, '기존 행사 클릭'), /범위를 확인할 수 없어요/);
   } finally { await view.unmount(); }
 });
 

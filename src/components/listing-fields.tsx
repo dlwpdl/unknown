@@ -241,7 +241,7 @@ export function NeighborhoodPicker({ visible, cityId, initial, onClose, onConfir
         <ScrollView analyticsId="listing.area.list" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
           {items.map(item => <Chip key={item.id} label={neighborhoodName(item, language)} selected={selected === item.id} onPress={() => choose(item.id)} />)}
         </ScrollView>
-        <ThemedText type="caption" themeColor="textSecondary">{tr('지도를 움직이면 가운데 동네가 골라져요. 누른 지점은 저장하지 않고, 동네 이름과 동네 중심만 저장해요.')}</ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary">{tr('지도를 움직이면 가운데 있는 동네로 정해져요. 누른 자리는 저장하지 않고, 동네 이름과 동네 중심만 저장해요.')}</ThemedText>
         <RaisedActionButton analyticsId="listing.area.confirm" disabled={!current} label={current ? language === 'ko' ? `${withRo(neighborhoodName(current, language))} 정하기` : tr('{0}(으)로 정하기', neighborhoodName(current, language)) : tr('동네를 골라 주세요')}
           onPress={() => { if (current) { play('selection'); onConfirm(current.id); } }} />
       </View>

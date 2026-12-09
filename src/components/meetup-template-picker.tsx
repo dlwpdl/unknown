@@ -92,10 +92,10 @@ function TemplatePicker({ draft, onApply, disabled = false }: MeetupTemplatePick
       {!!preview.draft.title && <ThemedText type="smallBold">{preview.draft.title}</ThemedText>}
       {!!preview.draft.body && <ThemedText type="small">{preview.draft.body}</ThemedText>}
       {!!preview.draft.applicationQuestion && <ThemedText type="small">{say('신청 질문: ', 'Application question: ')}{preview.draft.applicationQuestion}</ThemedText>}
-      <ThemedText type="small" themeColor="textSecondary">{say('저장한 문구만 바뀌어요. 질문만 저장했다면 작성 중인 제목과 소개는 유지돼요.', 'Only saved text is applied. A question-only template keeps your current title and description.')}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{say('저장한 문구만 바뀌어요. 질문만 저장했다면 쓰고 있던 제목과 소개는 그대로 남아요.', 'Only saved text is applied. A question-only template keeps your current title and description.')}</ThemedText>
       <Pressable analyticsId="meetup_template_picker.control.2" accessibilityRole="button" disabled={locked} accessibilityState={{ disabled: locked }} style={[button, { backgroundColor: theme.backgroundSelected }]}
         onPress={() => void apply(preview.id)}>
-        <ThemedText type="smallBold">{say('이 초안 적용', 'Apply this draft')}</ThemedText>
+        <ThemedText type="smallBold">{say('이 템플릿 적용', 'Apply this draft')}</ThemedText>
       </Pressable>
       <Pressable analyticsId="meetup_template_picker.control.3" accessibilityRole="button" disabled={locked} accessibilityState={{ disabled: locked }} style={button} onPress={() => { play('selection'); if (Platform.OS === 'web') { if (globalThis.confirm(say('이 템플릿을 삭제할까요?', 'Delete this saved template?'))) void remove(preview.id); }
         else Alert.alert(say('템플릿 삭제', 'Delete template'), say('이 템플릿을 삭제할까요?', 'Delete this saved template?'), [
@@ -105,7 +105,7 @@ function TemplatePicker({ draft, onApply, disabled = false }: MeetupTemplatePick
       </Pressable>
     </View>}
     <>
-      <ThemedText type="smallBold">{say('현재 초안 저장', 'Save the current draft')}</ThemedText>
+      <ThemedText type="smallBold">{say('지금 쓴 내용 저장', 'Save the current draft')}</ThemedText>
       <TextInput accessibilityLabel={say('템플릿 이름', 'Template name')} placeholder={say('예: 주말 산책', 'e.g. Weekend walks')} placeholderTextColor={theme.textSecondary}
         value={name} onChangeText={setName} onFocus={() => play('selection')} editable={!locked} maxLength={60} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
       <Pressable analyticsId="meetup_template_picker.control.4" accessibilityRole="button" disabled={locked || !name.trim() || ![draft.title, draft.body, draft.applicationQuestion].some(value => value.trim())}
@@ -114,10 +114,10 @@ function TemplatePicker({ draft, onApply, disabled = false }: MeetupTemplatePick
       </Pressable>
     </>
     {!!error && <>
-      <ThemedText type="small" accessibilityRole="alert">{error === 'load' ? say('템플릿을 불러오지 못했어요.', 'Couldn’t load templates.') : say('변경을 확인하지 못했어요. 연결과 멤버십 상태를 확인해주세요.', 'Couldn’t confirm the change. Check your connection and membership.')}</ThemedText>
+      <ThemedText type="small" accessibilityRole="alert">{error === 'load' ? say('템플릿을 불러오지 못했어요.', 'Couldn’t load templates.') : say('저장됐는지 확인하지 못했어요. 연결과 멤버십 상태를 확인해 주세요.', 'Couldn’t confirm the change. Check your connection and membership.')}</ThemedText>
       <Pressable analyticsId="meetup_template_picker.control.5" accessibilityRole="button" disabled={locked} accessibilityState={{ disabled: locked }} style={button} onPress={() => { play('selection'); setLoading(true); setRetry(value => value + 1); }}><ThemedText type="small">{say('다시 불러오기', 'Reload')}</ThemedText></Pressable>
     </>}
-    {!!notice && <ThemedText type="small" accessibilityLiveRegion="polite">{notice === 'saved' ? say('템플릿을 저장했어요.', 'Template saved.') : notice === 'changed' ? say('작성 중인 내용이 바뀌었어요. 템플릿을 다시 확인한 뒤 적용해주세요.', 'Your draft changed. Review the template again before applying.') : notice === 'declined' ? say('적용하지 않았어요. 작성 화면의 안내를 확인해주세요.', 'Template not applied. Check the note on your form.') : say('초안에 적용했어요. 게시 전에 내용을 확인해주세요.', 'Applied to your draft. Review it before publishing.')}</ThemedText>}
+    {!!notice && <ThemedText type="small" accessibilityLiveRegion="polite">{notice === 'saved' ? say('템플릿을 저장했어요.', 'Template saved.') : notice === 'changed' ? say('작성 중인 내용이 바뀌었어요. 템플릿을 다시 확인한 뒤 적용해주세요.', 'Your draft changed. Review the template again before applying.') : notice === 'declined' ? say('적용하지 않았어요. 작성 화면의 안내를 확인해주세요.', 'Template not applied. Check the note on your form.') : say('템플릿 내용을 넣었어요. 올리기 전에 한 번 확인해 주세요.', 'Applied to your draft. Review it before publishing.')}</ThemedText>}
   </View>;
 }
 

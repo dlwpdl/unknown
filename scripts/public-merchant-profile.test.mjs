@@ -157,7 +157,7 @@ test('public review cards expand the whole text and score-only reviews without p
   const props = { merchantId, postId };
   view.render('PublicReviews', props); await settle();
   let root = view.render('PublicReviews', props);
-  assert.ok(text(root).includes('상품·서비스 이용 리뷰'));
+  assert.ok(text(root).includes('상품·서비스 이용 후기'));
   const expand = nodes(root).find(node => node.type === 'button' && node.props['aria-expanded'] === false);
   expand.props.onClick(); root = view.render('PublicReviews', props);
   assert.ok(nodes(root).some(node => node.type === 'p' && node.props.children === review.body && !node.props.hidden));
@@ -457,7 +457,7 @@ test('late company/tab reads cannot restore old rows and inaccessible is distinc
   assert.ok(text(root).includes(companyJob.title) && !text(root).includes(companyPost.title));
   const unavailable = app(undefined, { loadPosts: async () => null });
   unavailable.render('PublicProfilePosts', props); await settle();
-  assert.ok(text(unavailable.render('PublicProfilePosts', props)).includes('현재 공개된 비즈니스 글을 확인할 수 없어요'));
+  assert.ok(text(unavailable.render('PublicProfilePosts', props)).includes('지금은 비즈니스 글을 볼 수 없어요'));
   assert.ok(!text(unavailable.render('PublicProfilePosts', props)).includes('채용이 없어요'));
   let returned = false;
   const empty = app(undefined, { loadPosts: async () => ({ ...postPage, merchant_id: other, kind: 'jobs', posts: [], job_count: 0 }) });

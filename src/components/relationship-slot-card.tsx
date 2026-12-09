@@ -70,7 +70,7 @@ export function RelationshipSlotCard({ kind, membership, loading = false, onMemb
           {data?.unlockAt && <View style={styles.unlock}><SymbolView name={{ ios: 'clock', android: 'schedule', web: 'schedule' }} size={14} tintColor={theme.navy} /><ThemedText type="small" themeColor="navy" style={styles.flex}>{t.chat.slotUnlock(data.unlockAt)}</ThemedText></View>}
         </View>
       </View>
-      {data?.overLimit && <ThemedText type="small" themeColor="textSecondary">{tr("현재 한도보다 많은 자리를 사용하고 있어요. 기존 관계는 유지돼요.")}</ThemedText>}
+      {data?.overLimit && <ThemedText type="small" themeColor="textSecondary">{tr("지금 한도보다 자리를 더 쓰고 있어요. 이미 맺은 관계는 그대로예요.")}</ThemedText>}
     </View>
     {onMembershipPress && (clayBox ? <View style={styles.clayFoot}><View style={[styles.clayLine, { backgroundColor: theme.line }]} /><Pressable analyticsId="components_relationship-slot-card.pressable.1" accessibilityRole="button" onPress={onMembershipPress} style={({ pressed }) => [styles.action, clayBox ? { borderTopWidth: 0, backgroundColor: 'transparent' } : { borderTopColor: theme.line, backgroundColor: theme.background }, { opacity: pressed ? 0.65 : 1 }]}>
       <ThemedText type="smallBold" themeColor="accent" style={styles.flex}>{tr("멤버십과 모임 자리 보기")}</ThemedText><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden><SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={16} tintColor={theme.accent} /></View>

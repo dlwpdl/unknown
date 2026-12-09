@@ -99,7 +99,7 @@ export function LoginPanel({
               </Pressable>}
             </View>
             <View style={styles.adminFooter}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.adminNote}>{tr("사전에 등록된 관리자 계정만 접근할 수 있습니다.")}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.adminNote}>{tr("미리 등록된 관리자 계정만 들어올 수 있어요.")}</ThemedText>
               <View style={[styles.legalLinks, styles.adminLegalLinks]}>{['terms', 'privacy'].map((path) => <Pressable analyticsId="components_login-panel.pressable.4" key={path}
                 accessibilityRole="link" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/${path}`); }} style={styles.legalLink}>
                 <ThemedText type="small" themeColor="textSecondary">{path === 'terms' ? tr("이용약관") : tr("개인정보처리방침")}</ThemedText>

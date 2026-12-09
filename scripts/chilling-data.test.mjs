@@ -13,7 +13,7 @@ test('meetup errors explain the same meetup and admission failure instead of dir
   assert.equal(data.getChillingErrorCode(new Error('MEETUP_FULL')), 'MEETUP_FULL');
   const hostLimit = new Error('MEETUP_HOST_CAPACITY_LIMIT');
   assert.equal(data.getChillingErrorCode(hostLimit), 'MEETUP_HOST_CAPACITY_LIMIT');
-  assert.match(data.getChillingError(hostLimit), /한도/);
+  assert.match(data.getChillingError(hostLimit), /다 찼/);
   assert.equal(getCommunityActionError(hostLimit), 'MEETUP_HOST_CAPACITY_LIMIT');
   assert.match(translationsFor('en').actionErrors.MEETUP_HOST_CAPACITY_LIMIT.body, /host/);
   for (const code of ['INVALID_CAPACITY', 'INVALID_EVENT_CAPACITY']) {

@@ -35,7 +35,7 @@ export function AdminAiConnection() {
       });
       if (!response.ok) throw new Error('MFA_REQUIRED');
       const state = await response.json(); setConnected(Boolean(state.connected)); play('selection');
-      setMessage(state.connected ? '이 Mac의 AI와 연결했습니다. 관리자 세션과 연결 권한은 최대 8시간 유효합니다.' : 'AI 연결을 해제했습니다.');
+      setMessage(state.connected ? '이 Mac의 AI와 연결했어요. 관리자 세션과 연결 권한은 최대 8시간 동안 유지돼요.' : 'AI 연결을 해제했습니다.');
     } catch { setMessage('AI 연결을 열지 못했습니다. 2차 인증과 이 Mac의 관리자 서버 연결을 확인해 주세요.'); play('warning'); }
     finally { setBusy(false); }
   }

@@ -213,7 +213,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
     // An abandoned or failed save must not leave uploaded photos behind in storage.
     finally { if (!saved && uploaded.length) await removeUnsavedMeetupPhotos(supabase, uploaded); saveBusy.current = false; if (mounted.current && viewerRef.current === viewer) setSaving(false); }
   };
-  const sharedNote = <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{language === 'en' ? 'You have one meetup profile for all your meetups, separate from your personal profile.' : '일반 프로필과 별개로 계정당 하나를 만들고, 모든 모임에서 함께 사용해요.'}</ThemedText>;
+  const sharedNote = <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{language === 'en' ? 'You have one meetup profile for all your meetups, separate from your personal profile.' : '일반 프로필과 따로, 계정마다 하나만 만들어서 모든 모임에 같이 써요.'}</ThemedText>;
   const itemRow = (item: Item, title: string, detail: string, required?: boolean) => <ListRow analyticsId="meetup-profile.edit-item" title={title} detail={detail} trailing={required ? <Tag tone="danger" label={tr("필수")} /> : undefined} onPress={() => openItem(item)} />;
   const preview = <>
     <View accessibilityRole="tablist" style={[styles.segment, clay ? styles.clayTray : { backgroundColor: theme.backgroundElement }]}>{clay && <ClayPillFill kind="tray" />}{(['host', 'members', 'public'] as const).map(value => <Pressable analyticsId="meetup-profile.preview-audience" key={value} accessibilityRole="tab" accessibilityState={{ selected: audience === value }} style={[styles.segmentItem, clay ? styles.clayTray : audience === value && { backgroundColor: theme.background }]} onPress={() => { play('selection'); setAudience(value); }}>{clay && audience === value && <ClayPillFill kind="on" />}<ThemedText type="smallBold" themeColor={audience === value ? 'accent' : undefined} style={clay && audience === value ? { color: theme.accentInk } : undefined}>{tr(value === 'host' ? '호스트' : value === 'members' ? '멤버' : '공개할 때')}</ThemedText></Pressable>)}</View>
@@ -230,7 +230,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
   </>;
   // The switch says what it turns on, in its own row, instead of sitting unnamed beside a table row.
   const shareRow = <ListRow title={tr("승인된 멤버에게 사진 보여 주기")} trailing={<Switch analyticsId="meetup-profile.share-members" accessibilityLabel={tr("승인된 멤버에게 사진 보여 주기")} value={profile.shareWithMembers === true} disabled={saving} onValueChange={next => { play('selection'); setProfile(current => ({ ...current, shareWithMembers: next })); }} />} />;
-  const privacyDetails = [tr("프로필을 고쳐도 이미 보낸 신청은 그대로예요."), tr("신청이 취소·거절되거나 탈퇴·차단·모임 종료가 되면 그 뒤로는 새로 볼 수 없어요."), tr("안전을 위해 자동 분석과 권한 있는 운영자 검토가 적용돼요.")];
+  const privacyDetails = [tr("프로필을 고쳐도 이미 보낸 신청은 그대로예요."), tr("신청이 취소·거절되거나, 탈퇴·차단하거나, 모임이 끝나면 그 뒤로는 새로 볼 수 없어요."), tr("안전을 지키려고 자동 분석을 하고, 권한 있는 운영자가 검토해요.")];
   // The same top bar as the other pushed screens (left title on Android, centered on iOS); its stack header sits above, so the keyboard offset is measured.
   return <ThemedView style={styles.fill}><SafeAreaView style={styles.fill} edges={['left', 'right', 'bottom']}>
     <PageHeader analyticsId="app_meetup-profile.pressable.1" title={postId ? tr("모임 프로필") : loaded && !manage ? tr("모임 프로필 만들기") : tr("모임 프로필 관리")}
@@ -317,7 +317,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
                     return <MeetupProfilePhotoRow key={photo.path ?? photo.uri ?? index} index={index} count={photos.length} offset={drag ? dragOffset(index, drag.from, drag.to) : 0} active={!!drag} lifted={drag?.from === index} disabled={saving || photoSaving}
                       onLift={() => { play('selection'); setDrag({ from: index, to: index }); }} onOver={to => setDrag(current => current && current.to !== to ? { ...current, to } : current)}
                       onDrop={to => { setDrag(null); if (to !== index) { play('selection'); movePhotoTo(index, to); } }} onCancel={() => setDrag(null)}>
-                      {photo.uri ? <Image source={{ uri: photo.uri }} transition={ControlMotion.settleMs} cachePolicy="none" style={styles.photo} contentFit="cover" accessibilityLabel={tr("모임 사진 {0}", index + 1)} /> : <View accessible accessibilityLabel={tr('미리보기 불가')} style={[styles.photo, styles.photoFallback, { backgroundColor: theme.backgroundElement }]}><SymbolView name={{ ios: 'photo', android: 'image', web: 'image' }} size={IconSize.toolbar} tintColor={theme.textSecondary} /></View>}
+                      {photo.uri ? <Image source={{ uri: photo.uri }} transition={ControlMotion.settleMs} cachePolicy="none" style={styles.photo} contentFit="cover" accessibilityLabel={tr("모임 사진 {0}", index + 1)} /> : <View accessible accessibilityLabel={tr('미리 볼 수 없어요')} style={[styles.photo, styles.photoFallback, { backgroundColor: theme.backgroundElement }]}><SymbolView name={{ ios: 'photo', android: 'image', web: 'image' }} size={IconSize.toolbar} tintColor={theme.textSecondary} /></View>}
                       <View style={styles.fill} />
                       {([[-1, tr("모임 사진 {0} 위로 옮기기", index + 1)], [1, tr("모임 사진 {0} 아래로 옮기기", index + 1)]] as const).map(([by, label]) => {
                         const blocked = locked || index + by < 0 || index + by >= photos.length;
@@ -332,7 +332,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
                   })}</View>}
                   <Pressable analyticsId="app_meetup-profile.pressable.5" accessibilityRole="button" onPress={() => void pickPhoto()} disabled={saving || photoSaving || photos.length >= 3} accessibilityState={{ disabled: saving || photoSaving || photos.length >= 3, busy: photoSaving }} style={[styles.ghost, clay ? styles.clayChip : [Depth.control, { borderColor: theme.line, backgroundColor: theme.card }], { opacity: saving || photoSaving || photos.length >= 3 ? ControlMotion.disabledOpacity : 1 }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" themeColor="accent" style={styles.label}>{photoSaving ? tr("사진 준비 중…") : tr("사진 추가")}</ThemedText></Pressable>
                   {photos.length > 1 && <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("손잡이를 끌거나 화살표로 순서를 바꿔요. 맨 위 사진이 프로필에 먼저 보여요.")}</ThemedText>}
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("저장할 때만 반영돼요. 일반 프로필 사진은 바뀌지 않아요.")}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("저장해야 바뀌어요. 일반 프로필 사진은 바뀌지 않아요.")}</ThemedText>
                 </View>}
                 {([
                   { key: 'intro', label: tr("한 줄 소개"), hint: tr("하나를 고르거나 직접 적어주세요."), limit: 160 },
@@ -368,7 +368,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
                 </View>)}
                 {showing('interests') && <View style={styles.field}>
                   <ThemedText type="smallBold" style={styles.label}>{tr("관심사") + " "}<ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("선택")}</ThemedText></ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("선택하거나 직접 추가해 주세요. 최대 8개.")}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("골라 주거나 직접 넣어 주세요. 8개까지 돼요.")}</ThemedText>
                   <View style={styles.chips}>
                     {tags.map(tag => <Pressable analyticsId="app_meetup-profile.pressable.6" key={tag} accessibilityRole="button" accessibilityLabel={tr("{0} 삭제", (tag))}
                       disabled={saving} onPress={() => { play('selection'); setTags(current => current.filter(value => value !== tag)); }}
@@ -398,7 +398,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
                 {showing('preferences') && <View style={styles.field}>
                   <View style={[styles.promptPanel, { backgroundColor: theme.card }]}>
                     <ThemedText type="smallBold" style={styles.label}>{tr("나만 보는 선호 설정")}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("이 설정은 호스트와 멤버에게 공유되지 않아요.")}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("호스트와 멤버에게는 안 보여요.")}</ThemedText>
                     <TextInput accessibilityLabel={tr("선호하는 모임 활동")} value={privateActivities} maxLength={248} editable={!saving} placeholder={tr("예: 독서, 산책 · 쉼표로 구분")} placeholderTextColor={theme.textSecondary} onChangeText={setPrivateActivities} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
                     <TextInput accessibilityLabel={tr("편한 요일과 시간")} value={profile.preferences?.availability ?? ''} maxLength={160} editable={!saving} placeholder={tr("예: 토요일 오후가 편해요")} placeholderTextColor={theme.textSecondary} onChangeText={availability => setProfile(current => ({ ...current, preferences: { activities: [], pace: 'any', ...current.preferences, availability } }))} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
                     <View style={styles.chips}>{(['any', 'relaxed', 'active'] as const).map(pace => <Pressable analyticsId="meetup-profile.pace" key={pace} accessibilityRole="button" accessibilityState={{ selected: profile.preferences?.pace === pace }} disabled={saving} style={[styles.promptChip, clay ? styles.clayChip : { borderColor: theme.line, backgroundColor: profile.preferences?.pace === pace ? theme.backgroundSelected : theme.backgroundElement }]} onPress={() => { play('selection'); setProfile(current => ({ ...current, preferences: { activities: [], availability: '', ...current.preferences, pace } })); }}>{clay && <ClayPillFill kind={profile.preferences?.pace === pace ? 'on' : 'white'} />}<ThemedText type="small" style={[styles.helper, clay && profile.preferences?.pace === pace && { color: theme.accentInk }]}>{tr(pace === 'any' ? '어느 쪽도 좋아요' : pace === 'relaxed' ? '느긋하게' : '활동적으로')}</ThemedText></Pressable>)}</View>
@@ -408,7 +408,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
                 {showing('publicPhoto') && <View style={styles.field}><ThemedText type="smallBold" style={styles.label}>{tr("공개 호스트 사진 선택")}</ThemedText><View style={styles.chips}>
                   <SelectionChip analyticsId="meetup-profile.public-photo-none" label={tr("공개 사진 없음")} accessibilityRole="button" accessibilityState={{ selected: publicPhotoIndex === null, disabled: saving }} selected={publicPhotoIndex === null} disabled={saving} onPress={() => { play('selection'); setPublicPhotoIndex(null); }} />
                   {photos.map((_, index) => <SelectionChip analyticsId="meetup-profile.public-photo" key={index} label={tr("사진 {0}", index + 1)} accessibilityRole="button" accessibilityState={{ selected: publicPhotoIndex === index, disabled: saving }} selected={publicPhotoIndex === index} disabled={saving} onPress={() => { play('selection'); setPublicPhotoIndex(index); }} />)}
-                </View><InfoNote>{tr("저장만으로 공개되지 않아요. 모임을 열 때 소개와 이 사진을 다시 확인해요.")}</InfoNote></View>}
+                </View><InfoNote>{tr("저장한다고 바로 공개되지는 않아요. 모임을 열 때 소개와 이 사진을 다시 확인해요.")}</InfoNote></View>}
               </>}
         {/* The fixed footer below already shows a save error. */}
         {!!error && !(isAuthed && !postId && loaded) && <><ThemedText accessibilityRole="alert" themeColor="accent" style={styles.bodyText}>{tr(error)}</ThemedText>
@@ -418,7 +418,7 @@ function ProfileForm({ postId, userId, returnPostId }: { postId?: string; userId
         {!!error && <ThemedText accessibilityRole="alert" accessibilityLiveRegion="assertive" themeColor="accent" style={styles.bodyText}>{tr(error)}</ThemedText>}
         {/* Say why saving is disabled instead of leaving a dead button. */}
         <ThemedText type="small" themeColor={activitiesInvalid || missing.length ? 'accent' : 'textSecondary'} style={styles.helper} accessibilityLiveRegion="polite">{activitiesInvalid ? tr("선호 활동은 8개까지, 각 30자 이내로 적어주세요") : missing.length ? tr("남은 필수 항목: {0}", missing.join(' · ')) : tr("저장하면 다음 모임에서도 사용할 수 있어요")}</ThemedText>
-        <RaisedActionButton analyticsId="app_meetup-profile.pressable.8" disabled={saving || photoSaving || !ready || !!drag} busy={saving} onPress={() => void save()} label={saving ? tr("저장 중…") : returnPostId ? tr("저장하고 신청 계속") : language === 'en' ? 'Save meetup profile' : '모임 프로필 저장'} />
+        <RaisedActionButton analyticsId="app_meetup-profile.pressable.8" disabled={saving || photoSaving || !ready || !!drag} busy={saving} onPress={() => void save()} label={saving ? tr("저장 중…") : returnPostId ? tr("저장하고 신청 이어가기") : language === 'en' ? 'Save meetup profile' : '모임 프로필 저장'} />
       </View>}
     </KeyboardScreen>
     <Modal visible={cityOpen} animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={() => { play('selection'); setCityOpen(false); }}>

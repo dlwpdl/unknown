@@ -35,7 +35,7 @@ export function MannerSummary({ summary, header = true }: { summary: Summary; he
         return <View key={key} style={{ flex: 1, minWidth: 0, gap: 8, paddingRight: index === 0 ? 12 : 0, paddingLeft: index === 1 ? 16 : 0, borderRightWidth: index === 0 ? 1 : 0, borderRightColor: theme.line }}>
           <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
           <ThemedText type="smallBold" style={{ fontSize: score == null ? 14 : 22, lineHeight: 26 }}>{score == null ? tr(rating.participants ? '리뷰가 쌓이는 중' : '아직 리뷰가 없어요') : `${score.toLocaleString(appLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 10`}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11, lineHeight: 17 }}>{score == null ? tr('{0}명 참여 · 5명부터 평점 표시', rating.participants.toLocaleString(appLocale)) : tr('{0}명이 남긴 리뷰', rating.participants.toLocaleString(appLocale))}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11, lineHeight: 17 }}>{score == null ? rating.participants === 1 ? tr('1명 참여 · 5명부터 평점 표시') : tr('{0}명 참여 · 5명부터 평점 표시', rating.participants.toLocaleString(appLocale)) : tr('{0}명이 남긴 리뷰', rating.participants.toLocaleString(appLocale))}</ThemedText>
         </View>;
       })}
     </View>

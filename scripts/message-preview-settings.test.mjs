@@ -133,7 +133,7 @@ test('with phone push off every type switch is off, dimmed and disabled; account
   assert.deepEqual([security.props.locked, security.props.dimmed], [true, false]);
   assert.equal(pushSwitch(security), undefined, 'account security shows text, not a switch');
   assert.ok(nodes(security.type(security.props)).some(node => node.props?.children === '항상 켜짐'));
-  assert.equal(nodes(tree).some(node => node.props?.label === '과거 1:1 요청 알림'), false, 'the retired toggle is hidden');
+  assert.equal(nodes(tree).some(node => node.props?.label === '지난 1:1 요청 알림'), false, 'the retired toggle is hidden');
 });
 
 test('failed type saves preserve the previous choice and allow a retry', async () => {
