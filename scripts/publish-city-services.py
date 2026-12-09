@@ -92,6 +92,28 @@ def convert(rows, mids):
     return services, dropped
 
 
+def keep_ids(services, before):
+    """A business keeps the id it was published with (owner 2026-12-09): receipts and reviews hang on it, and a fixed address would change a new hash.
+    Matched by name + website, then by a website or a name that only one business has on both sides."""
+    old = [s for s in before or [] if isinstance(s, dict) and isinstance(s.get('id'), str)]
+    site = lambda s: (urlsplit(s.get('website') or '').netloc.lower().removeprefix('www.') + urlsplit(s.get('website') or '').path.rstrip('/').lower()) or None
+    keys = [lambda s: (s['name'], site(s)) if site(s) else None, site, lambda s: s['name']]
+    taken, kept = set(), 0
+    for key in keys:
+        counts = lambda rows: {k: sum(1 for r in rows if key(r) == k) for k in {key(r) for r in rows}}
+        old_count, new_count = counts(old), counts(services)
+        by_key = {key(s): s['id'] for s in old if key(s) is not None and (key is keys[0] or old_count[key(s)] == 1)}
+        for service in services:
+            if service.get('kept'): continue
+            k = key(service)
+            if k is None or (key is not keys[0] and new_count[k] != 1): continue
+            if k in by_key and by_key[k] not in taken:
+                service['id'] = by_key[k]; service['kept'] = True; taken.add(by_key[k]); kept += 1
+    for service in services: service.pop('kept', None)
+    if len({s['id'] for s in services}) != len(services): raise ValueError('DUPLICATE_SERVICE_ID')
+    return kept
+
+
 def merged_size(catalog, city_id, services):
     whole = json.loads(json.dumps(catalog)); whole['cities'][city_id]['services'] = services
     # Counted as jsonb::text, the way the database's octet_length check does (see refresh-city-places.py).
@@ -125,6 +147,7 @@ def main():
     catalog = refresh.current_catalog()
     if args.city not in catalog.get('cities', {}): raise ValueError('UNKNOWN_CITY')
     before = catalog['cities'][args.city].get('services')
+    kept = keep_ids(services, before)
     size = merged_size(catalog, args.city, services)
     if size > refresh.CATALOG_DB_LIMIT: raise ValueError('PLACE_CATALOG_TOO_LARGE')
     raw = json.dumps(services, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
@@ -133,7 +156,7 @@ def main():
     result = dict(status='dry_run', city=args.city, source=str(args.source), source_rows=len(rows), services=len(services),
                   prices=sum(len(s['prices']) for s in services), quote_only=sum('quoteOnly' in s for s in services),
                   dropped=dropped, services_bytes=len(raw), services_sha256=digest, path=str(path),
-                  published_collectedAt=catalog['collectedAt'], published_services_before=None if before is None else len(before),
+                  published_collectedAt=catalog['collectedAt'], published_services_before=None if before is None else len(before), ids_kept=kept,
                   catalog_bytes_before=merged_size(catalog, args.city, before) if before is not None else len(json.dumps(catalog, ensure_ascii=False, separators=(', ', ': ')).encode()),
                   catalog_bytes_after=size, catalog_db_limit=refresh.CATALOG_DB_LIMIT)
     if args.publish:

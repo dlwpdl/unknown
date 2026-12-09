@@ -121,6 +121,17 @@ class DailyPlaces(unittest.TestCase):
         bad = json.loads(json.dumps(previous)); bad['cities']['vancouver']['services'] = {'not': 'a list'}
         with self.assertRaises(ValueError): m.build_catalog(bad, osm, '2026-10-24T00:00:00Z')
 
+    def test_service_ids_stay_when_an_address_is_fixed(self):
+        spec = importlib.util.spec_from_file_location('publish_city_services', ROOT/'scripts/publish-city-services.py')
+        loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
+        before = [dict(id='svc:vancouver:hive-1', name='Hive', website='https://www.hive.example/'), dict(id='svc:vancouver:chain-a', name='Chain A', website='https://chain.example'),
+                  dict(id='svc:vancouver:chain-b', name='Chain B', website='https://chain.example'), dict(id='svc:vancouver:solo-1', name='Solo', website='https://old.example')]
+        services = [dict(id='svc:vancouver:hive-new', name='Hive', website='https://hive.example'), dict(id='svc:vancouver:chain-b-new', name='Chain B', website='https://chain.example'),
+                    dict(id='svc:vancouver:solo-new', name='Solo', website='https://new.example'), dict(id='svc:vancouver:fresh', name='Fresh')]
+        self.assertEqual(loader.keep_ids(services, before), 3)
+        self.assertEqual([s['id'] for s in services], ['svc:vancouver:hive-1', 'svc:vancouver:chain-b', 'svc:vancouver:solo-1', 'svc:vancouver:fresh'])
+        self.assertEqual(loader.keep_ids([dict(id='x', name='New')], None), 0)
+
     def test_service_loader_keeps_what_the_app_reads_and_publishes_only_the_services_field(self):
         spec = importlib.util.spec_from_file_location('publish_city_services', ROOT/'scripts/publish-city-services.py')
         loader = importlib.util.module_from_spec(spec); spec.loader.exec_module(loader)
