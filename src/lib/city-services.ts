@@ -158,7 +158,8 @@ export function unitLabel(unit: string, language: 'ko' | 'en') {
   const base = match && UNITS[match[1]] ? UNITS[match[1]][language === 'en' ? 1 : 0] : unit;
   return match?.[2] ? `${base} · ${match[2]}` : base;
 }
-const dollars = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
+// Thousands get commas: $1,200, $1,234.50.
+const dollars = (value: number) => `$${(Number.isInteger(value) ? String(value) : value.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 /** $40, $40 ~ (a starting price), $40–60; the unit line says 시간당. */
 export function priceLabel(price: ServicePrice) {
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
