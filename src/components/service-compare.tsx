@@ -14,8 +14,9 @@ import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { discoveryDistanceKm, formatNearbyDistance } from '@/lib/discovery-sort';
+import { mapAppUrl } from '@/lib/discovery';
 import type { PostPin } from '@/lib/post-maps';
-import { SERVICE_MIDS, compareServices, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
+import { SERVICE_MIDS, compareServices, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { loadServiceReceipts } from '@/lib/service-price-reports';
 import { supabase } from '@/lib/supabase';
@@ -204,6 +205,44 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     {reporting && <ServiceReceiptForm cityId={cityId} service={reporting} sub={sub} onClose={() => setReporting(null)} onSent={() => setReceiptRevision(value => value + 1)} />}
   </ScrollView>;
 }
+
+/** The card a service pin opens on the map, like a place card: where it is, a few of this sub's prices, and the way to the full compare. */
+export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onClose }: { service: CityService; sub: string; cityId: string; distance: number | null; onCompare: () => void; onClose: () => void }) {
+  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
+  const warn = () => play('warning');
+  const prices = pricesIn(service, sub).slice().sort((a, b) => a.price - b.price);
+  const site = service.bookingUrl ?? service.website;
+  const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'google');
+  const button = (label: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId="discovery.detail" accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
+    style={[mapCard.button, filled ? { backgroundColor: theme.accent } : { backgroundColor: theme.backgroundElement, borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth }]}>
+    <ThemedText type="smallBold" style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;
+  return <View style={mapCard.body}>
+    <View style={styles.cardTop}>
+      <View style={styles.flex}>
+        <ThemedText type="smallBold" numberOfLines={2}>{service.name}</ThemedText>
+        <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>{[formatNearbyDistance(distance, tr), service.address ?? service.area].filter(Boolean).join(' · ')}</ThemedText>
+      </View>
+      <Pressable analyticsId="discovery.detail" accessibilityRole="button" accessibilityLabel={tr('카드 닫기')} onPress={() => { play('selection'); onClose(); }} hitSlop={12}>
+        <ThemedText type="smallBold" themeColor="textSecondary">✕</ThemedText>
+      </Pressable>
+    </View>
+    {prices.length ? prices.slice(0, 3).map((price, index) => <View key={index} style={mapCard.priceRow}>
+      <ThemedText type="small" numberOfLines={1} style={styles.flex}>{language === 'en' ? price.item : price.itemKo ?? price.item}</ThemedText>
+      <ThemedText type="smallBold">{`${priceLabel(price)} ${unitLabel(price.unit, language)}`}</ThemedText>
+    </View>)
+    : <ThemedText type="small" themeColor="textSecondary">{service.quoteOnly ? tr('가격은 문의해야 알 수 있어요') : tr('공개된 가격이 없어요')}</ThemedText>}
+    {prices.length > 3 && <ThemedText type="caption" themeColor="textSecondary">{tr('가격 {0}개 더 있어요', prices.length - 3)}</ThemedText>}
+    <View style={mapCard.buttons}>
+      {button(tr('가격 비교'), onCompare, true, 'button')}
+      {site && button(tr('웹사이트 ↗'), () => open(site, warn))}
+      {button('Google Maps ↗', () => open(maps, warn))}
+    </View>
+  </View>;
+}
+const mapCard = StyleSheet.create({
+  body: { gap: 8 }, priceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  buttons: { flexDirection: 'row', gap: 8, paddingTop: 4 }, button: { flex: 1, minHeight: 37, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+});
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },

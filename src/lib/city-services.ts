@@ -103,7 +103,7 @@ export const isStale = (price: ServicePrice, now: number) => now - Date.parse(pr
 /** A price compares only with the same item in the same unit (never 1회 with 시간당). */
 export const itemKey = (price: ServicePrice) => `${price.itemKo ?? price.item}\u0000${price.unit}`;
 // shortcut: a business in several subs whose prices carry no `sub` shows all of them under each; tag `sub` at collection when that gets noisy.
-const pricesIn = (service: CityService, sub: string) => service.prices.filter(price => !price.sub || price.sub === sub);
+export const pricesIn = (service: CityService, sub: string) => service.prices.filter(price => !price.sub || price.sub === sub);
 
 export const servicesIn = (services: CityService[], sub: string) => services.filter(service => service.subs.includes(sub));
 export function serviceCounts(services: CityService[]) {
