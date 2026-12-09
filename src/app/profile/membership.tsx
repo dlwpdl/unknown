@@ -37,7 +37,7 @@ const tierNames = { free: '베이직', plus: '플러스', pro: '프로', premium
 
 
 export default function MembershipScreen() {
-  const { tr, locale: appLocale } = useLanguage();
+  const { tr, locale: appLocale, language } = useLanguage();
   const clay = useClay(), clayBox = useClayBox();
   const periodNames = { get month() { return tr("월"); }, get year() { return tr("년"); } };
   const theme = useTheme();
@@ -132,7 +132,7 @@ export default function MembershipScreen() {
   const publicSiteUrl = (process.env.EXPO_PUBLIC_APP_URL ?? 'https://gling.ej-entertainment.com').replace(/\/$/, '');
   const openLegal = (slug: 'terms' | 'privacy') => {
     play('selection');
-    void Linking.openURL(`${publicSiteUrl}/${slug}`).catch(() => Alert.alert(tr("페이지를 열지 못했어요"), tr("잠시 후 다시 시도해 주세요.")));
+    void Linking.openURL(`${publicSiteUrl}/${slug}?lang=${language}`).catch(() => Alert.alert(tr("페이지를 열지 못했어요"), tr("잠시 후 다시 시도해 주세요.")));
   };
   const askManaged = () => {
     play('selection');

@@ -56,7 +56,7 @@ export function ProfileOnboarding({
   appleSignIn?: boolean;
   onComplete: (profile: CompletedProfile) => void;
 }) {
-  const { tr, t } = useLanguage();
+  const { tr, t, language } = useLanguage();
   const theme = useTheme();
   const clay = useClay();
   const clayBox = useClayBox();
@@ -100,8 +100,8 @@ export function ProfileOnboarding({
     setError(null);
   };
   const consentItems = [
-    { id: 'terms', label: '[필수] 이용약관', checked: termsAccepted, change: setTermsAccepted, url: `${publicSiteUrl}/terms` },
-    { id: 'privacy', label: '[필수] 개인정보 수집·이용', checked: privacyAccepted, change: setPrivacyAccepted, url: `${publicSiteUrl}/privacy` },
+    { id: 'terms', label: '[필수] 이용약관', checked: termsAccepted, change: setTermsAccepted, url: `${publicSiteUrl}/terms?lang=${language}` },
+    { id: 'privacy', label: '[필수] 개인정보 수집·이용', checked: privacyAccepted, change: setPrivacyAccepted, url: `${publicSiteUrl}/privacy?lang=${language}` },
     { id: 'ai', label: '[필수] 외부 AI(OpenAI) 안전 처리', checked: aiAccepted, change: setAiAccepted,
       details: `${t.onboarding.consentLabel} ${tr("모든 글·댓글·대화는 안전 분석 대상이고, 권한이 있는 관리자가 안전한 운영에 필요할 때 볼 수 있어요.")}` },
     ...(askPersonalInfo ? [{ id: 'personal', label: '[선택] 이름·생년월일·성별 수집·이용', checked: personalInfo.accepted,

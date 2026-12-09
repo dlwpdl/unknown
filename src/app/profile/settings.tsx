@@ -47,7 +47,7 @@ function Chevron() {
 type Confirm = 'removePhoto' | 'signOut' | 'signOutAll' | 'delete' | 'deleteFinal';
 
 export default function SettingsScreen() {
-  const { tr, t } = useLanguage();
+  const { tr, t, language } = useLanguage();
   const theme = useTheme();
   const { choice, design, isSaving: themeSaving, setScheme, setDesign } = useThemePreference();
   const router = useRouter();
@@ -199,11 +199,11 @@ export default function SettingsScreen() {
               <View style={styles.navCopy}><ThemedText type="smallBold">{t.profile.support}</ThemedText><ThemedText type="small" themeColor="textSecondary">{supportEmail ?? t.profile.supportNeedsSetup}</ThemedText></View><Chevron />
             </Pressable>
             {divider}
-            <Pressable analyticsId="app_profile_settings.pressable.4" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/terms`); }} accessibilityRole="link" style={pressedRow}>
+            <Pressable analyticsId="app_profile_settings.pressable.4" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/terms?lang=${language}`); }} accessibilityRole="link" style={pressedRow}>
               <ThemedText type="smallBold" style={styles.navCopy}>{tr("이용약관")}</ThemedText><Chevron />
             </Pressable>
             {divider}
-            <Pressable analyticsId="app_profile_settings.pressable.5" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/privacy`); }} accessibilityRole="link" style={pressedRow}>
+            <Pressable analyticsId="app_profile_settings.pressable.5" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/privacy?lang=${language}`); }} accessibilityRole="link" style={pressedRow}>
               <ThemedText type="smallBold" style={styles.navCopy}>{tr("개인정보처리방침")}</ThemedText><Chevron />
             </Pressable>
             {adsSupported && !testAds && <>{divider}
