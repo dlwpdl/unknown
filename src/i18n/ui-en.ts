@@ -1291,6 +1291,7 @@ export const uiEnglish: Record<string, string> = {
   "대화 멤버": "Chat members",
   "멤버를 불러오지 못했어요.": "Couldn’t load members.",
   "다시 시도": "Try again",
+  "구독하기": "Subscribe",
   "표시할 멤버가 없어요.": "No members to show.",
   "멤버를 불러오는 중이에요.": "Loading members…",
   " (나)": " (you)",

@@ -68,6 +68,7 @@ test('PageHeader back leaves a direct entry for its fallback, follows history, o
 
 for (const [path, analyticsId, fallback] of [
   ['places/index.tsx', 'places.back', '/'],
+  ['events/index.tsx', 'ticketmaster.back', '/'],
   ['places/[id].tsx', 'places.detail.back', { pathname: '/places', params: { cityId: 'toronto' } }],
 ]) test(`${path} names its PageHeader back and fallback`, () => {
   const city = { id: 'toronto' };
@@ -76,7 +77,6 @@ for (const [path, analyticsId, fallback] of [
 
 for (const [path, analyticsId, fallback] of [
   ['meetup-create.tsx', 'meetup.create.back', '/(tabs)/meetups'],
-  ['events/index.tsx', 'ticketmaster.back', '/'],
   ['events/[id].tsx', 'ticketmaster.detail.back', '/events'],
 ]) {
   test(`${path} back action leaves a direct entry and preserves normal history and feedback`, () => {

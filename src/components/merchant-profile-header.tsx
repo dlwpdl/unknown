@@ -71,7 +71,8 @@ const styles = StyleSheet.create({
   link: { minHeight: 44, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 14, borderWidth: 1, borderRadius: 12 },
   banner: { width: '100%', aspectRatio: 1.18, maxHeight: 360, borderRadius: 14, overflow: 'hidden', justifyContent: 'center', alignItems: 'center' },
   identity: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
-  avatar: { width: 46, height: 46, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  // 이름(43pt)+분류 줄을 합친 높이에 맞춘 로고. 46pt는 큰 이름 옆에서 점처럼 보였다(QA dz-biz-logo).
+  avatar: { width: 72, height: 72, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   name: { flexGrow: 1, flexShrink: 1, flexBasis: 160, gap: 9 },
   businessName: { fontSize: 34, lineHeight: 43, letterSpacing: -1.6, fontWeight: '600' },
   ratings: { width: '100%' },

@@ -143,8 +143,8 @@ export function SavedFolderSheet({ editor, folders, busy, error, onClose, onCrea
   // The shared sheet slides up and closes by drag, backdrop or back (owner 2026-11-02: no popping in). It plays the close feedback itself.
   return <DragSheet visible={open} onClose={() => setOpen(false)} onDismissed={onClose} dismissible={!busy}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
-          <View style={styles.heading}><ThemedText type="sheetTitle" style={styles.grow}>{title}</ThemedText>
-            <SavedLibraryButton analyticsId="saved.editor.close" label={ko ? '닫기' : 'Close'} onPress={() => setOpen(false)} disabled={busy} /></View>
+          {/* 아래 완료 하나만 둔다. 닫기는 시트를 끌거나 바깥·뒤로·손잡이로(QA dz-two-close). */}
+          <View style={styles.heading}><ThemedText type="sheetTitle" accessibilityRole="header" style={styles.grow}>{title}</ThemedText></View>
           <ThemedText type="supporting" themeColor="textSecondary">{ko ? '폴더를 지워도 저장한 항목은 그대로 남아요.' : 'Deleting a folder keeps your saved items.'}</ThemedText>
           {(editor.kind === 'create' || editor.kind === 'rename') && <>
             <TextInput value={name} onChangeText={setName} maxLength={80} editable={!busy} autoFocus

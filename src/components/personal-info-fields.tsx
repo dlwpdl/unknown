@@ -21,6 +21,7 @@ export function PersonalInfoFields({ value, onChange, disabled = false, showCons
   const theme = useTheme(), clay = useClay();
   const { play } = useInteractionFeedback();
   const [touched, setTouched] = useState(false);
+  const [choseNone, setChoseNone] = useState(false);
   const error = validatePersonalInfo(value.fullName, value.dateOfBirth, value.gender);
   const age = !error && value.dateOfBirth ? ageOnDate(value.dateOfBirth) : null;
   const toggleConsent = () => { if (!disabled) { play('selection'); onChange({ ...value, accepted: !value.accepted }); } };
@@ -48,9 +49,10 @@ export function PersonalInfoFields({ value, onChange, disabled = false, showCons
       <ThemedText type="smallBold">{tr("성별 · 선택")}</ThemedText>
       <View accessibilityRole="radiogroup" accessibilityLabel={tr("성별")} style={styles.genderRow}>
         {GENDER_OPTIONS.map((option) => {
-          const selected = value.gender === option.value;
+          // 빈 값은 '안 고름'과 '선택 안 함'이 같은 값이라, '선택 안 함'은 이번에 직접 눌렀을 때만 채운다(QA dz-gender-chip).
+          const selected = option.value ? value.gender === option.value : choseNone && !value.gender;
           return <Pressable lens key={option.value || 'none'} analyticsId={`components_personal-info-fields.pressable.gender-${option.value || 'none'}`}
-            disabled={disabled} onPress={() => { play('selection'); onChange({ ...value, gender: option.value }); }} accessibilityRole="radio" aria-checked={selected}
+            disabled={disabled} onPress={() => { play('selection'); setChoseNone(!option.value); onChange({ ...value, gender: option.value }); }} accessibilityRole="radio" aria-checked={selected}
             accessibilityState={{ checked: selected, disabled }}
             style={({ pressed }) => [styles.genderOption, clay ? styles.genderClay : { borderColor: selected ? theme.accent : theme.line, backgroundColor: theme.card }, { opacity: disabled ? 0.55 : pressed ? 0.7 : 1 }]}>
             {clay && <ClayPillFill kind={selected ? 'on' : 'white'} />}
