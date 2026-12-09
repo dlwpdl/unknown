@@ -706,7 +706,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
       {serviceCard ? <Reanimated.View key={serviceCard.id} entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>
           <ServiceMapCard service={serviceCard} sub={serviceSub!} cityId={city.id} distance={discoveryDistanceKm({ latitude: serviceCard.lat!, longitude: serviceCard.lng! }, userLocation)}
-            onCompare={() => { setServiceId(null); showList('half'); }} onClose={() => setServiceId(null)} />
+            onCompare={() => { setServiceId(null); showList('half'); }} onClose={() => setServiceId(null)}
+            onProfile={() => router.push({ pathname: '/service/[id]', params: { id: serviceCard.id, sub: serviceSub! } })} />
       </Reanimated.View>
       : placeCardShown ? <Reanimated.View entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>

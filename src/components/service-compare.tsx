@@ -5,6 +5,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { SectionLabel, Tag } from '@/components/list-card';
 import { DragSheet } from '@/components/drag-sheet';
+import { GlingRatingIcon } from '@/components/merchant-rating-bar';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { SelectionChip } from '@/components/selection-chip';
 import { ServiceReceiptForm } from '@/components/service-receipt-form';
@@ -18,6 +19,7 @@ import { mapAppUrl } from '@/lib/discovery';
 import type { PostPin } from '@/lib/post-maps';
 import { SERVICE_MIDS, compareServices, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { loadServiceReviews } from '@/lib/merchant-reviews';
 import { loadServiceReceipts } from '@/lib/service-price-reports';
 import { supabase } from '@/lib/supabase';
 
@@ -207,8 +209,18 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
 }
 
 /** The card a service pin opens on the map, like a place card: where it is, a few of this sub's prices, and the way to the full compare. */
-export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onClose }: { service: CityService; sub: string; cityId: string; distance: number | null; onCompare: () => void; onClose: () => void }) {
-  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
+export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onProfile, onClose }: { service: CityService; sub: string; cityId: string; distance: number | null; onCompare: () => void; onProfile: () => void; onClose: () => void }) {
+  const theme = useTheme(), { tr, language, locale } = useLanguage(), { play } = useInteractionFeedback();
+  // Receipt-verified reviews only; no line until there is at least one (board 2026-12-09).
+  const [rating, setRating] = useState<{ id: string; average: number; count: number } | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadServiceReviews(supabase, { cityId, serviceId: service.id }).then(page => {
+      if (active && page && page.review_count > 0 && page.rating_average != null) setRating({ id: service.id, average: page.rating_average, count: page.review_count });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [cityId, service.id]);
+  const shown = rating?.id === service.id ? rating : null;
   const warn = () => play('warning');
   const prices = pricesIn(service, sub).slice().sort((a, b) => a.price - b.price);
   const site = service.bookingUrl ?? service.website;
@@ -226,6 +238,10 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onCl
         <ThemedText type="smallBold" themeColor="textSecondary">✕</ThemedText>
       </Pressable>
     </View>
+    {shown && <View style={mapCard.rating} accessible accessibilityLabel={tr('평균 {0}점, 10점 만점, 글링 {1}개 평가', shown.average.toFixed(1), shown.count)}>
+      <ThemedText type="smallBold"><GlingRatingIcon score={shown.average} />{' '}{shown.average.toFixed(1)}<ThemedText type="small" themeColor="textSecondary"> /10</ThemedText></ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">{tr('글링 {0}개 평가', shown.count.toLocaleString(locale))}</ThemedText>
+    </View>}
     {prices.length ? prices.slice(0, 3).map((price, index) => <View key={index} style={mapCard.priceRow}>
       <ThemedText type="small" numberOfLines={1} style={styles.flex}>{language === 'en' ? price.item : price.itemKo ?? price.item}</ThemedText>
       <ThemedText type="smallBold">{`${priceLabel(price)} ${unitLabel(price.unit, language)}`}</ThemedText>
@@ -237,10 +253,11 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onCl
       {site && button(tr('웹사이트 ↗'), () => open(site, warn))}
       {button('Google Maps ↗', () => open(maps, warn))}
     </View>
+    {button(tr('프로필 보기'), onProfile, false, 'button')}
   </View>;
 }
 const mapCard = StyleSheet.create({
-  body: { gap: 8 }, priceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  body: { gap: 8 }, rating: { flexDirection: 'row', alignItems: 'baseline', gap: 8 }, priceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   buttons: { flexDirection: 'row', gap: 8, paddingTop: 4 }, button: { flex: 1, minHeight: 37, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
 });
 
