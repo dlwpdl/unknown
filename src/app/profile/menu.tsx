@@ -67,7 +67,8 @@ export default function ProfileMenuScreen() {
                   {attention && <View style={[styles.manageDot, { backgroundColor: theme.accent, borderColor: theme.backgroundElement }]} />}
                 </View>
                 <ThemedText type="smallBold" style={styles.manageLabel}>{label}</ThemedText>
-                <ThemedText type="small" themeColor={attention ? undefined : 'textSecondary'} style={[styles.manageSub, attention && { color: theme.accent }]}>{sub}</ThemedText>
+                {/* One line in every cell so the four tiles read level; a long label shrinks a little instead of wrapping. */}
+                <ThemedText type="small" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} themeColor={attention ? undefined : 'textSecondary'} style={[styles.manageSub, attention && { color: theme.accent }]}>{sub}</ThemedText>
               </Pressable>
             ))}
           </View>

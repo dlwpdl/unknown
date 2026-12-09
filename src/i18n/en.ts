@@ -9,7 +9,7 @@ export const en: Translations = {
   },
   trust: {
     accessibilityLabel: (level) => `Level ${level} verification · ${level === 1 ? 'Social account checked' : level === 2 ? 'ID and selfie matched' : 'Trusted host'}`,
-    short: (level) => level === 1 ? 'Social account checked' : level === 2 ? 'ID verified' : 'Trusted host',
+    short: (level) => level === 1 ? 'Social verified' : level === 2 ? 'ID verified' : 'Trusted host',
   },
   tabs: { today: 'Home', meetups: 'Meetups', write: 'Write', map: 'Map', chat: 'Chats', profile: 'Profile', notifications: 'Notifications' },
   notifications: {
