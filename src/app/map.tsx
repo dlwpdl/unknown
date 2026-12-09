@@ -146,6 +146,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   const [statusFilter, setStatusFilter] = useState<MapPlaceStatus | null>(null);
   // 생활 서비스 (1.8.1): the service whose prices the sheet compares; null while the map shows places.
   const [serviceSub, setServiceSub] = useState<string | null>(null);
+  // The chosen service chip may sit past the screen edge when a kind opens on its busiest sub (QA svc-chip-offscreen).
+  const serviceRow = useRevealChip(`svc_${serviceSub}`, !reduced);
   // The last pressed category chip and a press count, so its icon plays its gesture once per press.
   const [bump, setBump] = useState({ id: '', n: 0 });
   const [moved, setMoved] = useState<{ bounds: DiscoveryBounds; zoom?: number } | null>(null), [region, setRegion] = useState<DiscoveryBounds | null>(null);
@@ -600,9 +602,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
   const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
-    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
-  const refineRow = (serviceSub || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
-    {serviceSub ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
+    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel, onLayout: serviceRow.chip(`svc_${id}`) });
+  const refineRow = (serviceSub || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" {...(serviceSub ? serviceRow.scroll : null)} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {serviceSub ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} onPicking={picking => setSheet(picking ? 'closed' : 'half')} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>
@@ -711,7 +713,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab }: { city: (typeof
         <LiveDock map={live.map!} demo={live.demo} now={now} onCompose={() => setLiveOpen({ kind: 'compose', session: Date.now() })} onReceived={requestId => setLiveOpen({ kind: 'received', requestId })} />
       </View>}
       <MapListSheet snap={cardShown ? 'closed' : sheet} positions={sheetStops} onSnap={snap => { if (snap !== 'closed') setMeetupsOnly(false); setSheet(snap); }} header={sheetHeader}>
-        {serviceSub ? <ServiceCompare key={serviceSub} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} />
+        {serviceSub ? <ServiceCompare key={serviceSub} cityId={city.id} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} />
         : <FlatList analyticsId="discovery.list" refreshing={false} onRefresh={() => { play('selection'); refresh(); }} onViewableItemsChanged={trackTranslationResults} viewabilityConfig={CONTENT_TRANSLATION_VIEWABILITY} data={listData} keyExtractor={item => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: 24 + Math.max(sheetStops[sheet] - sheetStops.full, 0) }]}
           ListHeaderComponent={pins.length !== items.length || limited || activePrices.length ? <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr('지도 {0}개 · 목록 {1}개', pins.length, items.length)}{limited ? tr(" · 500개까지 표시") : ''}{activePrices.length ? `\n${tr('가격 정보가 있는 곳만 보여요')}` : ''}</ThemedText> : undefined}

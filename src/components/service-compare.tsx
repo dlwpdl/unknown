@@ -12,6 +12,7 @@ import { ControlStyles } from '@/constants/design-system';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { SERVICE_MIDS, compareServices, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, type CityService, type ServicePrice, type ServiceSort } from '@/lib/city-services';
+import { meetupZone, zoneMonthDay } from '@/lib/chilling-date';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
@@ -22,12 +23,13 @@ export function firstServiceSub(services: CityService[], mid?: string) {
   return SERVICE_MIDS.filter(value => !mid || value.id === mid).flatMap(value => value.subs)
     .reduce<string | null>((best, sub) => (counts.get(sub.id) ?? 0) > (best ? counts.get(best) ?? 0 : 0) ? sub.id : best, null);
 }
-const monthDay = (value: string) => value.slice(5, 10);
 const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
 /** The 생활 서비스 sub-row's chips: its kinds, or one kind's subs behind a ‹ back chip. The map draws each one with its 3D chip, like the place sub-categories. */
-export function ServiceRefineChips({ services, sub, onSub, chip }: { services: CityService[]; sub: string; onSub: (sub: string) => void;
+export function ServiceRefineChips({ services, sub, onSub, onPicking, chip }: { services: CityService[]; sub: string; onSub: (sub: string) => void;
+  /** The ‹ back chip opened the kinds (true) or a kind was chosen (false), so the sheet below never shows a list the row has left. */
+  onPicking?: (picking: boolean) => void;
   chip: (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) => ReactNode }) {
   const { tr, language } = useLanguage(), { play } = useInteractionFeedback();
   const [picking, setPicking] = useState(false);
@@ -38,16 +40,18 @@ export function ServiceRefineChips({ services, sub, onSub, chip }: { services: C
   return <>
     {picking || !mid
       ? SERVICE_MIDS.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === mid?.id,
-        tap(() => { setPicking(false); if (value.id !== mid?.id) onSub(firstServiceSub(services, value.id)!); }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
-      : [chip(mid.id, `‹ ${name(mid)}`, false, tap(() => setPicking(true)), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
+        tap(() => { setPicking(false); onPicking?.(false); if (value.id !== mid?.id) onSub(firstServiceSub(services, value.id)!); }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
+      : [chip(mid.id, `‹ ${name(mid)}`, false, tap(() => { setPicking(true); onPicking?.(true); }), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
         ...mid.subs.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === sub,
           tap(() => onSub(value.id)), tr('{0}, {1}곳', name(value), counts.get(value.id))))]}
   </>;
 }
 
 /** The sheet body: one item's prices across the businesses of a service, as cards or a table. */
-export function ServiceCompare({ services, sub, bottomInset }: { services: CityService[]; sub: string; bottomInset: number }) {
+export function ServiceCompare({ cityId, services, sub, bottomInset }: { cityId: string; services: CityService[]; sub: string; bottomInset: number }) {
   const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
+  // A price checked on a Vancouver evening is already the next day in UTC (QA svc-date-utc), so the day follows the city's clock.
+  const monthDay = (value: string) => zoneMonthDay(value, meetupZone(null, cityId));
   const items = useMemo(() => serviceItems(services, sub), [services, sub]);
   const [chosen, setChosen] = useState<string | null>(null), [sort, setSort] = useState<ServiceSort>('price');
   const [view, setView] = useState<'list' | 'table'>('list'), [openId, setOpenId] = useState<string | null>(null), [menu, setMenu] = useState(false);
@@ -105,7 +109,8 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
   const fresh = result.priced.filter(row => !row.stale);
   // 가장 싸요 marks a real low: the first fresh price under 가격순, when there is something to be cheaper than.
   const cheapestId = sort === 'price' && fresh.length > 1 && fresh[0].price.price < fresh[1].price.price ? fresh[0].service.id : null;
-  const columns = items.slice(0, 4);
+  // Three columns fit a large phone: a fourth sat off screen, so a row priced only there read as all '–' (QA svc-table-dashes).
+  const columns = items.slice(0, 3);
   const option = (id: string, label: string, hint: string, selected: boolean, onPress: () => void) =>
     <Pressable key={id} analyticsId="discovery.mode" accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${label}, ${hint}`}
       onPress={() => { play('selection'); onPress(); setMenu(false); }}
@@ -156,7 +161,7 @@ export function ServiceCompare({ services, sub, bottomInset }: { services: CityS
       {option('table', tr('표'), tr('항목별 값을 한눈에'), view === 'table', () => setView('table'))}
     </DragSheet>
     {/* The order's rule always shows under its chips, so 추천순 never reads as a paid placement. */}
-    <ThemedText type="caption" themeColor="textSecondary">{sort === 'price' ? tr('고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음') : tr('가격·확정가·최근 확인을 60:25:15로 섞어요 · 광고 없음')}</ThemedText>
+    <ThemedText type="caption" themeColor="textSecondary">{sort === 'price' ? tr('고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음') : tr('가격, 확정 가격인지, 최근에 확인했는지 함께 봐요 · 광고 없음')}</ThemedText>
     {items.length > 0 && <ScrollView horizontal analyticsId="discovery.price" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemRow}>
       {items.map(item => pill(item.key, `${item.label}${sameLabel(item.label) ? ` (${unitLabel(item.unit, language)})` : ''} · ${tr('{0}곳', item.shops)}`, item.key === key, 'discovery.price',
         () => choose(item.key), tr('{0}, {1}, {2}곳 값 있음', item.label, unitLabel(item.unit, language), item.shops)))}
