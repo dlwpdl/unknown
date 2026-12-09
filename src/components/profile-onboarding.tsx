@@ -65,7 +65,7 @@ export function ProfileOnboarding({
   const initialNickname = existingProfile?.nickname ?? normalizedNickname(socialNickname) ?? generateNickname('ko');
   const [nickname, setNickname] = useState(initialNickname);
   const [cityId, setCityId] = useState(existingProfile?.city_id ?? 'vancouver');
-  const [photoUri, setPhotoUri] = useState<string | null>(existingProfile?.photoUri ?? socialPhoto);
+  const [photoUri, setPhotoUri] = useState<string | null>(existingProfile?.photoUri ?? null);
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
@@ -167,6 +167,17 @@ export function ProfileOnboarding({
           avatarPath,
           decodeBase64(photoBase64),
           { contentType: 'image/jpeg', upsert: true },
+        );
+        if (upload.error) throw upload.error;
+      } else if (photoUri && photoUri === socialPhoto) {
+        // The member chose their social photo: save a copy so posts show the same photo as the profile.
+        const response = await fetch(socialPhoto);
+        if (!response.ok) throw new Error('SOCIAL_PHOTO_UNAVAILABLE');
+        avatarPath = `${userId}/avatar.jpg`;
+        const upload = await supabase.storage.from('avatars').upload(
+          avatarPath,
+          await response.arrayBuffer(),
+          { contentType: response.headers.get('content-type') ?? 'image/jpeg', upsert: true },
         );
         if (upload.error) throw upload.error;
       }

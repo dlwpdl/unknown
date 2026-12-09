@@ -154,6 +154,8 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
   const [writeFabAside, setWriteFabAside] = useState(false);
   // 내려 읽는 동안에도 비켜 있다가 올리면 다시 나온다(QA B8·H42-3). 카테고리를 바꿔 목록이 저절로 움직일 때는 따라 숨지 않는다.
   const [writeFabAway, setWriteFabAway] = useState(false);
+  // The last values asked for, so the per-frame scroll handler stores only a change (a render's own copy can be a frame behind).
+  const writeFabShown = useRef({ aside: false, away: false });
   const writeFabTrack = useRef({ away: false, turn: 0 }), writeFabByHand = useRef(true);
   // 화면 둘러보기(I-home-03)가 짚는 버튼들. 둘러보는 동안엔 + 버튼이 비켜 있지 않고 늘 보인다.
   const [touring, setTouring] = useState(false);
@@ -239,7 +241,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
   const feedOffset = useRef(0);
   const [sortStuck, setSortStuck] = useState(false);
   const feedViewportHeight = useRef(0);
-  const placeWriteFab = () => setWriteFabAside(writeFabOverIntro({ introHeight: feedIntroHeight.current, offset: feedOffset.current, viewport: feedViewportHeight.current, bottom: (Platform.OS === 'ios' ? insets.bottom : 0) + Spacing.three, height: ControlMetrics.action }));
+  const placeWriteFab = () => { const aside = writeFabOverIntro({ introHeight: feedIntroHeight.current, offset: feedOffset.current, viewport: feedViewportHeight.current, bottom: (Platform.OS === 'ios' ? insets.bottom : 0) + Spacing.three, height: ControlMetrics.action }); if (aside !== writeFabShown.current.aside) setWriteFabAside(writeFabShown.current.aside = aside); };
   const glow = useScreenGlow(!meetupsOnly);
   const [listAt, setListAt] = useState({ x: 0, y: 0, top: 0 }); // 글 목록이 화면 왼쪽 위에서 떨어진 자리(안쪽 x·y + 목록 top)
   const scrollToResults = useRef(false);
@@ -335,7 +337,9 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
   }, [cancelFeedRequests, feedReady, refreshFeed]);
 
   const cityOpen = city.state === 'open';
-  const cityPosts = (meetupsOnly ? posts : pinJustPosted(posts, justPosted, viewerScope)).filter((p) => p.cityId === city.id && !hidden('listed_post', p.id, p.author.id));
+  // This screen is not compiled by the React Compiler, so without this the feed, tag and hashtag lists below were rebuilt on every render.
+  const cityPosts = useMemo(() => (meetupsOnly ? posts : pinJustPosted(posts, justPosted, viewerScope)).filter((p) => p.cityId === city.id && !hidden('listed_post', p.id, p.author.id)),
+    [meetupsOnly, posts, justPosted, viewerScope, city.id, hidden]);
   const feedData = useMemo(
     () =>
       cityOpen
@@ -1029,7 +1033,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
             if (stuck !== sortStuck) setSortStuck(stuck);
             placeWriteFab();
             writeFabTrack.current = writeFabByHand.current ? writeFabScroll(writeFabTrack.current, feedOffset.current) : { away: false, turn: feedOffset.current };
-            setWriteFabAway(writeFabTrack.current.away);
+            if (writeFabTrack.current.away !== writeFabShown.current.away) setWriteFabAway(writeFabShown.current.away = writeFabTrack.current.away);
           } : undefined}
           onScrollBeginDrag={() => { writeFabByHand.current = true; }}
           scrollEventThrottle={16}

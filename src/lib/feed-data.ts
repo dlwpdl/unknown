@@ -302,16 +302,30 @@ export function mapPublicFeed(
 // Members' photos on post cards (owner 2026-11-06 "사진 넣기"). The profiles and avatars rules already keep blocked members and guests out; those keep the first letter, as does any failed read.
 // A meetup post shows the host's separate meetup identity, so it never gets their account photo. A business post replaces the author in hydratePublicPosts, which drops this.
 const signedAvatars = new Map<string, SignedImage>();
+// Each next page asked for the same authors' photo paths again; what this viewer already read is kept for the same 55 minutes as the signed URLs.
+// Per client and per signed-in viewer like signedImagesByClient, so another account never reuses what the profiles rules let this one read.
+const avatarPathsByClient = new WeakMap<object, Map<string, { path: string | null; expiresAt: number }>>();
 export async function attachAuthorPhotos(client: SupabaseClient, posts: Post[]): Promise<Post[]> {
   try {
     const ids = [...new Set(posts.filter(post => !post.room).map(post => post.author.id))];
     if (!ids.length) return posts;
     // Guests may not read profiles, and that 401 reads as an expired session that opens the login sheet on launch.
-    if (!(await client.auth.getSession()).data.session) return posts;
-    // Optional decoration: the public web blocks this read, and postgrest's default retries held the whole feed for 7 seconds.
-    const profiles = await client.from('profiles').select('id,avatar_path').in('id', ids).retry(false);
-    if (profiles.error || !profiles.data) return posts;
-    const rows = profiles.data as { id: string; avatar_path: string | null }[], now = Date.now();
+    const session = (await client.auth.getSession()).data.session;
+    if (!session) return posts;
+    const known = avatarPathsByClient.get(client) ?? new Map<string, { path: string | null; expiresAt: number }>(), now = Date.now();
+    avatarPathsByClient.set(client, known);
+    const cacheKey = (id: string) => `${session.user.id}:${id}`;
+    // The viewer's own row is always read so a photo they just changed shows on their next post.
+    const unknown = ids.filter(id => id === session.user.id || (known.get(cacheKey(id))?.expiresAt ?? 0) <= now);
+    if (unknown.length) {
+      // Optional decoration: the public web blocks this read, and postgrest's default retries held the whole feed for 7 seconds.
+      const profiles = await client.from('profiles').select('id,avatar_path').in('id', unknown).retry(false);
+      if (profiles.error || !profiles.data) return posts;
+      // An author the rules did not return (blocked, removed) is remembered as no photo, as the first letter shows today.
+      const read = new Map((profiles.data as { id: string; avatar_path: string | null }[]).map(row => [row.id, row.avatar_path]));
+      for (const id of unknown) known.set(cacheKey(id), { path: read.get(id) ?? null, expiresAt: now + 55 * 60_000 });
+    }
+    const rows = ids.map(id => ({ id, avatar_path: known.get(cacheKey(id))?.path ?? null }));
     const missing = [...new Set(rows.flatMap(row => row.avatar_path ? [row.avatar_path] : []))].filter(path => (signedAvatars.get(path)?.expiresAt ?? 0) <= now);
     if (missing.length) {
       const signed = await client.storage.from('avatars').createSignedUrls(missing, 3600);
@@ -326,10 +340,14 @@ export async function hydratePublicPosts(client: SupabaseClient, posts: Post[], 
   if (!posts.length) return [];
   if (posts.length > 50) throw new Error('BUSINESS_IDENTITY_READ_FAILED');
   const ids = [...new Set(posts.map(post => post.id))];
+  // Author photos are read beside the images instead of after them; each post keeps only its avatarUrl from that read.
   const [images, response] = await Promise.all([
-    Promise.all([attachSignedPostImages(client, posts, viewerScope), loadListingDetails(client, posts)])
-      .then(([signed, details]) => details.size ? signed.map(post => details.has(post.id) ? { ...post, ...details.get(post.id) } : post) : signed)
-      .then(hydrated => attachAuthorPhotos(client, hydrated)),
+    Promise.all([attachSignedPostImages(client, posts, viewerScope), loadListingDetails(client, posts), attachAuthorPhotos(client, posts)])
+      .then(([signed, details, photos]) => signed.map((post, index) => {
+        // attachAuthorPhotos hands back the same post object unless it added a photo.
+        const withDetails = details.has(post.id) ? { ...post, ...details.get(post.id) } : post;
+        return photos[index] === posts[index] ? withDetails : { ...withDetails, author: { ...withDetails.author, avatarUrl: photos[index].author.avatarUrl } };
+      })),
     client.rpc('get_public_post_businesses', { p_post_ids: ids }),
   ]);
   // Before this additive migration there are no explicitly attributed business posts.
