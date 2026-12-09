@@ -5367,7 +5367,7 @@ export const uiEnglish: Record<string, string> = {
   "비즈니스마다 카드로": "A card for each business",
   "항목별 값을 한눈에": "Every item's price at a glance",
   "고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음": "Cheapest first for the chosen item · fixed prices before “from” · no ads",
-  "가격·확정가·최근 확인을 60:25:15로 섞어요 · 광고 없음": "Price, fixed price and recent check weighted 60:25:15 · no ads",
+  "가격, 확정 가격인지, 최근에 확인했는지 함께 봐요 · 광고 없음": "Looks at price, whether it is fixed and how recently it was checked · no ads",
   "가격 범위, 최저 {0}, 중간 {1}, 최고 {2}, {3}곳": "Price range, low {0}, median {1}, high {2}, {3} businesses",
   "가격 범위 · {0}곳": "Price range · {0} businesses",
   "중간": "Median",

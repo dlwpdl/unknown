@@ -172,6 +172,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const [statusFilter, setStatusFilter] = useState<MapPlaceStatus | null>(null);
   // 생활 서비스 (1.8.1): the service whose prices the sheet compares; null while the map shows places.
   const [servicesOpen, setServicesOpen] = useState(false), [serviceSub, setServiceSub] = useState<string | null>(null), [serviceId, setServiceId] = useState<string | null>(null);
+  // The chosen service chip may sit past the screen edge when a kind opens on its busiest sub (QA svc-chip-offscreen).
+  const serviceRow = useRevealChip(`svc_${serviceSub}`, !reduced);
   // The last pressed category chip and a press count, so its icon plays its gesture once per press.
   const [bump, setBump] = useState({ id: '', n: 0 });
   const [moved, setMoved] = useState<{ bounds: DiscoveryBounds; zoom?: number } | null>(null), [region, setRegion] = useState<DiscoveryBounds | null>(null);
@@ -643,9 +645,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
   const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
-    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel });
-  const refineRow = (servicesOpen || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
-    {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
+    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel, onLayout: serviceRow.chip(`svc_${id}`) });
+  const refineRow = (servicesOpen || subcategoryOptions.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" {...(serviceSub ? serviceRow.scroll : null)} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} onPicking={picking => setSheet(picking ? 'closed' : 'half')} chip={serviceChip} /> : subcategoryOptions.map(subcategoryChip)}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>
