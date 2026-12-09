@@ -113,9 +113,12 @@ test('same-day schedules show the date once and zones read as names, not IANA id
   assert.equal(chillingTimezoneLabel({ eventKind: 'once' }, 'ko-KR'), null);
 });
 
-test('the zone name carries no season, so a December meetup never reads as daylight or standard time', () => {
-  const zone = (startsAt) => chillingTimezoneLabel({ eventKind: 'once', startsAt, timezone: 'America/Vancouver' }, 'en-CA');
-  for (const at of ['2026-12-26T21:00:00Z', '2026-07-12T21:00:00Z']) assert.doesNotMatch(zone(at), /Daylight|Standard/);
+test('zone names never call a December meetup daylight time', () => {
+  for (const startsAt of ['2026-12-26T17:30:00Z', '2026-07-01T17:30:00Z']) {
+    const room = { eventKind: 'once', startsAt, timezone: 'America/Vancouver' };
+    assert.equal(chillingTimezoneLabel(room, 'en-CA'), 'Pacific Time');
+    assert.doesNotMatch(chillingTimezoneLabel(room, 'ko-KR'), /하계|표준시/);
+  }
 });
 
 test('moving a start keeps the chosen duration and leaves an unreadable schedule for validation', () => {

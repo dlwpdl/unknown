@@ -1,16 +1,14 @@
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Animated, Easing, Platform, View, type ViewProps } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Animated, Easing, Platform, type ViewProps } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { TabBarHeight } from '@/constants/theme';
+import { TabBarFade } from '@/components/tab-bar-fade';
 import { useTheme } from '@/hooks/use-theme';
 
-/** barScrim fades the list out under the floating tab bar; the map tab turns it off. */
-export function TabContent({ style, children, barScrim = true, ...props }: ViewProps & { barScrim?: boolean }) {
+/** fade: false for a screen that draws its own bottom (the map). */
+export function TabContent({ style, children, fade = true, ...props }: ViewProps & { fade?: boolean }) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(1));
   const [moving, setMoving] = useState(false);
@@ -41,10 +39,5 @@ export function TabContent({ style, children, barScrim = true, ...props }: ViewP
       opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
     },
-  ]}>
-    {children}
-    {/* iOS draws the floating bar as see-through glass we cannot tint, so card text showed through it (dark worst). Fade the screen colour in just above the bar. */}
-    {barScrim && Platform.OS === 'ios' && <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: insets.bottom + TabBarHeight + 28,
-      backgroundImage: `linear-gradient(to bottom, ${theme.background}00 0%, ${theme.background}E6 30%, ${theme.background} 100%)` }} />}
-  </Animated.View>;
+  ]}>{children}{fade && <TabBarFade />}</Animated.View>;
 }

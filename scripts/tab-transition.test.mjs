@@ -17,6 +17,7 @@ test('tab transitions finish on interruption and respect system reduced motion a
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === 'react') return { useCallback: fn => fn, useRef: current => { refs.push({ current }); return refs.at(-1); }, useState: initial => [typeof initial === 'function' ? initial() : initial, next => moving.push(next)] };
       if (name === 'expo-router') return { useFocusEffect: fn => { focus = fn; }, useNavigation: () => ({ getState: () => ({ index: 0, routes: [{ key: shown }] }) }) };
+      if (name === '@/components/tab-bar-fade') return { TabBarFade: 'TabBarFade' };
       if (name === '@/hooks/use-theme') return { useTheme: () => ({ background: '#fff' }) };
       if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 34 }) };
       if (name === '@/constants/theme') return { TabBarHeight: 49 };

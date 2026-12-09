@@ -3,7 +3,7 @@ import { GlingLoader } from '@/components/gling-loader';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from 'expo-router';
-import { Alert, Animated, AppState, DeviceEventEmitter, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, StyleSheet, TextInput, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Alert, Animated, AppState, DeviceEventEmitter, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, StyleSheet, TextInput, useWindowDimensions, View, type HostInstance, type ScrollViewInstance } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { requestPushPrompt } from '@/lib/push-prompt';
 import { SymbolView } from '@/components/symbol-view';
@@ -113,15 +113,16 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
   const showAnswer = () => requestAnimationFrame(() => requestAnimationFrame(() => { if (answerFocused.current) scroll.current?.scrollToEnd({ animated: !reducedMotion }); }));
   // The first time the form shows, the answer card is brought above the fixed bar instead of peeking out under it (QA I-meet-07).
   const revealed = useRef(false);
-  // Where the scroll area and the meetup title sit, so the first scroll never stops in the middle of the title (QA apply-title-clipped).
-  const frame = useRef({ viewport: 0, meetY: 0, titleY: 0, titleHeight: 0 });
-  const revealAnswer = (_width?: number, contentHeight?: number) => {
-    if (revealed.current || (view !== 'form' && view !== 'noprofile')) return;
-    revealed.current = true;
-    const { viewport, meetY, titleY, titleHeight } = frame.current, top = Spacing.one + meetY + titleY, end = (contentHeight ?? 0) - viewport;
-    // Ending inside the title would hide its first line under the bar: start at the title instead, the answer card is still on screen.
-    if (viewport > 0 && contentHeight && end > top && end < top + titleHeight) scroll.current?.scrollTo({ y: top, animated: false });
-    else scroll.current?.scrollToEnd({ animated: false });
+  // It stops where the meetup card's top is still in view, so the chips and title are never cut by the header (QA apply-title-clipped).
+  const viewport = useRef(0), meetRef = useRef<HostInstance>(null);
+  const revealAnswer = (_: number, height: number) => {
+    if (revealed.current || (view !== 'form' && view !== 'noprofile')) return; revealed.current = true;
+    requestAnimationFrame(() => {
+      const inner = scroll.current?.getInnerViewRef();
+      if (!inner || !meetRef.current) { scroll.current?.scrollToEnd({ animated: false }); return; }
+      meetRef.current.measureLayout(inner, (_x, top) => scroll.current?.scrollTo({ y: Math.max(0, Math.min(height - viewport.current, top)), animated: false }),
+        () => scroll.current?.scrollToEnd({ animated: false }));
+    });
   };
   useEffect(() => {
     // iOS announces the keyboard before it rises; Android only once it is up.
@@ -271,9 +272,9 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
     const room = post!.room!, host = post!.author.nickname;
     // With a fee the fourth cell shows it (and its due date over the fee note) instead of the age; those lines stay under the cells.
     const notes = room.fee ? [room.fee.dueOn ? room.fee.note : '', `${recommendedAgeLabel(room, appLocale)}${room.recommendedAgeMin != null ? ` · ${tr('나이가 달라도 신청할 수 있어요')}` : ''}`].filter(Boolean) : [];
-    return <View style={styles.meet} onLayout={event => { frame.current.meetY = event.nativeEvent.layout.y; }}>
+    return <View ref={meetRef} style={styles.meet}>
       <MeetupChips post={post!} hideOpen />
-      <ThemedText accessibilityRole="header" style={Typography.sheetTitle} onLayout={event => { frame.current.titleY = event.nativeEvent.layout.y; frame.current.titleHeight = event.nativeEvent.layout.height; }}>{post!.title}</ThemedText>
+      <ThemedText accessibilityRole="header" style={Typography.sheetTitle}>{post!.title}</ThemedText>
       <View style={styles.host}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.hostAvatar, !clay && { backgroundColor: theme.backgroundSelected }]}>{clay && <ClayCoinFill />}<ThemedText type="smallBold">{[...host][0]}</ThemedText></View>
         <ThemedText type="smallBold" style={styles.flexShrink}>{host}</ThemedText>
@@ -400,7 +401,7 @@ function JoinForm({ postId, code = null }: { postId: string; code?: string | nul
       <ThemedText accessibilityRole="header" style={[Typography.menu, styles.headTitle]}>{tr("참여 신청")}</ThemedText><View style={styles.headSide} />
     </View>
     <KeyboardAvoidingView style={styles.fill} behavior="padding">
-      <ScrollView ref={scroll} onLayout={event => { frame.current.viewport = event.nativeEvent.layout.height; showAnswer(); }} onContentSizeChange={revealAnswer} analyticsId="app_meetup-join.scrollview.1" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, view === 'loading' && styles.loading]}
+      <ScrollView ref={scroll} onLayout={event => { viewport.current = event.nativeEvent.layout.height; showAnswer(); }} onContentSizeChange={revealAnswer} analyticsId="app_meetup-join.scrollview.1" keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, view === 'loading' && styles.loading]}
         refreshControl={pullable ? <RefreshControl refreshing={false} tintColor={theme.accent} onRefresh={() => { play('selection'); reload(); }} /> : undefined}>
         {view === 'loading' ? <GlingLoader color={theme.accent} accessibilityLabel={tr("신청 정보 불러오는 중")} />
             : view === 'failed' ? <StateCard kind="error" title={tr("신청 정보를 불러오지 못했어요")} body={tr(error)} actionLabel={tr("다시 불러오기")} onAction={reload} />

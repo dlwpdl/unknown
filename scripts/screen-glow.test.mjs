@@ -94,8 +94,6 @@ test('meetups, chat and notifications carry the same light, the map and the shar
     assert.doesNotMatch(code, /styles\.(head|headRow|header)\b[^\n]*backgroundColor: theme\.background/, `${file}: the title row lets the light through`);
     assert.doesNotMatch(code, /<SafeAreaView[^>]*backgroundColor: theme\.background/, `${file}: nothing opaque over the light`);
   }
-  assert.doesNotMatch(source('components/tab-content.tsx'), /glow/i, 'the base every tab shares is untouched');
-  // Its one gradient is the fade under the floating tab bar, not a light.
-  assert.equal(source('components/tab-content.tsx').match(/backgroundImage/g)?.length, 1, 'only the tab bar fade draws a gradient');
+  assert.doesNotMatch(source('components/tab-content.tsx'), /glow|backgroundImage/i, 'the base every tab shares is untouched');
   assert.doesNotMatch(source('app/map.tsx'), /useScreenGlow/, 'the map covers the screen, so it stays without the light');
 });

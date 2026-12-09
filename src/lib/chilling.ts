@@ -106,21 +106,20 @@ export function chillingSchedule(room: ChillingSchedule, locale = getLocale()): 
   } catch { return missing; }
 }
 
-// Readable zone name ("태평양 표준시") instead of the raw IANA id shown to members.
+// Readable zone name ("미 태평양 시간") instead of the raw IANA id shown to members.
+// The generic name never says daylight or standard: phones named a December B.C. meetup "Pacific Daylight Time" (QA tz-daylight), and since tz 2026b B.C. keeps one clock all year anyway.
 export function chillingTimezoneLabel(room: ChillingSchedule, locale = getLocale()): string | null {
-  const zone = room.timezone;
-  if (!zone) return null;
+  if (!room.timezone) return null;
+  const timeZone = room.timezone;
   try {
     const at = room.startsAt ? new Date(room.startsAt) : new Date();
-    // Hermes on iOS tags only the first word of a multi-word zone name ("미 태평양 하계 표준시" → "미"); the zone comes last, so keep the tail.
-    const name = (timeZoneName: 'long' | 'longGeneric') => {
-      const parts = new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName }).formatToParts(at);
-      const index = parts.findIndex(part => part.type === 'timeZoneName');
-      return index < 0 ? zone : parts.slice(index).map(part => part.value).join('').trim();
-    };
-    // BC has kept UTC-7 all year since 2026-11-01, so seasonal names ("Pacific Daylight Time" in December) read wrong; the season-free name is always true.
-    try { return name('longGeneric'); } catch { return name('long'); }
-  } catch { return zone; }
+    const format = (timeZoneName: 'longGeneric' | 'long') => new Intl.DateTimeFormat(locale, { timeZone, timeZoneName }).formatToParts(at);
+    let parts: Intl.DateTimeFormatPart[];
+    try { parts = format('longGeneric'); } catch { parts = format('long'); } // an engine without generic names still gets a name
+    // Hermes on iOS tags only the first word of a multi-word zone name ("미 태평양 시간" → "미"); the zone comes last, so keep the tail.
+    const index = parts.findIndex(part => part.type === 'timeZoneName');
+    return index < 0 ? room.timezone : parts.slice(index).map(part => part.value).join('').trim();
+  } catch { return room.timezone; }
 }
 
 export function recommendedAgeLabel(room: ChillingSchedule, locale = getLocale()): string {

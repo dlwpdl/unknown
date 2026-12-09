@@ -153,13 +153,14 @@ function NotificationSettings({ userId, cityName }: { userId: string; cityName: 
 function CategoryRow({ label, description, push, dimmed, locked, disabled, onPush }: { label: string; description?: string; push: boolean; dimmed: boolean; locked: boolean; disabled: boolean; onPush: (next: boolean) => void }) {
   const { tr } = useLanguage();
   const { play } = useInteractionFeedback();
-  return <View style={[styles.row, dimmed && styles.dimmed]}>
+  // Push off greys the labels but keeps them readable; only the switch fades (QA dz-notif-faint).
+  return <View style={styles.row}>
     <View style={styles.label}>
-      <ThemedText type="smallBold">{label}</ThemedText>
+      <ThemedText type="smallBold" themeColor={dimmed ? 'textSecondary' : undefined}>{label}</ThemedText>
       {description && <ThemedText type="small" themeColor="textSecondary">{description}</ThemedText>}
     </View>
     {locked ? <ThemedText type="small" themeColor="textSecondary">{tr("항상 켜짐")}</ThemedText>
-      : <Switch analyticsId="app_profile_notifications.switch.1" accessibilityLabel={tr("{0} 푸시 알림", label)} hitSlop={{ top: 8, bottom: 8 }} style={styles.switch}
+      : <Switch analyticsId="app_profile_notifications.switch.1" accessibilityLabel={tr("{0} 푸시 알림", label)} hitSlop={{ top: 8, bottom: 8 }} style={[styles.switch, dimmed && styles.dimmed]}
         value={push} disabled={disabled} accessibilityState={{ checked: push, disabled }} onValueChange={next => { play('selection'); onPush(next); }} />}
   </View>;
 }
@@ -181,8 +182,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 56, paddingVertical: Spacing.two },
   switch: { minHeight: Platform.OS === 'web' ? 44 : undefined, minWidth: 44 },
   label: { flex: 1, minWidth: 0 }, note: { paddingBottom: Spacing.two }, button: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  // Off still reads as off, but the labels stay legible (0.45 left grey-on-grey text, QA 2026-12-09).
-  group: { gap: Spacing.two }, dimmed: { opacity: 0.7 },
+  group: { gap: Spacing.two }, dimmed: { opacity: 0.45 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   clayCard: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 10, padding: Spacing.three, fontSize: 16 },
