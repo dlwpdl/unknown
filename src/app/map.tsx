@@ -488,6 +488,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       play('warning'); setLocationError(error instanceof Error && error.message === 'PERMISSION' ? LOCATION_OFF : "현재 위치를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
     } finally { if (timer) clearTimeout(timer); if (revision === locationRevision.current) setLocating(false); }
   };
+  // Opening the list from its own buttons asks for location once, as the full-screen list did; a category tap leaves the list where it is (owner 2026-12-06 lag).
+  const showList = (snap: SheetSnap) => { play('selection'); setMeetupsOnly(false); setSelectedId(null); setSheet(snap); if (!userLocation) void locate(); };
   // Service pins open around the member, close enough to show the nearest few (owner 2026-12-09 "내위치에서 가장가까운곳 주변으로 먼저").
   // An already allowed location is read without asking; otherwise the map recentres on the pins' middle (same zoom) as before.
   useEffect(() => {
@@ -498,8 +500,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     Location.getForegroundPermissionsAsync().then(({ granted }) => { if (active && granted) void locate(); }, () => {});
     return () => { active = false; };
   }, [serviceMarkers, userLocation]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Opening the list from its own buttons asks for location once, as the full-screen list did; a category tap leaves the list where it is (owner 2026-12-06 lag).
-  const showList = (snap: SheetSnap) => { play('selection'); setMeetupsOnly(false); setSelectedId(null); setSheet(snap); if (!userLocation) void locate(); };
   const showMap = () => { play('selection'); setSheet('closed'); };
   const toggleFilter = (value: DiscoveryFilter) => {
     setMeetupsOnly(false); setServiceSub(null);
