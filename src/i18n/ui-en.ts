@@ -4042,7 +4042,6 @@ export const uiEnglish: Record<string, string> = {
   "가입하면 이 초대가 바로 연결돼요.": "Sign up and this invite links up right away.",
   "가입하고 연결하기": "Sign up",
   "홈으로": "Back to home",
-  "이웃 글 보러 가기": "See neighbours’ posts",
   "글링 초대": "Gling invite",
   "친구가 글링에 초대했어요": "A friend invited you to Gling",
   "앱을 설치하고 아래 '앱에서 열기'를 눌러 주세요. 그다음 가입하면 초대가 바로 연결돼요.": "Install the app, then tap 'Open in app' below. Your invite links as soon as you sign up.",
