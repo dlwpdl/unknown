@@ -87,7 +87,7 @@ test('a late GPS completion cannot override a chosen pin or a backgrounded scree
   }
 });
 
-test('Top 25 merges only visible recommendations before filtering and keeps the 500-row bound', () => {
+test('Top 25 merges only visible recommendations before filtering and keeps the 5,000-row bound', () => {
   const start = source.indexOf('  const publicItems = '), end = source.indexOf('  const pins = ', start);
   assert.ok(start > 0 && end > start, 'the map needs a privacy-filtered Top 25 merge');
   const pick = { id: 'park', cityId: 'vancouver', title: '공원', label: '공개 장소', category: 'nature', latitude: 49.28, longitude: -123.12, reason: '선정 이유', sourceUrl: 'https://example.org/park', postIds: ['hidden-post'] };
@@ -108,9 +108,9 @@ test('Top 25 merges only visible recommendations before filtering and keeps the 
   context.days = [];
   context.hidden = () => false;
   context.selectedFilters = [];
-  context.current.items = Array.from({ length: 500 }, (_, i) => ({ ...item, id: `post:${i}`, sourceId: String(i), category: 'used', post: { ...item.post, id: String(i), kind: 'listing', listingStatus: 'open', expiresAt: '2099-01-01T00:00:00Z' } }));
+  context.current.items = Array.from({ length: 5000 }, (_, i) => ({ ...item, id: `post:${i}`, sourceId: String(i), category: 'used', post: { ...item.post, id: String(i), kind: 'listing', listingStatus: 'open', expiresAt: '2099-01-01T00:00:00Z' } }));
   const bounded = exports.run();
-  assert.equal(bounded.items.length, 500);
+  assert.equal(bounded.items.length, 5000);
   assert.equal(bounded.limited, true);
 });
 
