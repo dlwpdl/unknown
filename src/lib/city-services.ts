@@ -7,6 +7,8 @@ export type ServicePriceType = 'fixed' | 'from' | 'range' | 'hourly';
 export type ServicePrice = {
   item: string; itemKo?: string; sub?: string; price: number; max?: number; type: ServicePriceType; unit: string;
   tax?: 'included' | 'extra'; source?: 'post'; sourceUrl: string; observedAt: string;
+  /** The business only lists a two-week rate: `price` is that rate × 26 ÷ 12 so it compares per month (owner 2026-12-08). */
+  biweekly?: number;
 };
 export type CityService = {
   id: string; name: string; mid: string; subs: string[]; address?: string; area?: string; website?: string; bookingUrl?: string;
@@ -150,7 +152,7 @@ const UNITS: Record<string, [string, string]> = {
   per_lesson: ['1회 레슨', 'per lesson'], per_class: ['1회 수업', 'per class'], per_hour: ['시간당', 'per hour'], per_half_hour: ['30분', 'per 30 min'],
   per_month: ['한 달', 'per month'], per_year: ['1년', 'per year'], per_term: ['한 학기', 'per term'], per_day: ['하루', 'per day'], per_night: ['1박', 'per night'],
   per_lb: ['파운드당', 'per lb'], per_item: ['개당', 'per item'], per_room: ['방 하나', 'per room'], per_person: ['1인', 'per person'], per_pack: ['묶음', 'per pack'],
-  per_load: ['1회 분량', 'per load'], per_drop_in: ['1회 입장', 'per drop-in'],
+  per_load: ['1회 분량', 'per load'], per_drop_in: ['1회 입장', 'per drop-in'], per_sqft: ['제곱피트당', 'per sq ft'], per_linear_ft: ['길이 1피트당', 'per linear ft'],
 };
 /** `per_hour (2 movers + truck)` → `시간당 · 2 movers + truck`. */
 export function unitLabel(unit: string, language: 'ko' | 'en') {
@@ -159,9 +161,9 @@ export function unitLabel(unit: string, language: 'ko' | 'en') {
   return match?.[2] ? `${base} · ${match[2]}` : base;
 }
 // Thousands get commas: $1,200, $1,234.50.
-const dollars = (value: number) => `$${(Number.isInteger(value) ? String(value) : value.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+export const dollars = (value: number) => `$${(Number.isInteger(value) ? String(value) : value.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 /** $40, $40 ~ (a starting price), $40–60; the unit line says 시간당. */
 export function priceLabel(price: ServicePrice) {
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
-  return dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
+  return (price.biweekly ? '≈' : '') + dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
 }
