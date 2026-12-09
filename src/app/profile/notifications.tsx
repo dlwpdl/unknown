@@ -181,7 +181,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 56, paddingVertical: Spacing.two },
   switch: { minHeight: Platform.OS === 'web' ? 44 : undefined, minWidth: 44 },
   label: { flex: 1, minWidth: 0 }, note: { paddingBottom: Spacing.two }, button: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
-  group: { gap: Spacing.two }, dimmed: { opacity: 0.45 },
+  // Off still reads as off, but the labels stay legible (0.45 left grey-on-grey text, QA 2026-12-09).
+  group: { gap: Spacing.two }, dimmed: { opacity: 0.7 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   clayCard: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 10, padding: Spacing.three, fontSize: 16 },

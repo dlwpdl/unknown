@@ -14,13 +14,15 @@ test('tab transitions finish on interruption and respect system reduced motion a
     // Blurring while the tab bar still shows this tab means a screen was pushed over it; another key means another tab.
     const leaveForTab = () => { shown = 'other-tab'; }, cameBack = () => { shown = 'this-tab'; };
     vm.runInNewContext(source, { exports, setTimeout: fn => timers.push(fn), clearTimeout: id => { timers[id - 1] = null; }, require(name) {
-      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+      if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === 'react') return { useCallback: fn => fn, useRef: current => { refs.push({ current }); return refs.at(-1); }, useState: initial => [typeof initial === 'function' ? initial() : initial, next => moving.push(next)] };
       if (name === 'expo-router') return { useFocusEffect: fn => { focus = fn; }, useNavigation: () => ({ getState: () => ({ index: 0, routes: [{ key: shown }] }) }) };
       if (name === '@/hooks/use-theme') return { useTheme: () => ({ background: '#fff' }) };
+      if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 34 }) };
+      if (name === '@/constants/theme') return { TabBarHeight: 49 };
       if (name === 'react-native-reanimated') return { useReducedMotion: () => reducedMotion };
       if (name === 'react-native') return {
-        Platform: { OS: os }, Easing: { out: value => value, quad: 'quad' },
+        Platform: { OS: os }, View: 'View', Easing: { out: value => value, quad: 'quad' },
         Animated: { View: 'View', Value: class {
           setValue(value) { values.push(value); }
           interpolate(value) { return value; }
