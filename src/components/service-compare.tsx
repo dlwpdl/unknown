@@ -25,28 +25,24 @@ import { supabase } from '@/lib/supabase';
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
 export const serviceMidOf = (sub: string) => SERVICE_MIDS.find(mid => mid.subs.some(value => value.id === sub));
 /** The busiest sub of a mid (or of the whole city), where the compare opens. */
-export function firstServiceSub(services: CityService[], mid?: string) {
-  const counts = serviceCounts(services);
-  return SERVICE_MIDS.filter(value => !mid || value.id === mid).flatMap(value => value.subs)
-    .reduce<string | null>((best, sub) => (counts.get(sub.id) ?? 0) > (best ? counts.get(best) ?? 0 : 0) ? sub.id : best, null);
-}
 const monthDay = (value: string) => value.slice(5, 10);
 const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
 /** The 생활 서비스 sub-row's chips: its kinds, or one kind's subs behind a ‹ back chip. The map draws each one with its 3D chip, like the place sub-categories. */
-export function ServiceRefineChips({ services, sub, onSub, chip }: { services: CityService[]; sub: string; onSub: (sub: string) => void;
+export function ServiceRefineChips({ services, sub, onSub, chip }: { services: CityService[]; sub: string | null; onSub: (sub: string | null) => void;
   chip: (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) => ReactNode }) {
   const { tr, language } = useLanguage(), { play } = useInteractionFeedback();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(false), [chosenMid, setChosenMid] = useState<string | null>(null);
   const counts = useMemo(() => serviceCounts(services), [services]);
-  const mid = serviceMidOf(sub);
+  // A kind opens its services with none picked, so nothing is chosen for the member (owner 2026-12-09).
+  const mid = sub ? serviceMidOf(sub) : SERVICE_MIDS.find(value => value.id === chosenMid);
   const name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
   const tap = (onPress: () => void) => () => { play('selection'); onPress(); };
   return <>
     {picking || !mid
       ? SERVICE_MIDS.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === mid?.id,
-        tap(() => { setPicking(false); if (value.id !== mid?.id) onSub(firstServiceSub(services, value.id)!); }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
+        tap(() => { setPicking(false); if (value.id !== mid?.id) { setChosenMid(value.id); onSub(null); } }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
       : [chip(mid.id, `‹ ${name(mid)}`, false, tap(() => setPicking(true)), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
         ...mid.subs.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === sub,
           tap(() => onSub(value.id)), tr('{0}, {1}곳', name(value), counts.get(value.id))))]}
