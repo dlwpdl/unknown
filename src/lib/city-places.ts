@@ -279,7 +279,22 @@ export function placeMatchesQuery(place: Pick<CityPlace, 'name' | 'address' | 's
   return squash(`${place.name} ${place.address}`).includes(squash(query)) || koreanNameMatches(place.searchNames, query);
 }
 
+// Built once per city and catalog revision: the map, today and place screens ask for the same list (up to 5,000 places) on every render.
+// Each caller gets its own array copy, so sorting a result never changes the next caller's list.
+const built = new Map<string, CityPlace[]>();
+let builtRevision = -1;
+function remembered(key: string, build: () => CityPlace[]): CityPlace[] {
+  if (builtRevision !== revision) { built.clear(); builtRevision = revision; }
+  let value = built.get(key);
+  if (!value) built.set(key, value = build());
+  return value.slice();
+}
+
 export function getCityPlaces(cityId: string, category: PlaceCategory = 'all'): CityPlace[] {
+  return remembered(`places:${cityId}:${category}`, () => buildCityPlaces(cityId, category));
+}
+
+function buildCityPlaces(cityId: string, category: PlaceCategory): CityPlace[] {
   if (!CITIES.some(city => city.id === cityId)) throw new Error('INVALID_PLACE_CITY');
   if (!['all', 'food', 'cafe', 'places'].includes(category)) throw new Error('INVALID_PLACE_CATEGORY');
   const city = catalog.cities[cityId];
@@ -313,6 +328,10 @@ export function getCityRecommendations(cityId: string, category: PlaceCategory =
 
 // Keep all admitted map destinations even when the displayed Top list is capped.
 export function getCityDiscoveryPlaces(cityId: string): CityPlace[] {
+  return remembered(`discovery:${cityId}`, () => buildCityDiscoveryPlaces(cityId));
+}
+
+function buildCityDiscoveryPlaces(cityId: string): CityPlace[] {
   const places = getCityPlaces(cityId), byId = new Map(places.map(place => [place.id, place]));
   const picks = [...reviewedPicks(cityId), ...diningPicksForCity(cityId)];
   const ids = new Set([...picks.map(pick => pick.placeId), ...addedPlacesForCity(cityId).map(place => place.id), ...places.filter(place => place.glingVisited).map(place => place.id)]);

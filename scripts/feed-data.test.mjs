@@ -314,3 +314,21 @@ test('the write button steps away while the list is read downward and comes back
   assert.equal(walk([10, 40, 400, 360, 340, 380]).away, true, 'and down again hides it');
   assert.equal(walk([10, 40, 400, -30]).away, false, 'the top and pull-to-refresh always show it');
 });
+
+test('a next feed page asks profiles only for authors this viewer has not read yet', async () => {
+  const asked = [];
+  let viewer = 'me';
+  const client = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: viewer } } } }) },
+    from: () => ({ select: () => ({ in: (_, ids) => { asked.push(ids.join()); return { retry: () => Promise.resolve({ error: null, data: ids.filter(id => id !== 'gone').map(id => ({ id, avatar_path: `${id}/a.jpg` })) }) }; } }) }),
+    storage: { from: () => ({ createSignedUrls: async paths => ({ data: paths.map(path => ({ path, signedUrl: `signed:${path}` })) }) }) },
+  };
+  await attachAuthorPhotos(client, [{ id: 'a', author: { id: 'k1' } }, { id: 'b', author: { id: 'gone' } }]);
+  const next = await attachAuthorPhotos(client, [{ id: 'c', author: { id: 'k1' } }, { id: 'd', author: { id: 'k2' } }, { id: 'e', author: { id: 'gone' } }]);
+  assert.deepEqual(asked, ['k1,gone', 'k2'], 'known authors, with or without a photo, are not asked again');
+  assert.equal(next[0].author.avatarUrl, 'signed:k1/a.jpg', 'a remembered author still shows the photo');
+  assert.equal(next[2].author.avatarUrl, undefined, 'an author the rules left out keeps the first letter');
+  viewer = 'someone-else';
+  await attachAuthorPhotos(client, [{ id: 'f', author: { id: 'k1' } }]);
+  assert.deepEqual(asked.at(-1), 'k1', 'another account reads for itself');
+});
