@@ -116,38 +116,44 @@ export function AuthProvider({ children, publicPage = false }: { children: React
 
   useEffect(() => { resetChatIdentity(); }, [session?.user.id]);
 
+  // The photo link lasts an hour; resuming the app reuses it for 50 minutes instead of signing a new one each time.
+  const signedAvatar = useRef<{ path: string; at: number } | null>(null);
+  const userId = session?.user.id;
+  // Keyed on the user, not the session object: a token refresh hands over a new session for the same person.
   useEffect(() => {
     let active = true;
-    if (!session) return;
+    signedAvatar.current = null;
+    if (!userId) return;
     const refreshProfile = () => {
       void Promise.resolve(supabase.from('profiles')
         .select('id,nickname,city_id,avatar_path,verification_level,account_status,account_status_note,ai_safety_consent_at')
-        .eq('id', session.user.id)
+        .eq('id', userId)
         .maybeSingle())
         .then(async ({ data, error }) => {
           if (!active) return;
-          setProfileCheckedUserId(session.user.id);
+          setProfileCheckedUserId(userId);
           if (error) { setAuthError(sourceCopy.auth.loginError); return; }
           setProfile(data);
           setMissingProfileUserId(
             data == null
               || data.account_status === 'reactivation_pending'
               || (data.account_status === 'active' && !data.ai_safety_consent_at)
-              ? session.user.id
+              ? userId
               : null,
           );
-          if (data?.avatar_path) {
+          const kept = signedAvatar.current;
+          if (data?.avatar_path && (kept?.path !== data.avatar_path || Date.now() - (kept?.at ?? 0) > 50 * 60_000)) {
             const signed = await supabase.storage.from('avatars').createSignedUrl(data.avatar_path, 3600);
-            if (active && signed.data?.signedUrl) setProfilePhotoUri(signed.data.signedUrl);
+            if (active && signed.data?.signedUrl) { signedAvatar.current = { path: data.avatar_path, at: Date.now() }; setProfilePhotoUri(signed.data.signedUrl); }
           }
         }).catch(() => {
-          if (active) { setProfileCheckedUserId(session.user.id); setAuthError(sourceCopy.auth.loginError); }
+          if (active) { setProfileCheckedUserId(userId); setAuthError(sourceCopy.auth.loginError); }
         });
     };
     refreshProfile();
     const appState = AppState.addEventListener('change', (state) => { if (state === 'active') refreshProfile(); });
     return () => { active = false; appState.remove(); };
-  }, [session]);
+  }, [userId]);
 
   useEffect(() => {
     let active = true;

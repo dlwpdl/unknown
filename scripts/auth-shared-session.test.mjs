@@ -251,3 +251,12 @@ test('sign out everywhere, the admin dashboard and the business web revoke every
   for (const path of ['components/admin/admin-screen.tsx', 'components/admin/admin-mfa-gate.tsx', 'merchant-web/index.tsx']) assert.match(read(path), /signOut\('global'\)/, path);
   assert.match(read('app/profile/settings.tsx'), /if \(!\(await signOut\('global'\)\)\)/, 'settings leaves only after every session is revoked');
 });
+
+test('a token refresh for the same person does not read the profile again', async context => {
+  const harness = mount(); context.after(() => harness.unmount()); await harness.settle();
+  harness.reads[0].resolve({ data: profile('member'), error: null }); await harness.settle();
+  harness.changeSession({ ...session('member'), access_token: 'token-refreshed' }, 'TOKEN_REFRESHED'); await harness.settle();
+  assert.equal(harness.reads.length, 1, 'same user, same profile: no second read');
+  harness.changeSession(session('other')); await harness.settle();
+  assert.deepEqual(harness.reads.map(read => read.userId), ['member', 'other']);
+});
