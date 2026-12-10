@@ -3,7 +3,7 @@ import { NewcomerProgressCard } from '@/components/newcomer';
 import { useLanguage } from '@/hooks/use-language';
 import { GlingLoader } from '@/components/gling-loader';
 import { Pressable, ScrollView, FlatList } from '@/components/analytics-controls';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Image } from 'expo-image';
 import { SymbolView } from '@/components/symbol-view';
 import Reanimated, { FadeIn, FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
@@ -115,6 +115,20 @@ import { splitPostAttachments, withPostAttachments } from '../../supabase/functi
 // The list tells these rows from posts with `'area' in item`, so Post must never get a top-level `area` field.
 type AreaRow = { area: string; name: string; posts: Post[] };
 type FeedItem = Post | Post[] | AreaRow | 'free' | null;
+type FeedRowActions = { press: (post: Post) => void; join: (post: Post) => void; hashtag: (tag: string) => void; author: (post: Post) => void };
+
+// One post row of the feed. Its props stay equal while the screen re-renders (next page, sticky sort bar, + button),
+// so cards already on screen skip redrawing while scrolling (owner 2026-12-10 "스크롤링해도 뚝뚝뚝뚝 끊기는데").
+const FeedPostRow = memo(function FeedPostRow({ post, kind, big, feed, translationVisible, joinStatus, zoom, actions }: {
+  post: Post; kind: 'listing' | 'business' | 'post'; big: boolean; feed: boolean; translationVisible: boolean;
+  joinStatus: ReturnType<typeof useMyOpenMeetupRequests>[string]; zoom: boolean; actions: FeedRowActions;
+}) {
+  const card = kind === 'listing' ? <ListingCard variant={big ? 'big' : 'row'} post={post as DetailedPost} onPress={() => actions.press(post)} />
+    : kind === 'business' ? <BusinessNewsCard post={post} onPress={() => actions.press(post)} onAuthor={() => actions.author(post)} translationVisible={translationVisible} />
+    : <PostCard flat feed={feed} post={post} translationVisible={translationVisible} onPress={() => actions.press(post)} onJoin={() => actions.join(post)}
+      joinStatus={joinStatus} onHashtag={actions.hashtag} onAuthor={() => actions.author(post)} />;
+  return zoom ? <PostZoomLink id={post.id} post={post}>{card}</PostZoomLink> : card;
+});
 
 // 전체 · 라이프 · 맛집 · 비즈니스 · 페스티벌 · 부동산 · 정착, the rest in 더보기 (owner 2026-11-01).
 const PRIMARY_TAGS: (number | null)[] = [null, 1, 4, 17, 16, 14, 12];
@@ -889,6 +903,15 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     setWriting(false);
   };
 
+  // The rows get one fixed set of handlers that call the latest ones, so a new render here does not count as a new prop for every card.
+  const rowHandlers = useRef({ pressCard, onJoin, openSearch, openAuthor });
+  useLayoutEffect(() => { rowHandlers.current = { pressCard, onJoin, openSearch, openAuthor }; });
+  const [rowActions] = useState<FeedRowActions>(() => ({
+    press: post => rowHandlers.current.pressCard(post),
+    join: post => void rowHandlers.current.onJoin(post),
+    hashtag: tag => rowHandlers.current.openSearch(tag),
+    author: post => rowHandlers.current.openAuthor(post),
+  }));
   const loadMorePosts = async () => {
     if (feedRequest.current || feedLoading || loadingMoreRef.current === feedRevision.current || !hasMore || searching) return;
     const last = feedCursorPost.current;
@@ -1051,6 +1074,8 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
           }}
           onEndReached={() => void loadMorePosts()}
           onEndReachedThreshold={0.4}
+          // Cards mount a few at a time and the list keeps fewer screens around: ten 3D cards built in one batch stalled the scroll.
+          initialNumToRender={6} maxToRenderPerBatch={4} windowSize={9}
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
@@ -1150,20 +1175,10 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
                 {item.posts.map(post => <View key={post.id} style={styles.areaTile}>{zoomCard(post, <ListingCard variant="tile" post={post as DetailedPost} onPress={() => pressCard(post)} />)}</View>)}
               </ScrollView>}
             </Animated.View> :
-            <Reanimated.View entering={reducedMotion ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: feedOpacity }}>{zoomCard(item, listingCategory && item.listingDetails ? <ListingCard
-              variant={usedBig ? 'big' : 'row'} post={item as DetailedPost} onPress={() => pressCard(item)} /> : businessCategory ? <BusinessNewsCard
-              post={item} onPress={() => pressCard(item)} onAuthor={() => openAuthor(item)}
-              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} /> : <PostCard
-              flat
-              feed={!meetupsOnly}
-              post={item}
-              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing}
-              onPress={() => pressCard(item)}
-              onJoin={() => void onJoin(item)}
-              joinStatus={myRequests[item.id]}
-              onHashtag={openSearch}
-              onAuthor={() => openAuthor(item)}
-            />)}{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} />}
+            // Only the first screen of cards slides in; rows mounted while scrolling appear at once instead of animating under the finger.
+            <Reanimated.View entering={reducedMotion || index > firstRow + 5 ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: feedOpacity }}><FeedPostRow
+              post={item} kind={listingCategory && item.listingDetails ? 'listing' : businessCategory ? 'business' : 'post'} big={usedBig} feed={!meetupsOnly}
+              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} joinStatus={myRequests[item.id]} zoom={isAuthed} actions={rowActions} />{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} />}
               {todayRows(index - firstRow)}</Animated.View></Reanimated.View>
           )}
         />
