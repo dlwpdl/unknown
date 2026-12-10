@@ -408,7 +408,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const statusesOf = useCallback((item: DiscoveryItem) => item.source === 'place' ? placeStatuses(item.place, savesOf(item)?.status, !!friendsOf(item), now, savesOf(item)?.saverCount) : [], [savesOf, friendsOf, now]);
   const { scopedItems, priceReady, subcategoryOptions, eventKinds, activeEventKind, activePrices, activeSubcategories, statusOptions, activeStatus, shown, discountOrder, savesReady, savesOrder, order, items, unknownItems } = useMemo(() => {
     const scopedItems = scopePlaces ? cityItems.filter(item => item.source === 'place' && scopePlaces.has(placeKey(item))) : cityItems;
-    const matches = scopedItems.filter(item => discoveryMatches(item, selectedFilters, query) && discoveryEventOnDays(item, days));
+    // Filters on the 300ms-settled search, like the server lists, so typing never re-sorts up to 5,000 places per key.
+    const matches = scopedItems.filter(item => discoveryMatches(item, selectedFilters, search) && discoveryEventOnDays(item, days));
     // Price choices and sub-filter chips show only when some place here has the value, and a choice only counts while it shows.
     // Price needs no category first (owner 2026-11-13 "장소찾을떄도 필터할수잇게? ... 가격별").
     const priceReady = matches.some(item => !!item.place?.priceLevel);
@@ -434,7 +435,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     const items = sortDiscoveryItems(shown, userLocation, order, item => savesOf(item)?.saverCount ?? 0).slice(0, 5000);
     const unknownItems = openNow ? sortDiscoveryItems(refined.filter(item => item.source === 'place' && hours(item) === 'unknown'), userLocation, 'near').slice(0, 5000) : [];
     return { scopedItems, priceReady, subcategoryOptions, eventKinds, activeEventKind, activePrices, activeSubcategories, statusOptions, activeStatus, shown, discountOrder, savesReady, savesOrder, order, items, unknownItems };
-  }, [cityItems, scopePlaces, selectedFilters, query, days, priceLevels, subcategories, eventKindPick, statusFilter, savesOf, statusesOf, region, city.id, now, openNow, deliveryOnly, sortBy, userLocation]);
+  }, [cityItems, scopePlaces, selectedFilters, search, days, priceLevels, subcategories, eventKindPick, statusFilter, savesOf, statusesOf, region, city.id, now, openNow, deliveryOnly, sortBy, userLocation]);
   const limited = !!current?.limited || shown.length > 5000;
   // The list holds a city's 5,000 places (owner 2026-12-09); the map draws the first 500 in list order (nearest first) to stay fast.
   const pins = useMemo(() => items.filter(located).slice(0, 500), [items]);

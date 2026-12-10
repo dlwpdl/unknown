@@ -143,17 +143,17 @@ test('the real result pipeline applies city, hidden author, listing expiry and e
   const exports = {}, context = {
     useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null,
     exports, catalogItems: [], current: { items: [cafe('ordinary'), blocked, expired, { ...cafe('foreign'), cityId: 'toronto' }, event('2026-10-17'), event('2026-10-18')] },
-    city: { id: cityId }, now: Date.parse('2026-10-15T12:00:00Z'), selectedFilters: ['top25', 'cafe', 'used', 'festival'], query: '', days: ['2026-10-17'],
+    city: { id: cityId }, now: Date.parse('2026-10-15T12:00:00Z'), selectedFilters: ['top25', 'cafe', 'used', 'festival'], query: '', search: '', days: ['2026-10-17'],
     listings: { key: '', items: [] }, listingKey: 'none', hidden: (_type, _id, author) => author === 'blocked-author', discoveryEvent, discoveryEventOnDays, discoveryMatches,
     mergeCityTop25: (items, city) => mergeCityTop25(items, city, picks.slice(0, 1)),
     PLACE_STATUS, placeStatuses, friendsScope: false, friendsResult: null, mineKey: '', PLACE_SUBCATEGORIES, discoveryRefines, eventKindMatches, eventKindOptions, eventKindPick: null, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null,
   };
   vm.runInNewContext(ts.transpileModule(`exports.run = () => { ${source.slice(start, end)} return items; };`, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['fixture-pick-0', 'ordinary', '2026-10-17']);
-  context.query = 'ordinary';
+  context.query = context.search = 'ordinary';
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['ordinary']);
   // 지금 영업 중 (like price and state) holds for places only (owner 2026-12-06): the festival stays, places without hours leave.
-  context.query = ''; context.openNow = true;
+  context.query = context.search = ''; context.openNow = true;
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['2026-10-17']);
   context.openNow = false;
   // 말풍선·근처 모임 alone hide every place, post and event; with a category they add to it.

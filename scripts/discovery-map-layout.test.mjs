@@ -79,7 +79,7 @@ function mount({ rowMore, cities = [], routeParams = {}, light = false, reduced 
   const exports = {};
   const code = ts.transpileModule(source + '\nexports.CityMap = CityMap; exports.DiscoveryCard = DiscoveryCard; exports.GlingVisitedBadge = GlingVisitedBadge;', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(code, { exports, Date, AbortController, setTimeout, clearTimeout, require: name => { if (name.startsWith('@/assets/')) return name; assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } });
-  return { render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose, slot: { set() {} } }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
+  return { settleSearch: () => new Promise(done => { effects.find(value => String(value.fn).includes('setSearch(query.trim())')).fn(); setTimeout(done, 320); }), render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose, slot: { set() {} } }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
 }
 
 test('생활 서비스 opens its kinds with none picked, then a service brings prices and turns off with 전체', () => {
@@ -1076,7 +1076,7 @@ test('QA A-map-02: a list card names a place once and leaves map-app buttons to 
   assert.ok(row.some(node => node.type === 'ReservationButton'), 'a booking link still shows when the place has one');
 });
 
-test('owner 2026-12-10: the map chips alone choose what the list shows; the full list brings back the chips and a search box', () => {
+test('owner 2026-12-10: the map chips alone choose what the list shows; the full list brings back the chips and a search box', async () => {
   const view = mount({ places: [fixturePlace(1), fixturePlace(2), fixturePlace(3, { category: 'cafe' })] });
   let tree = view.render();
   control(tree, '리스트 보기').props.onPress(); tree = view.render();
@@ -1088,6 +1088,9 @@ test('owner 2026-12-10: the map chips alone choose what the list shows; the full
   assert.deepEqual(listOf(tree), ['Place 3'], 'a chip in the list is the map chip itself');
   control(sheetChips(), '카페').props.onPress(); tree = view.render();
   finder().props.onChangeText('Place 2'); tree = view.render();
+  // Typing filters once the search settles (300ms), so keystrokes never re-sort the whole city.
+  assert.equal(listOf(tree).length, 3, 'the list waits while typing');
+  await view.settleSearch(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Place 2']);
   control(tree, '지도와 칩 다시 보기').props.onPress(); tree = view.render();
   assert.ok(!sheetChips() && !finder(), 'half way, the map chips and search row show above, so the list adds none');
