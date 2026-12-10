@@ -6,6 +6,13 @@ const PUBLISHED_BY = 5 * 60 * 60 * 1000;
 const vancouverDay = (time: number) => new Date(time).toLocaleDateString('en-CA', { timeZone: 'America/Vancouver' });
 /** The Vancouver day of the newest catalog the server can hold at `time`. */
 const publishedDay = (time: number) => vancouverDay(time - PUBLISHED_BY);
+// A saved-copy read or write can hang when another native call holds Expo's shared async queue (seen 2026-12-09: a notification
+// cancel on a simulator), which would keep the bundled catalog for the whole session; give up on the saved copy and ask the server.
+const STORAGE_WAIT = 5000;
+const withinStorageWait = <T>(work: Promise<T>) => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('Saved catalog did not answer')), STORAGE_WAIT);
+  work.then(resolve, reject).finally(() => clearTimeout(timer));
+});
 type Refresh = (storage: CatalogStorage, fetchCatalog: () => Promise<unknown>, applyCatalog: (value: unknown) => boolean | void, now: number) => Promise<void>;
 function createRefresh(key: string): Refresh {
   let pending: Promise<void> | null = null, hydrated = false, checkedOn = '', retryAfter = 0, catalog: unknown = null, answeredAt = 0;
@@ -26,7 +33,7 @@ function createRefresh(key: string): Refresh {
       if (!hydrated) {
         hydrated = true;
         try {
-          const raw = await storage.getItem(key);
+          const raw = await withinStorageWait(storage.getItem(key));
           // Same 8 MB ceiling as the publisher's read (scripts/refresh-city-places.py).
           if (raw && raw.length <= 8_000_000) {
             const saved = JSON.parse(raw);
@@ -49,7 +56,7 @@ function createRefresh(key: string): Refresh {
         retryAfter = 0; answeredAt = now;
         applyUsableCatalog(next, day);
       } catch { /* Preserve the last valid catalog through offline and invalid responses. */ }
-      try { await storage.setItem(key, JSON.stringify({ checkedOn, retryAfter, answeredAt, catalog })); } catch { /* In-memory deduplication still applies. */ }
+      try { await withinStorageWait(storage.setItem(key, JSON.stringify({ checkedOn, retryAfter, answeredAt, catalog }))); } catch { /* In-memory deduplication still applies. */ }
     })().finally(() => { pending = null; });
     return pending;
   };

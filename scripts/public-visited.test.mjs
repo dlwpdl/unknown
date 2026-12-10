@@ -16,7 +16,7 @@ function app({ query = {}, places = [visit], hydrated = true, catalogError = fal
   const refresh = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/city-place-refresh.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
-  }).outputText, { exports: refresh });
+  }).outputText, { exports: refresh, setTimeout, clearTimeout });
   let index = 0;
   const hooks = {
     useState(initial) { const n = index++; if (!(n in state)) state[n] = typeof initial === 'function' ? initial() : initial; return [state[n], value => { state[n] = typeof value === 'function' ? value(state[n]) : value; }]; },
