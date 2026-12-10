@@ -96,9 +96,18 @@ test('생활 서비스 opens its kinds with none picked, then a service brings p
   assert.equal(refine().props.sub, null);
   assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
   assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 0);
+  // Owner 2026-12-10: choosing a kind (뷰티) before its item opened the place list; the sheet stays shut until an item is picked.
+  const snap = () => nodes(tree).find(node => node.type === 'MapListSheet').props.snap;
+  refine().props.onPicking(true); tree = view.render();
+  refine().props.onPicking(false); refine().props.onSub(null); tree = view.render();
+  assert.equal(snap(), 'closed', 'a kind with no item picked shows no place list');
   refine().props.onSub('hair'); tree = view.render();
   assert.equal(refine().props.sub, 'hair');
   assert.ok(nodes(tree).some(node => node.type === 'ServiceCompare'));
+  assert.equal(snap(), 'half', 'picking the item opens its price compare');
+  refine().props.onPicking(true); tree = view.render();
+  refine().props.onPicking(false); tree = view.render();
+  assert.equal(snap(), 'half', 'tapping the same kind again goes back to the item it kept');
   control(tree, '전체').props.onPress(); tree = view.render();
   assert.equal(chip().props.accessibilityState.selected, false);
   assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
