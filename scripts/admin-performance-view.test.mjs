@@ -98,8 +98,9 @@ function app(entry = 'performance', initial = {}) {
     Switch: input => React.createElement('button', { role: 'switch', 'aria-label': input.accessibilityLabel, 'aria-checked': input.value, onClick: () => input.onValueChange(!input.value) }),
   };
   // The receipt price card loads on its own; answer it at once so the ordered report calls stay as they were.
-  const priceCalls = [];
-  const client = { rpc(name, args) { if (name === 'get_admin_price_report_counts') { priceCalls.push(args); return Promise.resolve({ data: { submitted: 12, approved: 7, rejected: 2, pending: 3, senders: 5 }, error: null }); } return new Promise((resolve, reject) => calls.push({ name, args: JSON.parse(JSON.stringify(args)), resolve, reject })); } };
+  const priceCalls = [], pinCalls = [];
+  const client = { rpc(name, args) { if (name === 'get_admin_map_pin_counts') { pinCalls.push(args); return Promise.resolve({ data: { startedAt: '2026-12-09T20:00:00Z', kinds: [{ kind: 'place_pin', taps: 9, members: 4 }, { kind: 'business_pin', taps: 3, members: 2 }, { kind: 'housing_pin', taps: 0, members: 0 }, { kind: 'used_pin', taps: 1, members: 1 }], top: [{ kind: 'place_pin', name: 'World Tea House', cityId: 'halifax', taps: 5, members: 3 }] }, error: null }); }
+    if (name === 'get_admin_price_report_counts') { priceCalls.push(args); return Promise.resolve({ data: { submitted: 12, approved: 7, rejected: 2, pending: 3, senders: 5 }, error: null }); } return new Promise((resolve, reject) => calls.push({ name, args: JSON.parse(JSON.stringify(args)), resolve, reject })); } };
   const imports = {
     react: React, 'react/jsx-runtime': jsxRuntime, 'react-native': native,
     '@/components/themed-text': { ThemedText: input => React.createElement('span', nativeProps(input)) },
@@ -140,7 +141,7 @@ function app(entry = 'performance', initial = {}) {
   };
   const answer = async (index, data = payload(), error = null) => { await React.act(async () => calls[index].resolve({ data, error })); };
   const unmount = async () => { await React.act(async () => root.unmount()); };
-  return { container, calls, priceCalls, feedback, render, press, answer, unmount };
+  return { container, calls, priceCalls, pinCalls, feedback, render, press, answer, unmount };
 }
 test('real rendering separates loading, valid zero, null collectors and all eight areas', async () => {
   const view = app();
@@ -432,5 +433,17 @@ test('receipt price reports show their own counts and follow the city and period
     assert.match(card.textContent, /들어온 제보.*12/);
     assert.match(card.textContent, /제보한 회원.*5/);
     assert.equal(JSON.stringify(view.priceCalls.at(-1)), JSON.stringify({ p_days: filters.days, p_city: filters.city }));
+  } finally { await view.unmount(); }
+});
+test('map pin taps show per kind with the top pins and follow every common filter', async () => {
+  const view = app();
+  try {
+    await view.render(); await view.answer(0);
+    const card = area(view.container, '지도 핀 누름');
+    assert.ok(card, 'map pin card');
+    assert.match(card.textContent, /장소 핀.*9번 · 4명/);
+    assert.match(card.textContent, /집 구하기 핀.*0번 · 0명/);
+    assert.match(card.textContent, /World Tea House/);
+    assert.equal(JSON.stringify(view.pinCalls.at(-1)), JSON.stringify({ p_days: filters.days, p_city: filters.city, p_tier: filters.tier, p_include_internal: filters.includeInternal, p_platform: 'all' }));
   } finally { await view.unmount(); }
 });

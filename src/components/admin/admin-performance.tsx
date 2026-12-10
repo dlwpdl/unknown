@@ -88,6 +88,7 @@ export function AdminPerformanceView({ filters, localPreview, refreshSignal = 0,
             <Community data={data.community} />
             <Discovery data={data.discovery} />
             <PriceReports filters={filters} />
+            <MapPins filters={filters} platform={platform} />
             <Notifications data={data.notifications} platform={platform} />
           </>}
           {shows('revenue') && <Revenue data={data.revenue} />}
@@ -245,6 +246,31 @@ function PriceReports({ filters }: { filters: AnalyticsFilters }) {
   ];
   return <Section title="영수증으로 가격 알려 주기" icon="₩" tone="navy" info={['생활 서비스 가격을 회원이 영수증이나 견적으로 알려 준 기록이에요. 도시 선택은 적용되고, 멤버십·기기·내부 계정 선택은 적용되지 않아요.', '승인·반려는 지금 상태예요. 고른 기간에 들어온 제보가 나중에 처리돼도 여기 숫자가 바뀌어요.', ...captions(items)]}>
     {state && state.key === key && !data ? <Notice title="제보 숫자를 불러오지 못했어요" text="서버에 이 숫자를 세는 기능이 아직 없거나 연결이 끊겼어요. 0건이라는 뜻은 아니에요." /> : <Metrics items={items} />}
+  </Section>;
+}
+
+const PIN_KINDS: Record<string, string> = { place_pin: '장소', business_pin: '생활 서비스', housing_pin: '집 구하기', used_pin: '중고 거래' };
+type MapPinCounts = { startedAt: string | null; kinds: { kind: string; taps: number; members: number }[]; top: { kind: string; name: string | null; cityId: string | null; taps: number; members: number }[] };
+// Map pin taps by kind; loads on its own like PriceReports so a missing function never hides the rest.
+function MapPins({ filters, platform }: { filters: AnalyticsFilters; platform: PerformancePlatform }) {
+  const [state, setState] = useState<{ key: string; data: MapPinCounts | null } | null>(null);
+  const key = JSON.stringify([filters.days, filters.city, filters.tier, filters.includeInternal, platform]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(supabase.rpc('get_admin_map_pin_counts', { p_days: filters.days, p_city: filters.city, p_tier: filters.tier, p_include_internal: filters.includeInternal, p_platform: platform }))
+      .then(({ data, error }) => { if (active) setState({ key, data: error ? null : data as MapPinCounts }); }, () => { if (active) setState({ key, data: null }); });
+    return () => { active = false; };
+  }, [filters.days, filters.city, filters.tier, filters.includeInternal, platform, key]);
+  const data = state?.key === key ? state.data : undefined;
+  const items: MetricItem[] = Object.entries(PIN_KINDS).map(([kind, label]) => {
+    const row = data?.kinds.find((item) => item.kind === kind);
+    return { label: `${label} 핀`, value: data === undefined ? '불러오는 중' : !data ? '미연결' : !data.startedAt ? '기록 시작 전' : `${count(row?.taps ?? 0)}번 · ${count(row?.members ?? 0)}명`, note: `지도에서 ${label} 핀을 누른 횟수와 누른 회원 수 (한 회원이 같은 핀을 하루에 여러 번 눌러도 한 번)` };
+  });
+  return <Section title="지도 핀 누름" icon="⌖" tone="navy" info={['지도에서 어떤 종류의 핀을 눌러 자세히 봤는지예요. 로그인한 회원만 세요.', data?.startedAt ? `핀 누름 기록 시작 ${date(data.startedAt)} · 그 전 누름은 들어 있지 않아요.` : '아직 핀 누름 기록이 없어요. 앱이 기록을 보내기 시작한 뒤부터 쌓여요.', '지도 필터 칩을 몇 번 눌렀는지는 이 탭 아래 많이 누른 버튼 표에서 칩 이름별로 볼 수 있어요.', ...captions(items)]}>
+    {state && state.key === key && !data ? <Notice title="핀 누름 숫자를 불러오지 못했어요" text="서버에 이 숫자를 세는 기능이 아직 없거나 연결이 끊겼어요. 0번이라는 뜻은 아니에요." /> : <>
+      <Metrics items={items} />
+      {data?.top.length ? <DataTable title="많이 누른 핀" headers={['핀', '종류', '도시', '누름', '회원 수']} rows={data.top.map((row, index) => ({ key: `${row.kind}:${index}`, cells: [row.name ?? '이름 없는 핀', PIN_KINDS[row.kind] ?? '기타', row.cityId ? cityLabel(row.cityId) : '—', count(row.taps), count(row.members)] }))} /> : null}
+    </>}
   </Section>;
 }
 
