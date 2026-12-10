@@ -10,7 +10,8 @@ import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { CITIES } from '@/lib/mock';
 import { PUBLIC_CHANNELS } from '@/lib/public-seo';
 
-const wordmark = Asset.fromModule(require('../../../assets/brand/gling-3d-wordmark-dark.webp')).uri;
+// Android packs png and webp of one name as the same resource, so the web copy keeps its own name.
+const wordmark = Asset.fromModule(require('../../../assets/brand/gling-3d-wordmark-dark-web.webp')).uri;
 const cities = CITIES.filter((city) => city.state === 'open');
 export const readerPalette = Object.fromEntries(Object.entries(WebNightColors).map(([key, value]) => [`--${key}`, value])) as CSSProperties;
 
