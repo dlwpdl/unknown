@@ -141,7 +141,7 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
     if (next.photoCatalog && (!next.photoCatalog.cities || Object.keys(next.photoCatalog.cities).length !== targetCities.length)) invalid();
     if (!data || !['municipal-boundary', 'city-center'].includes(data.coverage) || !Array.isArray(data.places) || !data.places.length || data.places.length > 200) invalid();
     const ids = new Set<string>();
-    if (data.regionalPlaces !== undefined && (!Array.isArray(data.regionalPlaces) || data.regionalPlaces.length > 200)) invalid();
+    if (data.regionalPlaces !== undefined && (!Array.isArray(data.regionalPlaces) || data.regionalPlaces.length > 4500)) invalid();
     if (data.extraPlaces !== undefined && (!Array.isArray(data.extraPlaces) || data.extraPlaces.length > 300)) invalid();
     if (data.morePlaces !== undefined && (!Array.isArray(data.morePlaces) || data.morePlaces.length > 4500)) invalid();
     for (const rows of [data.places, data.regionalPlaces ?? [], data.extraPlaces ?? [], data.morePlaces ?? []]) {
@@ -166,7 +166,7 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
     const baseIds = new Set(data.places.map(place => place.id)), extraIds = new Set((data.extraPlaces ?? []).map(place => place.id));
     const moreIds = new Set((data.morePlaces ?? []).map(place => place.id));
     if ([...extraIds].some(id => baseIds.has(id)) || [...moreIds].some(id => baseIds.has(id) || extraIds.has(id))) invalid();
-    for (const [photos, photoIds, regional, max] of [...(next.photoCatalog ? [[next.photoCatalog.cities[city.id], baseIds, false, 200] as const] : []), ...(data.regionalPhotos !== undefined ? [[data.regionalPhotos, ids, true, 200] as const] : []),
+    for (const [photos, photoIds, regional, max] of [...(next.photoCatalog ? [[next.photoCatalog.cities[city.id], baseIds, false, 200] as const] : []), ...(data.regionalPhotos !== undefined ? [[data.regionalPhotos, ids, true, 4500] as const] : []),
       ...(data.extraPhotos !== undefined ? [[data.extraPhotos, extraIds, false, 300] as const] : []), ...(data.morePhotos !== undefined ? [[data.morePhotos, moreIds, false, 4500] as const] : [])]) {
       const seenPhotos = new Set<string>();
       if (!Array.isArray(photos) || photos.length > max) invalid();

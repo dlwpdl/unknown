@@ -84,14 +84,17 @@ export function BusinessWebshop() {
   });
 
   useEffect(() => {
-    void refreshCityPlaces(AsyncStorage, async () => {
-      const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15_000);
-      try {
-        const { data, error } = await publicWebClient.rpc('get_city_place_catalog').abortSignal(controller.signal);
-        if (error || !data) throw new Error('PLACE_CATALOG_UNAVAILABLE');
-        return data;
-      } finally { clearTimeout(timeout); }
-    }, replaceCityPlacesCatalog).catch(() => { /* The bundled catalog still lists the places. */ });
+    // One city at a time, like the app (the whole catalog outgrows the browser's storage once suburbs pass 200 a city).
+    for (const city of CITIES.filter(city => city.state === 'open')) {
+      void refreshCityPlaces(AsyncStorage, async () => {
+        const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15_000);
+        try {
+          const { data, error } = await publicWebClient.rpc('get_city_place_catalog_city', { p_city_id: city.id }).abortSignal(controller.signal);
+          if (error || !data) throw new Error('PLACE_CATALOG_UNAVAILABLE');
+          return data;
+        } finally { clearTimeout(timeout); }
+      }, replaceCityPlacesCatalog, undefined, `gling.city-places.v2.${city.id}`).catch(() => { /* The bundled catalog still lists the places. */ });
+    }
   }, []);
 
   const fromPlace = hydrated && typeof params.place === 'string' && !!params.place;
