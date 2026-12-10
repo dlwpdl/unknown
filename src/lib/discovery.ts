@@ -119,6 +119,30 @@ export function placeMapRoute(place: Pick<CityPlace, 'id' | 'cityId' | 'glingVis
 export const discoveryKind = (item: Pick<DiscoveryItem, 'category' | 'event'>) =>
   item.event?.segment === 'Sports' ? '스포츠' : DISCOVERY_CATEGORIES.find(value => value.id === item.category)!.label;
 
+// Owner 2026-12-09: 페스티벌's sub-chips come from the events' own classification, so they change with the festival row; no hand-kept list.
+export const EVENT_KINDS = { festival: '대형 페스티벌', music: '공연·콘서트', comedy: '코미디', theatre: '연극·공연예술', sports: '스포츠', film: '영화', other: '기타' } as const;
+export type EventKind = keyof typeof EVENT_KINDS;
+const GENRE_KINDS: Record<string, EventKind> = { festival: 'festival', 'fairs & festivals': 'festival', comedy: 'comedy', theatre: 'theatre' };
+const SEGMENT_KINDS: Record<string, EventKind> = { music: 'music', 'arts & theatre': 'theatre', theatre: 'theatre', sports: 'sports', film: 'film' };
+/** An event's kind: its genre when that names one, else its segment, else 기타. */
+export const eventKind = (event: Pick<TicketmasterEvent, 'segment' | 'genre'> | undefined): EventKind =>
+  GENRE_KINDS[event?.genre?.toLowerCase() ?? ''] ?? SEGMENT_KINDS[event?.segment?.toLowerCase() ?? ''] ?? 'other';
+/** The festival sub-chips for these items, most items first and 기타 last; a city has only ~7 festivals, so a kind with one item still gets its chip. Fewer than two kinds means no row. */
+export function eventKindOptions(items: readonly Pick<DiscoveryItem, 'category' | 'event'>[]): { id: EventKind; count: number }[] {
+  const counts = new Map<EventKind, number>();
+  for (const item of items) if (item.category === 'festival') counts.set(eventKind(item.event), (counts.get(eventKind(item.event)) ?? 0) + 1);
+  const order = Object.keys(EVENT_KINDS);
+  const options = [...counts].map(([id, count]) => ({ id, count }))
+    .sort((a, b) => +(a.id === 'other') - +(b.id === 'other') || b.count - a.count || order.indexOf(a.id) - order.indexOf(b.id));
+  return options.length > 1 ? options : [];
+}
+/** Whether a festival item falls under the chosen sub-chip; other categories always pass. A kind merged into 기타 counts as 기타. */
+export function eventKindMatches(item: Pick<DiscoveryItem, 'category' | 'event'>, kind: EventKind | null, options: readonly { id: EventKind }[]) {
+  if (!kind || item.category !== 'festival') return true;
+  const own = eventKind(item.event);
+  return (options.some(option => option.id === own) ? own : 'other') === kind;
+}
+
 /** The map category a place is filed under; the place screen names it the same way (owner 2026-11-11). */
 export const placeCategory = (place: Pick<CityPlace, 'nightlife' | 'category'>) =>
   place.nightlife ? 'nightlife' : place.category === 'food' ? 'dining' : place.category === 'cafe' ? 'cafe' : 'place';
