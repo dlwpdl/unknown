@@ -85,6 +85,8 @@ const filters: { id: DiscoveryFilter; label: string }[] = [
   { id: 'housing', label: '부동산' }, { id: 'used', label: '중고거래' },
   { id: 'events', label: '행사 전체' },
 ];
+// The place categories after 전체 and 생활 서비스, in the chip row's order; the row, the filter sheet and the category list all read it.
+const MAP_CATEGORIES = ['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const;
 type Result = { key: string; page: number; items: DiscoveryItem[]; cursor: FeedCursor | null; postMore: boolean; eventMore: boolean; errors: string[]; limited: boolean; festivalIds?: string[] };
 const freshMapFix = (fix: LocationFix) => isFreshLocation(fix) && fix.accuracy! <= 250 && Date.now() - fix.measuredAt <= 120000;
 const located = (item: DiscoveryItem): item is DiscoveryItem & PostPin => item.latitude !== null && item.longitude !== null;
@@ -558,7 +560,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const categoryGroups = useMemo((): CategoryGroup[] => {
     if (!categoryListOpen) return [];
     const only = selectedFilters.length === 1 && !servicesOpen ? selectedFilters[0] : null;
-    const places = (['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const).map(id => {
+    const places = MAP_CATEGORIES.map(id => {
       const label = tr(filters.find(value => value.id === id)!.label), matches = scopedItems.filter(item => discoveryMatches(item, [id], query));
       const subs = PLACE_SUBCATEGORIES.filter(option => option.filter === id).map(option => ({ option, count: matches.filter(item => item.place?.subcategories?.includes(option.id)).length })).filter(value => value.count);
       const kinds = id === 'festival' ? eventKindOptions(matches) : [];
@@ -579,6 +581,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     const selected = value.id === 'all' ? !selectedFilters.length && !servicesOpen : selectedFilters.includes(value.id);
     return artChip({ id: value.id, label: tr(value.label), selected, analyticsId: 'discovery.filter', onPress: () => toggleFilter(value.id), ink: value.id === 'top25' ? top25Ink : undefined, onLayout: filterRow.chip(value.id) });
   };
+  // 생활 서비스 sits after 전체 in the chip row and the filter sheet alike (owner 2026-12-09: the sheet had lost it).
+  const servicesChip = () => services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: servicesOpen, analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') });
   // A chip with a 3D picture is just the picture and its name, no chip behind (owner 2026-11-04, mockup ⑪): the chosen one lifts and its name fills.
   // A setting (보여 줄 곳) only gets a purple outline on the card color, so it never reads as a chosen category.
   // Every name sits on the card color so map labels never run into it (owner 2026-11-04 "글이 백그라운드가없으니 지도에 뜨는 글과 겹쳐서").
@@ -605,8 +609,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       {meetupsOn && artChip({ id: 'events', label: tr('근처 모임'), selected: selectedFilters.includes('meetups'), analyticsId: 'livemap.filter',
         onPress: () => { toggleFilter('meetups'); setBump(value => ({ id: 'events', n: value.n + 1 })); }, onLayout: filterRow.chip('meetups') })}
       {filterChip(filters[0])}
-      {services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: servicesOpen, analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') })}
-      {(['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const).map(id => filterChip(filters.find(value => value.id === id)!))}
+      {servicesChip()}
+      {MAP_CATEGORIES.map(id => filterChip(filters.find(value => value.id === id)!))}
     </ScrollView>
     {Object.hasOwn(EVENT_CITIES, city.id) && eventCategory && <ScrollView horizontal analyticsId="discovery.date" showsHorizontalScrollIndicator={false} style={styles.eventDateRow} contentContainerStyle={styles.eventDates}>
       <ThemedText type="small" themeColor="textSecondary" style={[styles.mapDateLabel, { backgroundColor: chipBackground }]}>{tr('행사 날짜')}</ThemedText>
@@ -852,7 +856,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <SafeAreaView accessibilityViewIsModal style={[styles.filterSheet, { backgroundColor: theme.card, borderColor: theme.line }]} edges={['bottom', 'left', 'right']}>
           <View style={styles.sheetHeading}><ThemedText accessibilityRole="header" type="smallBold">{tr("필터")}</ThemedText><Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("필터 닫기")} onPress={closeFilters} style={styles.icon}><ThemedText>×</ThemedText></Pressable></View>
           <ScrollView analyticsId="discovery.filter" keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
-            <View style={styles.categoryGrid}>{filters.map(filterChip)}</View>
+            <View style={styles.categoryGrid}>{filterChip(filters[0])}{servicesChip()}{filters.slice(1).map(filterChip)}</View>
             {/* The note opens in place, in the app's own words and button (QA A-map-03). */}
             <Disclosure analyticsId="discovery.filter" title={tr("TOP 50 선정 배지 안내")}>
               <ThemedText type="small" themeColor="textSecondary">{tr("사진 명소와 들러 볼 만한 식당을 도시별 최대 50곳 골랐어요. 장소별 선정 출처도 확인할 수 있어요.")}</ThemedText>
@@ -872,6 +876,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
                 {!!dateError && <ThemedText type="small" accessibilityRole="alert">{tr(dateError)}</ThemedText>}</>}
             </>}
             {/* Conditions (owner 2026-12-06): price, one state and 지금 영업 중 moved here from the chip rows; they hold for places only. */}
+            {/* Services have no place conditions, so the block hides while 생활 서비스 is on (owner 2026-12-09). */}
+            {!servicesOpen && <>
             <ThemedText type="caption" themeColor="textSecondary">{tr('장소에만 걸려요')}</ThemedText>
             {priceReady && <>
               <ThemedText type="smallBold">{tr('가격')}</ThemedText>
@@ -885,6 +891,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
               {/* The row is the control and keeps the old chip's analytics id; the switch only shows the state. */}
               <SwitchMark value={openNow} />
             </Pressable>
+            </>}
             {!isAuthed && <Pressable analyticsId="discovery.login" accessibilityRole="button" onPress={() => { closeFilters(); promptLogin(tr("로그인하면 이 도시의 공개 거래 위치와 장소를 함께 볼 수 있어요.")); }} style={styles.info}><ThemedText type="small" themeColor="accent">{tr("로그인하고 매물·거래 위치도 함께 보기 ›")}</ThemedText></Pressable>}
           </ScrollView>
           <View style={[styles.sheetActions, { borderColor: theme.line }]}><Pressable analyticsId="discovery.filter" accessibilityRole="button" onPress={() => { play('selection'); setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); setDateOpen(false); setDateError(''); setSubcategories([]); setEventKindPick(null); setPriceLevels([]); setStatusFilter(null); setOpenNow(false); setShowUnknown(false); }} style={styles.date}><ThemedText>{tr("초기화")}</ThemedText></Pressable><Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("지도 보기")} onPress={() => { if (dateOpen) { try { const selected = discoveryDays('date', city.id, dateDraft)[0]; const today = discoveryDays('today', city.id)[0]; if (selected < today || Date.parse(`${selected}T00:00:00Z`) > Date.parse(`${today}T00:00:00Z`) + 365 * 86400000) throw new Error(); setDate(selected); setDateFilter('date'); } catch { play('warning'); setDateError("오늘부터 1년 안에서 골라 주세요."); return; } } play('selection'); setSheet('closed'); setFiltersOpen(false); setDateOpen(false); setDateError(''); }} style={[styles.apply, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr("지도 보기")}</ThemedText></Pressable></View>

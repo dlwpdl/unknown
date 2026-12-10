@@ -167,6 +167,18 @@ test('the category list picks what a chip picks, and the chips keep working besi
   assert.equal(control(tree, '카페').props.accessibilityState.selected, true);
 });
 
+test('the filter sheet lists 생활 서비스 after 전체 and hides the place-only conditions while it is on (owner 2026-12-09)', () => {
+  const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['hair'], prices: [] };
+  const view = mount({ services: [service] }); let tree = openFilters(view, view.render());
+  const services = () => nodes(tree).filter(node => node.props?.accessibilityLabel === '생활 서비스');
+  assert.equal(services().length, 2, 'the chip row and the filter sheet both offer it');
+  assert.ok(nodes(tree).some(node => node.props?.accessibilityLabel === '지금 영업 중'));
+  services().at(-1).props.onPress(); tree = view.render();
+  assert.ok(services().every(node => node.props.accessibilityState.selected));
+  assert.ok(!nodes(tree).some(node => node.props?.accessibilityLabel === '지금 영업 중'), 'place-only conditions hide for services');
+  assert.ok(!text(tree).includes('장소에만 걸려요'));
+});
+
 test('Visited (다녀온 곳) selects only attested map pins while dining, cafe and All remain independent', () => {
   const food = { id: 'osm:node:100', cityId: 'vancouver', name: 'Fixture team visit', category: 'food',
     address: 'Fixture address', latitude: 49.29, longitude: -123.13, sourceUrl: 'https://www.openstreetmap.org/node/100',
