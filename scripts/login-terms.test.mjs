@@ -53,7 +53,7 @@ test('all login paths authenticate before signup consent, retain policy links an
     tree = render({ ...props, loading: true });
     button().props.onPress(); assert.equal(calls.length, 1);
     for (const link of nodes(tree).filter(n => n.props?.accessibilityRole === 'link').slice(0, 2)) link.props.onPress();
-    assert.deepEqual(opened, ['https://gling.ej-entertainment.com/terms', 'https://gling.ej-entertainment.com/privacy']);
+    assert.deepEqual(opened, ['https://gling.ej-entertainment.com/terms?lang=ko', 'https://gling.ej-entertainment.com/privacy?lang=ko']);
   }
 });
 

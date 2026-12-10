@@ -93,7 +93,7 @@ test('Top 25 merges only visible recommendations before filtering and keeps the 
   const pick = { id: 'park', cityId: 'vancouver', title: '공원', label: '공개 장소', category: 'nature', latitude: 49.28, longitude: -123.12, reason: '선정 이유', sourceUrl: 'https://example.org/park', postIds: ['hidden-post'] };
   const exports = {};
   const item = { id: 'post:hidden-post', source: 'post', sourceId: 'hidden-post', cityId: 'vancouver', title: '비공개 제목', category: 'nature', label: '공개 위치', latitude: 49.28, longitude: -123.12, price: null, imageUri: 'private-image', post: { id: 'hidden-post', kind: 'story', author: { id: 'blocked-author' } } };
-  const context = { exports, useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, catalogItems: [], current: { items: [item], limited: false }, city: { id: 'vancouver' }, now: Date.now(), selectedFilters: ['top25'], query: '', days: [], hidden: () => true,
+  const context = { exports, useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, catalogItems: [], current: { items: [item], limited: false }, city: { id: 'vancouver' }, now: Date.now(), selectedFilters: ['top25'], query: '', days: [], listings: { key: '', items: [] }, listingKey: 'none', hidden: () => true,
     discoveryEventOnDays, discoveryMatches, mergeCityTop25: (items, city) => mergeCityTop25(items, city, [pick]), discoveryEvent: () => null, ...noRefine };
   vm.runInNewContext(compile(`export function run() { ${source.slice(start, end)} return { items, limited }; }`), context);
   const result = exports.run();
@@ -123,7 +123,7 @@ test('map pins, list and count exclude community stories but retain actual place
   const exports = {};
   vm.runInNewContext(compile(`exports.run = () => { ${source.slice(start, end)} return items; };`), {
     exports, useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null, current: { items: [story, { ...story, id: 'post:legacy', post: { ...story.post, kind: undefined } }, listing('used'), listing('housing'), listing('dining'), { ...story, id: 'post:missing', post: undefined }, event] },
-    catalogItems: [place], city: { id: 'vancouver' }, now: Date.now(), selectedFilters: [], query: '', days: [], hidden: () => false,
+    catalogItems: [place], city: { id: 'vancouver' }, now: Date.now(), selectedFilters: [], query: '', days: [], listings: { key: '', items: [] }, listingKey: 'none', hidden: () => false,
     discoveryEventOnDays, discoveryMatches, mergeCityTop25, discoveryEvent: () => null, ...noRefine,
   });
   assert.deepEqual(Array.from(exports.run(), item => item.sourceId), ['cafe', 'used', 'housing', 'festival']);
@@ -163,7 +163,7 @@ function requests({ deferFirst = false, filter = 'used', events = filter !== 'us
   const start = source.indexOf('    request.current?.abort();');
   const end = source.indexOf('  }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);', start);
   assert.ok(start > 0 && end > start);
-  const calls = [], eventCalls = [], results = [], exports = {}, request = { current: null }, flight = { now: 0, most: 0 };
+  const calls = [], listingCalls = [], eventCalls = [], results = [], exports = {}, request = { current: null }, flight = { now: 0, most: 0 };
   let finishOld;
   const asked = async query => { eventCalls.push(query); flight.most = Math.max(flight.most, ++flight.now); await tick(); flight.now--; };
   vm.runInNewContext(compile(`export function run(previous) { ${source.slice(start, end)}\n}`), {
@@ -173,13 +173,14 @@ function requests({ deferFirst = false, filter = 'used', events = filter !== 'us
     EVENT_CITIES: events ? { vancouver: 'Vancouver' } : {}, discoveryEvent: (event, _city, _now, festival) => ({ id: `event:${event.id}`, category: festival ? 'festival' : 'event' }),
     loadTicketmasterEvents: async query => { await asked(query); if (query.date && query.date === failDay) throw new Error('offline'); return { events: [{ id: `available${query.date ? `-${query.date}` : ''}` }], hasMore: false }; },
     loadPublicFestivals: async (_client, cityId) => { await asked({ cityId, festival: true }); if (festivalRow) return { events: festivalRow }; throw new Error('offline'); },
+    loadDiscoveryListings: async (...args) => { listingCalls.push(args); return []; },
     loadDiscoveryPosts: (...args) => {
       calls.push(args);
       if (deferFirst && calls.length === 1) return new Promise(resolve => { finishOld = resolve; });
       return Promise.resolve({ items: [{ id: 'post:new' }], cursor: null, hasMore: false });
     },
   });
-  return { load: exports.run, calls, eventCalls, flight, results, request, finish: () => finishOld({ items: [{ id: 'post:stale' }], cursor: null, hasMore: false }) };
+  return { load: exports.run, calls, listingCalls, eventCalls, flight, results, request, finish: () => finishOld({ items: [{ id: 'post:stale' }], cursor: null, hasMore: false }) };
 }
 test('focus entry starts at page zero and cancels the request on blur', () => {
   const marker = '  useFocusEffect(useCallback(() => {';
@@ -282,6 +283,7 @@ test('chip choices never reach the loader: one unrestricted post page and the ev
   const ui = requests({ filter: 'all', festivalRow: [] });
   ui.load(null); await settle();
   assert.equal(ui.calls[0][2], 'all', 'no server-side category');
+  assert.equal(ui.listingCalls.length, 0, '부동산·중고거래 load on their own, never inside the paged map read');
   assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new', 'event:available']);
   assert.match(source, /const key = `\$\{city\.id\}:\$\{viewerScope\}:\$\{festivalOnly \? 'festival' : 'all'\}:\$\{search\}:\$\{daysKey\}:\$\{attempt\}`;/, 'a chip tap keeps the same request key');
 });

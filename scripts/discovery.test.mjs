@@ -123,3 +123,9 @@ test('QA C22-2: a game in the festival row is named 스포츠 on its card and pi
   assert.equal(discoveryKind(discoveryEvent({ ...event, segment: 'Music' }, 'vancouver', Date.parse('2026-11-13T20:00:00Z'), true)), '페스티벌');
   assert.equal(discoveryKind({ category: 'cafe' }), DISCOVERY_CATEGORIES.find(value => value.id === 'cafe').label);
 });
+test('부동산·중고거래 글은 지도 줄이 없어도 지역 칸 동네 중심에 핀이 찍힌다 (홈 부동산 지도와 같은 기준)', () => {
+  const item = discoveryPost({ ...post, body: '책상 팝니다', listingDetails: { type: 'used', deal: 'sell', area: 'metrotown' } }, Date.parse('2026-10-15T00:00:00Z'));
+  assert.ok(item && Number.isFinite(item.latitude) && Number.isFinite(item.longitude));
+  assert.notEqual(item.label, '이 근처');
+  assert.equal(discoveryPost({ ...post, body: '책상 팝니다', listingDetails: { type: 'used', deal: 'sell' } }, Date.parse('2026-10-15')), null);
+});

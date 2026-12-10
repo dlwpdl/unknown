@@ -56,10 +56,10 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
-import { ServiceCompare, ServiceMapCard, ServiceRefineChips, serviceMidOf } from '@/components/service-compare';
+import { ADMISSION_SUB, ServiceCompare, ServiceMapCard, ServiceRefineChips, isAdmission, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
-import { loadDiscoveryPosts } from '@/lib/discovery-data';
+import { loadDiscoveryListings, loadDiscoveryPosts } from '@/lib/discovery-data';
 import { getPostImageSource, type FeedCursor } from '@/lib/feed-data';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { isFreshLocation, type LocationFix } from '@/lib/location';
@@ -334,6 +334,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       setPendingKey(null);
     });
   }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);
+  // 부동산·중고거래 read in full on their own, after the first map page, so a city with many listings neither waits nor hits the 500 cap.
+  const listingKey = `${city.id}:${viewerScope}:${search}:${attempt}`;
+  const [listings, setListings] = useState<{ key: string; items: DiscoveryItem[] }>({ key: '', items: [] });
+  useEffect(() => {
+    if (!isFocused || !isAuthed || listings.key === listingKey) return;
+    const controller = new AbortController();
+    // A failed listing read leaves the rest of the map as it was.
+    void loadDiscoveryListings(supabase, city.id, search, viewerScope, controller.signal).then(items => { if (!controller.signal.aborted) setListings({ key: listingKey, items }); }, () => {});
+    return () => controller.abort();
+  }, [isFocused, isAuthed, listingKey, listings.key, city.id, search, viewerScope]);
   useFocusEffect(useCallback(() => {
     if (!loadedRecently(loaded.current, 'page', key)) loadPage(null);
     // A next page cut off by leaving is not left spinning when the kept results come back.
@@ -370,9 +380,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setSelectedId(targetId);
     setCenter({ latitude: targetLatitude, longitude: targetLongitude, requestId: locationRevision.current });
   }, [isFocused, targetId, targetLatitude, targetLongitude, targetRecommended, targetVisited, placeRequest]);
-  const publicItems = useMemo(() => [...catalogItems, ...(current?.items ?? [])].filter(item => (item.source !== 'post' || !!item.post && item.post.kind === 'listing' && ['housing', 'used'].includes(item.category))
+  const publicItems = useMemo(() => {
+    const paged = current?.items ?? [], seen = new Set(paged.map(item => item.id));
+    const extra = listings.key === listingKey ? listings.items.filter(item => !seen.has(item.id)) : [];
+    return [...catalogItems, ...paged, ...extra].filter(item => (item.source !== 'post' || !!item.post && item.post.kind === 'listing' && ['housing', 'used'].includes(item.category))
     && (!item.post || (!hidden('post', item.post.id, item.post.author.id) && (item.post.kind !== 'listing' || (['open', 'partial'].includes(item.post.listingStatus ?? '') && Date.parse(item.post.expiresAt ?? '') > now))))
-    && (!item.event || discoveryEvent(item.event, item.cityId, now) !== null)), [catalogItems, current?.items, hidden, now]);
+    && (!item.event || discoveryEvent(item.event, item.cityId, now) !== null));
+  }, [catalogItems, current?.items, listings, listingKey, hidden, now]);
   const cityItems = useMemo(() => bindBusinessPlaces(mergeCityTop25(publicItems, city.id), registry.links, registry.shops, registry.photos), [publicItems, city.id, registry.links, registry.shops, registry.photos]);
   const top25Ready = cityItems.some(item => item.top25);
   const visitedReady = cityItems.some(item => item.glingVisited);
@@ -655,12 +669,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
   const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
     artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel, onLayout: serviceRow.chip(`svc_${id}`) });
-  const refineRow = (servicesOpen || subcategoryOptions.length > 0 || eventKinds.length > 0) && <ScrollView horizontal analyticsId="discovery.subcategory" {...(serviceSub ? serviceRow.scroll : null)} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
-    {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} onPicking={picking => setSheet(picking ? 'closed' : 'half')} chip={serviceChip} /> : <>{eventKinds.length > 0 && [eventKindChip(null, eventKinds.reduce((sum, option) => sum + option.count, 0)), ...eventKinds.map(option => eventKindChip(option.id, option.count))]}{subcategoryOptions.map(subcategoryChip)}</>}</ScrollView>;
+  // 크리스마스 마켓 입장료 (owner 2026-12-09): a chip under 페스티벌 opens the same compare sheet; 페스티벌 stays chosen, tapping the chip again closes it.
+  const admissionOn = isAdmission(serviceSub), admissionChip = selectedFilters.includes('festival') && services.some(value => value.subs.includes(ADMISSION_SUB))
+    ? artChip({ id: 'festival', label: tr('크리스마스 마켓'), selected: admissionOn, size: 32, analyticsId: 'discovery.subcategory',
+      onPress: () => { play('selection'); if (admissionOn) { setServiceSub(null); return; } setMeetupsOnly(false); setSelectedId(null); setServiceSub(ADMISSION_SUB); setSheet('half'); } }) : null;
+  const refineRow = (servicesOpen || subcategoryOptions.length > 0 || eventKinds.length > 0 || admissionChip) && <ScrollView horizontal analyticsId="discovery.subcategory" {...(servicesOpen && serviceSub ? serviceRow.scroll : null)} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+    {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} onPicking={picking => setSheet(picking ? 'closed' : 'half')} chip={serviceChip} /> : <>{admissionChip}{!admissionOn && <>{eventKinds.length > 0 && [eventKindChip(null, eventKinds.reduce((sum, option) => sum + option.count, 0)), ...eventKinds.map(option => eventKindChip(option.id, option.count))]}{subcategoryOptions.map(subcategoryChip)}</>}</>}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     <View style={styles.flex}>
-      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
+      <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{admissionOn ? tr('크리스마스 마켓 · {0}곳', services.filter(value => value.subs.includes(serviceSub)).length) : tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
     </View>
     <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
   </View> : <>
@@ -752,7 +770,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       {serviceCard ? <Reanimated.View key={serviceCard.id} entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>
           <ServiceMapCard service={serviceCard} sub={serviceSub!} cityId={city.id} distance={discoveryDistanceKm({ latitude: serviceCard.lat!, longitude: serviceCard.lng! }, userLocation)}
-            onCompare={() => { setServiceId(null); showList('half'); }} onClose={() => setServiceId(null)} />
+            onCompare={() => { setServiceId(null); showList('half'); }} onClose={() => setServiceId(null)}
+            onProfile={() => router.push({ pathname: '/service/[id]', params: { id: serviceCard.id, sub: serviceSub! } })} />
       </Reanimated.View>
       : placeCardShown ? <Reanimated.View entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
         onLayout={event => setCardHeight(event.nativeEvent.layout.height)} style={[styles.selected, { maxHeight: cardMaxHeight, backgroundColor: theme.card, borderColor: theme.line }]}>

@@ -14,15 +14,16 @@ import { useContentVisibility } from '@/hooks/use-content-visibility';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
-import { loadMerchantReviews, uploadMerchantReviewReceipt, writeMerchantReview, type MerchantReview, type MerchantReviewKind, type MerchantReviewPage } from '@/lib/merchant-reviews';
+import { loadMerchantReviews, loadServiceReviews, uploadMerchantReviewReceipt, writeMerchantReview, writeServiceReview, type MerchantReview, type ServiceRef, type MerchantReviewKind, type MerchantReviewPage } from '@/lib/merchant-reviews';
 import { isSupportedImage, preparePostImage, type PreparedImage } from '@/lib/post-image-picker';
 import { supabase } from '@/lib/supabase';
 
 const SCORES = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 
-type Props = { postId: string; reviewKind?: MerchantReviewKind; onOpenProfile?: (merchantId: string) => void; onChanged?: () => void };
+// With `service`, postId is only a key: reviews belong to that published service and a receipt is required.
+type Props = { postId: string; service?: ServiceRef; reviewKind?: MerchantReviewKind; onOpenProfile?: (merchantId: string) => void; onChanged?: () => void };
 
-export function MerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, onChanged }: Props) {
+export function MerchantReviews({ postId, service, reviewKind = 'usage', onOpenProfile, onChanged }: Props) {
 
   const { isAuthed, isAuthLoading, me } = useAuth();
   const [visited, setVisited] = useState<MerchantReviewKind[]>([reviewKind]);
@@ -32,11 +33,11 @@ export function MerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, o
   return <View>{kinds.map(kind => <View key={`${postId}:${kind}:${isAuthLoading ? 'loading' : isAuthed ? me.id : 'guest'}`}
     style={kind !== reviewKind ? { display: 'none' } : undefined} accessibilityElementsHidden={kind !== reviewKind}
     importantForAccessibility={kind !== reviewKind ? 'no-hide-descendants' : 'auto'}>
-    <ScopedMerchantReviews postId={postId} reviewKind={kind} onOpenProfile={onOpenProfile} onChanged={onChanged} />
+    <ScopedMerchantReviews postId={postId} service={service} reviewKind={kind} onOpenProfile={onOpenProfile} onChanged={onChanged} />
   </View>)}</View>;
 }
 
-function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, onChanged }: Props) {
+function ScopedMerchantReviews({ postId, service, reviewKind = 'usage', onOpenProfile, onChanged }: Props) {
   const { tr } = useLanguage();
   const employment = reviewKind === 'employment', proofLabel = employment ? '근무 증빙' : '영수증';
   const theme = useTheme(), clayBox = useClayBox();
@@ -67,7 +68,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
     if (isAuthLoading) return;
     let active = true;
     pendingRead.current = true;
-    void loadMerchantReviews(supabase, postId, offset, reviewKind).then((next) => {
+    void (service ? loadServiceReviews(supabase, service, offset) : loadMerchantReviews(supabase, postId, offset, reviewKind)).then((next) => {
       if (!active) return;
       setPage((previous) => next && previous && offset > 0
         ? { ...next, reviews: [...previous.reviews, ...next.reviews.filter((row) => !previous.reviews.some(({ id }) => id === row.id))] }
@@ -78,7 +79,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
       if (active) { pendingRead.current = false; setLoading(false); }
     });
     return () => { active = false; };
-  }, [postId, isAuthLoading, offset, revision, reviewKind]);
+  }, [postId, service?.cityId, service?.serviceId, isAuthLoading, offset, revision, reviewKind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => {
     pendingRead.current = true; setLoading(true); setReadError(''); setOffset(0); setRevision((value) => value + 1); onChanged?.();
@@ -92,7 +93,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
     setWriteError(''); setNotice(''); setEditing(true);
   };
   const save = async () => {
-    if (score == null || !page?.can_review || pendingSave.current || pendingReceipt.current) return;
+    if (score == null || !page?.can_review || pendingSave.current || pendingReceipt.current || (service && !receipt)) return;
     pendingSave.current = true; setSaving(true); setWriteError('');
     try {
       let proof = receipt;
@@ -106,11 +107,12 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
         const current = await supabase.auth.getSession();
         if (!mounted.current || current.data.session?.user.id !== me.id) throw new Error('ACCOUNT_CHANGED');
       }
-      await writeMerchantReview(supabase, postId, score, body, proof?.path ?? '', reviewKind);
+      if (service) await writeServiceReview(supabase, service, score, body, proof?.path ?? '');
+      else await writeMerchantReview(supabase, postId, score, body, proof?.path ?? '', reviewKind);
       if (!mounted.current) return;
       play('success'); setEditing(false);
       setNotice(proof?.path && proof.path === page.my_review?.receipt_path && page.my_review.receipt_status === 'verified'
-        ? tr("인증 후기를 수정했어요.") : proof ? employment ? tr("후기를 저장했어요. 근무 증빙 확인 전에는 나에게만 보여요.") : tr("후기를 저장했어요. 영수증 확인 전에는 비즈니스에만 전달돼요.")
+        ? tr("인증 후기를 수정했어요.") : proof ? service ? tr("후기를 저장했어요. 영수증 확인 전에는 나에게만 보여요.") : employment ? tr("후기를 저장했어요. 근무 증빙 확인 전에는 나에게만 보여요.") : tr("후기를 저장했어요. 영수증 확인 전에는 비즈니스에만 전달돼요.")
           : employment ? tr("후기를 저장했어요. 근무 증빙이 인증되기 전까지는 나만 볼 수 있어요.") : tr("후기를 비즈니스에 전달했어요. 다른 회원에게는 보이지 않아요."));
       const old = [page.my_review?.receipt_path, ...uploads.current].filter((path): path is string => !!path);
       if (old.length) void supabase.storage.from('merchant-review-receipts').remove([...new Set(old)]).catch(() => {});
@@ -156,6 +158,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
   if (!page && !readError) return null;
   const mine = isAuthed && page?.my_review?.author_id === me.id ? page.my_review : null;
   const publicRows = page?.reviews.filter((row) => row.receipt_status === 'verified' && (row.review_kind ?? 'usage') === reviewKind) ?? [];
+  const blocked = saving || pickingReceipt || score == null || (!!service && !receipt);
   const rows = page ? (mine?.status === 'published' ? [mine, ...publicRows.filter(({ id }) => id !== mine.id)] : publicRows)
     .filter((row) => !hidden('merchant_review', row.id, row.author_id)) : [];
 
@@ -165,7 +168,7 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
       {page && !editing && (!isAuthed || page.can_review) && <Pressable analyticsId="merchant.review.edit" accessibilityRole="button"
         disabled={loading || isAuthLoading} accessibilityState={{ disabled: loading || isAuthLoading }}
         style={[styles.outlineButton, { borderColor: theme.line, opacity: loading ? 0.5 : 1 }]} onPress={openEditor}>
-        <ThemedText type="smallBold" themeColor="accent">{mine ? tr("내 후기 수정") : tr("후기 남기기")}</ThemedText>
+        <ThemedText type="smallBold" themeColor="accent">{mine ? tr("내 후기 수정") : service && page.review_count === 0 ? tr("첫 리뷰 쓰기") : tr("후기 남기기")}</ThemedText>
       </Pressable>}
     </View>
     {page?.merchant_id && onOpenProfile && <Pressable analyticsId="merchant.review.profile" accessibilityRole="button" accessibilityLabel={tr("{0} 비즈니스 프로필 보기", (page.merchant_name))}
@@ -211,13 +214,13 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
         placeholder={employment ? tr("이 회사에서 직접 근무한 경험을 남겨 주세요.") : tr("직접 이용한 경험을 남겨 주세요.")} placeholderTextColor={theme.textSecondary} accessibilityLabel={tr("{0} 후기글, 선택 입력, 최대 300자", (employment ? tr('근무') : tr('비즈니스')))}
         style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.line }]} />
       <ThemedText type="small" themeColor="textSecondary" style={styles.counter}>{body.length}/300</ThemedText>
-      <ThemedText type="smallBold">{tr("{0} 인증", (tr(proofLabel)))} <ThemedText type="small" themeColor="textSecondary">{employment ? tr("(공개하려면 필수)") : tr("(선택)")}</ThemedText></ThemedText>
+      <ThemedText type="smallBold">{tr("{0} 인증", (tr(proofLabel)))} <ThemedText type="small" themeColor="textSecondary">{employment ? tr("(공개하려면 필수)") : service ? tr("(필수)") : tr("(선택)")}</ThemedText></ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{employment ? tr("관리자가 실제 근무 증빙을 확인한 후기만 공개돼요. 확인 전에는 나에게만 보이고 공개 평균에도 포함되지 않아요. 증빙 원본은 작성자와 권한 있는 관리자만 확인해요.")
         : tr("인증된 후기만 다른 회원에게 공개돼요. 영수증 사진은 검토하는 관리자만 보고, 공개하지 않아요.")}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">{employment ? tr("재직증명서·근로계약서·급여명세서 중 회사명, 본인 이름, 근무 기간을 확인할 수 있는 사진 1장을 제출해 주세요. 주민등록번호·계좌번호·주소·급여액 등 불필요한 정보는 가려 주세요.")
         : tr("비즈니스명·이용 날짜가 보이게 제출하고, 이름·전화번호·카드번호는 가려 주세요.")}</ThemedText>
       {receipt?.uri && <Image source={{ uri: receipt.uri }} contentFit="contain" style={styles.receiptImage} accessibilityLabel={tr("내가 첨부한 비공개 {0}", (tr(proofLabel)))} />}
-      {receipt && <ThemedText type="small">{receipt.path === mine?.receipt_path ? tr(merchantReceiptLabel(mine.receipt_status, reviewKind)) : tr("{0} 사진 첨부됨 · 저장 후 검토", (tr(proofLabel)))}</ThemedText>}
+      {receipt && <ThemedText type="small">{receipt.path === mine?.receipt_path ? tr(merchantReceiptLabel(mine.receipt_status, reviewKind, !!service)) : tr("{0} 사진 첨부됨 · 저장 후 검토", (tr(proofLabel)))}</ThemedText>}
       <View style={styles.receiptActions}>
         <Pressable analyticsId="merchant.review.receipt.pick" accessibilityRole="button" disabled={saving || pickingReceipt}
           accessibilityState={{ disabled: saving || pickingReceipt, busy: pickingReceipt }} style={[styles.outlineButton, { borderColor: theme.line }]}
@@ -230,12 +233,12 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
       <ThemedText type="small" themeColor="textSecondary">{tr("안전을 확인하려고 AI와 권한 있는 관리자가 후기를 볼 수 있어요.")}</ThemedText>
       {!!writeError && <ThemedText type="small" accessibilityRole="alert">{tr(writeError)}</ThemedText>}
       <Pressable analyticsId="merchant.review.save" accessibilityRole="button" accessibilityLabel={mine ? tr("수정한 후기 저장") : tr("후기 저장")}
-        disabled={saving || pickingReceipt || score == null} accessibilityState={{ disabled: saving || pickingReceipt || score == null, busy: saving }}
-        style={[styles.save, { backgroundColor: theme.accent, opacity: saving || pickingReceipt || score == null ? 0.5 : 1 }]}
+        disabled={blocked} accessibilityState={{ disabled: blocked, busy: saving }}
+        style={[styles.save, { backgroundColor: theme.accent, opacity: blocked ? 0.5 : 1 }]}
         onPress={() => { play('selection'); void save(); }}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{saving ? tr("저장 중…") : tr("후기 저장")}</ThemedText></Pressable>
     </View>}
     {page && page.review_count === 0 && !editing && <ThemedText type="small" themeColor="textSecondary">{tr("아직 공개된 인증 후기가 없어요.")}</ThemedText>}
-    {rows.map((row) => <MerchantReviewCard key={row.id} review={hidden('merchant_review_reply', row.id) ? { ...row, reply: null } : row} own={isAuthed && row.author_id === me.id}
+    {rows.map((row) => <MerchantReviewCard key={row.id} review={hidden('merchant_review_reply', row.id) ? { ...row, reply: null } : row} own={isAuthed && row.author_id === me.id} service={!!service}
       onReportReply={() => { if (!isAuthed) promptLogin('비즈니스 답변을 신고하려면 로그인해 주세요.'); else setReplyReport(row); }}
       onReport={isAuthed && row.author_id === me.id ? undefined : () => { if (!isAuthed) promptLogin('후기를 신고하려면 로그인해 주세요.'); else setReport(row); }} />)}
     {!!readError && <View style={styles.error}>
@@ -254,14 +257,17 @@ function ScopedMerchantReviews({ postId, reviewKind = 'usage', onOpenProfile, on
   </View>;
 }
 
-export function merchantReceiptLabel(status: MerchantReview['receipt_status'], reviewKind: MerchantReviewKind = 'usage') {
+export function merchantReceiptLabel(status: MerchantReview['receipt_status'], reviewKind: MerchantReviewKind = 'usage', service = false) {
+  // A service business has no owner reading reviews yet, so an unverified one stays with its author.
+  if (service) return status === 'verified' ? '영수증 인증' : status === 'pending' ? '나에게만 표시 · 영수증 확인 중'
+    : status === 'rejected' ? '나에게만 표시 · 영수증 재확인 필요' : '나에게만 표시';
   if (reviewKind === 'employment') return status === 'verified' ? '근무 증빙 인증' : status === 'pending' ? '나에게만 표시 · 근무 증빙 확인 중'
     : status === 'rejected' ? '나에게만 표시 · 근무 증빙 재확인 필요' : '나에게만 표시 · 근무 인증 전';
   return status === 'verified' ? '영수증 인증' : status === 'pending' ? '비즈니스에만 전달 · 영수증 확인 중'
     : status === 'rejected' ? '비즈니스에만 전달 · 영수증 재확인 필요' : '비즈니스에만 전달';
 }
 
-export function MerchantReviewCard({ review, own = false, onReport, onReportReply }: { review: MerchantReview & { receipt_review_note?: string | null }; own?: boolean; onReport?: () => void; onReportReply?: () => void }) {
+export function MerchantReviewCard({ review, own = false, service = false, onReport, onReportReply }: { review: MerchantReview & { receipt_review_note?: string | null }; own?: boolean; service?: boolean; onReport?: () => void; onReportReply?: () => void }) {
   const { tr, locale: appLocale } = useLanguage();
   const theme = useTheme(), { play } = useInteractionFeedback();
   const [expanded, setExpanded] = useState(false);
@@ -275,7 +281,7 @@ export function MerchantReviewCard({ review, own = false, onReport, onReportRepl
         </View>
         <ThemedText type="smallBold" themeColor="accent" accessibilityLabel={tr("{0}점, 10점 만점", (review.score))}>{review.score.toFixed(1)} / 10</ThemedText>
       </View>
-      <ThemedText type="small" themeColor={review.receipt_status === 'verified' ? 'accent' : 'textSecondary'}>{tr(merchantReceiptLabel(review.receipt_status, review.review_kind))}</ThemedText>
+      <ThemedText type="small" themeColor={review.receipt_status === 'verified' ? 'accent' : 'textSecondary'}>{tr(merchantReceiptLabel(review.receipt_status, review.review_kind, service))}</ThemedText>
       <ThemedText numberOfLines={expanded ? undefined : 2}>{review.body || tr("점수만 남긴 후기예요.")}</ThemedText>
       {review.review_kind !== 'employment' && review.reply && <ThemedText type="small" themeColor="accent">{tr("비즈니스 답변 1개")}</ThemedText>}
       <ThemedText type="small" themeColor="textSecondary">{expanded ? tr("접기") : tr("후기 전체 보기")}</ThemedText>

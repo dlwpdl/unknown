@@ -11,10 +11,14 @@ export type ServicePrice = {
   was?: { price: number; observedAt: string };
   /** The business only lists a two-week rate: `price` is that rate × 26 ÷ 12 so it compares per month (owner 2026-12-08). */
   biweekly?: number;
+  /** The year of a seasonal price (a Christmas market's 2026 ticket), kept next year so the screen can show last year's value. */
+  season?: number;
 };
 export type CityService = {
   id: string; name: string; mid: string; subs: string[]; address?: string; lat?: number; lng?: number; area?: string; website?: string; bookingUrl?: string;
   korean?: true; chain?: true; quoteOnly?: true; checkedAt: string; prices: ServicePrice[];
+  /** Admission rows only (owner 2026-12-09): the market's run, its opening hours and the times it is free. */
+  dates?: { from: string; until: string }; hours?: string; freeTimes?: string;
 };
 
 const m = (id: string, ko: string, en: string, subs: [string, string, string][]): ServiceMid => ({ id, ko, en, subs: subs.map(([id, ko, en]) => ({ id, ko, en })) });
@@ -51,8 +55,14 @@ export const SERVICE_MIDS: ServiceMid[] = [
   m('care', '돌봄', 'Care', [['babysitter', '베이비시터', 'Babysitter'], ['postpartum', '산후조리·산후도우미', 'Postpartum care'], ['elder_care', '노인 돌봄', 'Elder care'], ['housekeeper', '가사도우미', 'Housekeeper']]),
   m('travel', '이동·여행', 'Getting around', [['airport_pickup', '공항 픽업·도시 간 이동', 'Airport & city transfers'], ['tour', '당일·가이드 투어', 'Day & guided tours'], ['settlement', '정착 도움(은행·폰·집 보기 동행)', 'Newcomer settling-in help']]),
 ];
-const SUB_MID = new Map(SERVICE_MIDS.flatMap(mid => mid.subs.map(sub => [sub.id, mid.id] as const)));
-export const serviceSub = (id: string) => SERVICE_MIDS.flatMap(mid => mid.subs).find(sub => sub.id === id);
+// 크리스마스 마켓 입장료 (owner 2026-12-09): the same compare window under 페스티벌, a separate list so the 생활 서비스 chips never offer it.
+export const ADMISSION_SUB = 'christmas_market';
+export const ADMISSION_MIDS: ServiceMid[] = [
+  m('festival', '페스티벌', 'Festivals', [[ADMISSION_SUB, '크리스마스 마켓', 'Christmas markets']]),
+];
+const ALL_MIDS = [...SERVICE_MIDS, ...ADMISSION_MIDS];
+const SUB_MID = new Map(ALL_MIDS.flatMap(mid => mid.subs.map(sub => [sub.id, mid.id] as const)));
+export const serviceSub = (id: string) => ALL_MIDS.flatMap(mid => mid.subs).find(sub => sub.id === id);
 
 const TYPES = ['fixed', 'from', 'range', 'hourly'];
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
@@ -61,17 +71,18 @@ const link = (v: unknown): v is string => {
   try { const u = new URL(v); return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password; } catch { return false; }
 };
 const day = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && Number.isFinite(Date.parse(v));
-const money = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1_000_000;
+const money = (v: unknown, free = false): v is number => typeof v === 'number' && Number.isFinite(v) && (free ? v >= 0 : v > 0) && v < 1_000_000;
 
-function readPrice(v: unknown): ServicePrice | null {
+// `free`: an admission can be 0 (무료); a service price of 0 is still dropped.
+function readPrice(v: unknown, free: boolean): ServicePrice | null {
   if (!v || typeof v !== 'object') return null;
   const p = v as Record<string, unknown>;
-  if (!text(p.item, 200) || !money(p.price) || !TYPES.includes(p.type as string) || !text(p.unit, 120) || !link(p.sourceUrl) || !day(p.observedAt)) return null;
-  if (p.max !== undefined && (!money(p.max) || p.max < p.price)) return null;
+  if (!text(p.item, 200) || !money(p.price, free) || !TYPES.includes(p.type as string) || !text(p.unit, 120) || !link(p.sourceUrl) || !day(p.observedAt)) return null;
+  if (p.max !== undefined && (!money(p.max, free) || p.max < p.price)) return null;
   return {
     item: p.item, ...(text(p.itemKo, 200) ? { itemKo: p.itemKo } : {}), ...(text(p.sub, 40) ? { sub: p.sub } : {}), price: p.price, ...(p.max !== undefined ? { max: p.max as number } : {}),
     type: p.type as ServicePriceType, unit: p.unit, ...(p.tax === 'included' || p.tax === 'extra' ? { tax: p.tax } : {}), ...(p.source === 'post' ? { source: 'post' as const } : {}),
-    sourceUrl: p.sourceUrl, observedAt: p.observedAt,
+    sourceUrl: p.sourceUrl, observedAt: p.observedAt, ...(Number.isInteger(p.season) && (p.season as number) > 2000 && (p.season as number) < 2200 ? { season: p.season as number } : {}),
   };
 }
 
@@ -82,15 +93,18 @@ export function readCityServices(value: unknown): CityService[] {
   for (const v of value.slice(0, 5000)) {
     if (!v || typeof v !== 'object') continue;
     const s = v as Record<string, unknown>;
-    if (!text(s.id, 120) || seen.has(s.id) || !text(s.name, 200) || !SERVICE_MIDS.some(mid => mid.id === s.mid) || !day(s.checkedAt) || !Array.isArray(s.subs)) continue;
+    if (!text(s.id, 120) || seen.has(s.id) || !text(s.name, 200) || !ALL_MIDS.some(mid => mid.id === s.mid) || !day(s.checkedAt) || !Array.isArray(s.subs)) continue;
     const subs = s.subs.filter((sub): sub is string => typeof sub === 'string' && SUB_MID.get(sub) === s.mid);
     if (!subs.length) continue;
-    const prices = Array.isArray(s.prices) ? s.prices.slice(0, 200).map(readPrice).filter((p): p is ServicePrice => !!p) : [];
+    const free = ADMISSION_MIDS.some(mid => mid.id === s.mid), dates = s.dates as Record<string, unknown> | undefined;
+    const prices = Array.isArray(s.prices) ? s.prices.slice(0, 200).map(price => readPrice(price, free)).filter((p): p is ServicePrice => !!p) : [];
     seen.add(s.id);
     result.push({
       id: s.id, name: s.name, mid: s.mid as string, subs, checkedAt: s.checkedAt, prices,
       ...(text(s.address, 300) ? { address: s.address } : {}), ...(Number.isFinite(s.lat) && Number.isFinite(s.lng) ? { lat: s.lat as number, lng: s.lng as number } : {}), ...(text(s.area, 300) ? { area: s.area } : {}),
       ...(link(s.website) ? { website: s.website } : {}), ...(link(s.bookingUrl) ? { bookingUrl: s.bookingUrl } : {}),
+      ...(free && dates && day(dates.from) && day(dates.until) ? { dates: { from: dates.from as string, until: dates.until as string } } : {}),
+      ...(free && text(s.hours, 600) ? { hours: s.hours as string } : {}), ...(free && text(s.freeTimes, 600) ? { freeTimes: s.freeTimes as string } : {}),
       ...(s.korean === true ? { korean: true as const } : {}), ...(s.chain === true ? { chain: true as const } : {}), ...(s.quoteOnly === true ? { quoteOnly: true as const } : {}),
     });
   }
@@ -104,6 +118,14 @@ export const isStale = (price: ServicePrice, now: number) => now - Date.parse(pr
 export const itemKey = (price: ServicePrice) => `${price.itemKo ?? price.item}\u0000${price.unit}`;
 // shortcut: a business in several subs whose prices carry no `sub` shows all of them under each; tag `sub` at collection when that gets noisy.
 export const pricesIn = (service: CityService, sub: string) => service.prices.filter(price => !price.sub || price.sub === sub);
+/** The cheapest of an item's prices from the newest season (a kept last-year price never stands in for this year's). */
+export const bestPrice = (prices: ServicePrice[]) => [...prices].sort((a, b) => (b.season ?? 0) - (a.season ?? 0) || a.price - b.price)[0];
+/** The same item's price one season earlier, when the business has it; a new season shows last year's value under the price. */
+export const lastSeason = (service: CityService, price: ServicePrice) =>
+  price.season ? service.prices.find(other => other.season === price.season! - 1 && itemKey(other) === itemKey(price)) : undefined;
+/** `+$1`, `−$2`, or 같아요 against last year. */
+export const seasonChange = (price: ServicePrice, was: ServicePrice, same = '같아요') =>
+  price.price === was.price ? same : `${price.price > was.price ? '+' : '−'}${dollars(Math.abs(price.price - was.price))}`;
 
 export const servicesIn = (services: CityService[], sub: string) => services.filter(service => service.subs.includes(sub));
 export function serviceCounts(services: CityService[]) {
@@ -133,8 +155,8 @@ export type ServiceComparison = { priced: ServiceRow[]; quotes: CityService[]; n
 export function compareServices(services: CityService[], sub: string, key: string | null, sort: ServiceSort, now: number, km?: (service: CityService) => number | null): ServiceComparison {
   const priced: ServiceRow[] = [], quotes: CityService[] = [], none: CityService[] = [];
   for (const service of servicesIn(services, sub)) {
-    const matches = key ? pricesIn(service, sub).filter(price => itemKey(price) === key).sort((a, b) => a.price - b.price) : [];
-    if (matches[0]) priced.push({ service, price: matches[0], stale: isStale(matches[0], now) });
+    const match = key ? bestPrice(pricesIn(service, sub).filter(price => itemKey(price) === key)) : undefined;
+    if (match) priced.push({ service, price: match, stale: isStale(match, now) });
     else if (service.quoteOnly || !service.prices.length) quotes.push(service);
     else none.push(service);
   }
@@ -168,7 +190,8 @@ export function unitLabel(unit: string, language: 'ko' | 'en') {
 // Thousands get commas: $1,200, $1,234.50.
 export const dollars = (value: number) => `$${(Number.isInteger(value) ? String(value) : value.toFixed(2)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 /** $40, $40 ~ (a starting price), $40–60; the unit line says 시간당. */
-export function priceLabel(price: ServicePrice) {
+export function priceLabel(price: ServicePrice, free = '무료') {
+  if (price.price === 0) return free;
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
   return (price.biweekly ? '≈' : '') + dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
 }
