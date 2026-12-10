@@ -105,7 +105,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       accessibilityState={{ selected }} hitSlop={6} onPress={onPress} style={[styles.pill, { borderColor: selected ? theme.accent : theme.line }]}>
       <ThemedText type="smallBold" style={[styles.pillText, { color: selected ? theme.accentInk : theme.text }]}>{label}</ThemedText>
     </SelectionChip>;
-  const tags = (price: ServicePrice, stale: boolean) => <View style={styles.tags}>
+  const tags = (price: ServicePrice, stale: boolean) => <>
     {price.type === 'from' && <Tag label={tr('시작가')} tone="quiet" />}
     {price.biweekly ? <Tag label={tr('2주 {0} 기준', dollars(price.biweekly))} tone="quiet" /> : null}
     {price.tax && <Tag label={price.tax === 'included' ? tr('세금 포함') : tr('+세금')} tone="quiet" />}
@@ -114,7 +114,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     <Tag label={price.source === 'receipt' ? tr('회원 영수증 · {0}', monthDay(price.observedAt)) : tr(price.source === 'post' ? '{0} 비즈니스 글' : '{0} 홈페이지', monthDay(price.observedAt))} tone={stale ? 'danger' : price.source === 'receipt' ? 'accent' : 'quiet'} />
     {price.was && <Tag label={tr('홈페이지 값 ${0} · {1}', price.was.price, monthDay(price.was.observedAt))} tone="quiet" />}
     {stale && <Tag label={tr('60일 넘은 가격')} tone="danger" />}
-  </View>;
+  </>;
   const card = (service: CityService, price: ServicePrice | null, stale: boolean, cheapest: boolean) => {
     const expanded = openId === service.id, site = service.bookingUrl ?? service.website, was = price && lastSeason(service, price);
     // The sender's newest unapproved receipt for this business, only on their own phone.
@@ -129,22 +129,22 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
             <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>{[formatNearbyDistance(km(service), tr), service.address ?? service.area ?? tr('주소 비공개')].filter(Boolean).join(' · ')}</ThemedText>
           </View>
           {price && <View style={styles.price}>
-            <ThemedText type="menu" style={{ color: stale ? theme.textSecondary : cheapest ? theme.accent : theme.text }}>{priceLabel(price, tr('무료'))}</ThemedText>
-            {price.price > 0 && <ThemedText type="caption" themeColor="textSecondary">{unitLabel(price.unit, language)}</ThemedText>}
+            <ThemedText type="menu" style={{ color: stale ? theme.textSecondary : cheapest ? theme.accent : theme.text }}>{priceLabel(price, tr('무료'))}
+              {price.price > 0 && <ThemedText type="caption" themeColor="textSecondary">{` ${unitLabel(price.unit, language)}`}</ThemedText>}</ThemedText>
             {/* Last year's value under the price, only when the business has it (owner 2026-12-09). */}
             {was && <ThemedText type="caption" themeColor="textSecondary"><ThemedText type="caption" themeColor="textSecondary" style={styles.was}>{tr('작년 {0}', priceLabel(was, tr('무료')))}</ThemedText>
               {` `}<ThemedText type="caption" style={{ color: price.price > was.price ? theme.danger : price.price < was.price ? theme.accent : theme.textSecondary }}>{seasonChange(price, was, tr('같아요'))}</ThemedText></ThemedText>}
           </View>}
         </View>
-        <View style={styles.tags}>
+        {/* One wrapping row for every tag, so a card is as short as its tags allow (owner 2026-12-09 "많이볼수잇게"). */}
+        {(cheapest || service.korean || service.dates || price || mine?.status === 'pending') && <View style={styles.tags}>
           {cheapest && <Tag label={tr('가장 싸요')} />}
           {service.korean && <Tag label={tr('한인')} />}
           {service.dates && <Tag label={`${runDay(service.dates.from)} ~ ${runDay(service.dates.until)}`} tone="quiet" />}
-        </View>
-        {price && tags(price, stale)}
-        {mine && (mine.status === 'pending'
-          ? <View style={styles.tags}><Tag label={tr('확인 중 · 내가 보낸 ${0}', mine.price)} /></View>
-          : <ThemedText type="caption" themeColor="textSecondary">{tr('이번 영수증은 반영하지 못했어요 · {0} · 다시 보낼 수 있어요', tr(mine.note ?? ''))}</ThemedText>)}
+          {price && tags(price, stale)}
+          {mine?.status === 'pending' && <Tag label={tr('확인 중 · 내가 보낸 ${0}', mine.price)} />}
+        </View>}
+        {mine && mine.status !== 'pending' && (<ThemedText type="caption" themeColor="textSecondary">{tr('이번 영수증은 반영하지 못했어요 · {0} · 다시 보낼 수 있어요', tr(mine.note ?? ''))}</ThemedText>)}
       </Pressable>
       {expanded && (service.hours || service.freeTimes) && <View style={styles.notes}>
         {service.hours && <ThemedText type="caption" themeColor="textSecondary">{tr('시간 · {0}', service.hours)}</ThemedText>}
@@ -309,14 +309,14 @@ const styles = StyleSheet.create({
   option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   itemRow: { gap: 8, paddingVertical: 2 },
   card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }, half: { width: '49%' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }, half: { width: '49%' },
   find: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
-  findInput: { flex: 1, minWidth: 0, fontSize: 15, paddingVertical: 8 }, cardBody: { padding: 12, gap: 6 },
+  findInput: { flex: 1, minWidth: 0, fontSize: 15, paddingVertical: 8 }, cardBody: { paddingHorizontal: 12, paddingVertical: 10, gap: 6 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, price: { alignItems: 'flex-end', maxWidth: '45%' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   was: { textDecorationLine: 'line-through' },
   notes: { paddingHorizontal: 12, paddingBottom: 8, gap: 2 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingBottom: 10 },
   tableRow: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: StyleSheet.hairlineWidth },
   nameCell: { width: 132, paddingVertical: 10, paddingRight: 8, justifyContent: 'center' },
   cell: { width: 92, minHeight: 44, paddingVertical: 8, paddingHorizontal: 6, justifyContent: 'center', alignItems: 'flex-end' },
