@@ -24,3 +24,22 @@ export async function loadDiscoveryPosts(client: SupabaseClient, cityId: string,
   return { items: posts.map(post => discoveryPost(post)).filter(item => item !== null), hasMore: rows.length === 50,
     cursor: last ? { createdAt: last.created_at, sortAt: last.sort_at ?? last.created_at, id: last.id } : null };
 }
+
+// 부동산·중고거래 often carry only a 지역 field, not a map line, so the map-link read above misses them.
+// Read them like the category map does (the plain feed) and pin them by area. shortcut: first 2 pages (60) per category, page further if a city outgrows it.
+export async function loadDiscoveryListings(client: SupabaseClient, cityId: string, query: string, viewerScope: string, signal: AbortSignal) {
+  const read = async (tagId: number) => {
+    const posts = [];
+    let cursor: FeedCursor | null = null;
+    for (let page = 0; page < 2; page++) {
+      const batch = await loadPublicFeed(client, cityId, tagId, query.trim() || null, cursor, { viewerScope, signal });
+      posts.push(...batch);
+      const last = batch.at(-1);
+      if (batch.length < 30 || !last?.createdAt) break;
+      cursor = { createdAt: last.createdAt, sortAt: last.sortAt ?? last.createdAt, id: last.id };
+    }
+    return posts;
+  };
+  const posts = (await Promise.all([read(14), read(19)])).flat();
+  return posts.map(post => discoveryPost(post)).filter(item => item !== null);
+}

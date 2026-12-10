@@ -53,6 +53,11 @@ const ART = {
   // Leisure chips added 2026-11-11 (leisure-icons-2026-11-11, owner "4개 다 좋아요").
   cinema: require('@/assets/images/map-categories/cinema.png'), bowling: require('@/assets/images/map-categories/bowling.png'),
   arcade: require('@/assets/images/map-categories/arcade.png'), escape_room: require('@/assets/images/map-categories/escape_room.png'),
+  // 페스티벌 kinds (festival-subchip-icons-2026-12-09, owner "3d 세부칩"), same renderer and size.
+  ev_festival: require('@/assets/images/map-categories/ev_festival.png'), ev_music: require('@/assets/images/map-categories/ev_music.png'),
+  ev_comedy: require('@/assets/images/map-categories/ev_comedy.png'), ev_theatre: require('@/assets/images/map-categories/ev_theatre.png'),
+  ev_sports: require('@/assets/images/map-categories/ev_sports.png'), ev_film: require('@/assets/images/map-categories/ev_film.png'),
+  ev_other: require('@/assets/images/map-categories/ev_other.png'),
   // 생활 서비스 kinds and subs (owner 2026-12-08 "음식점 하위칩들처럼 3d로"), same renderer and size.
   svc_ac_heatpump: require('@/assets/images/map-categories/svc_ac_heatpump.png'), svc_ac_indoor: require('@/assets/images/map-categories/svc_ac_indoor.png'),
   svc_alteration: require('@/assets/images/map-categories/svc_alteration.png'), svc_appliance: require('@/assets/images/map-categories/svc_appliance.png'),

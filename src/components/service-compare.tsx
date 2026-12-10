@@ -17,14 +17,18 @@ import { useAuth } from '@/lib/auth';
 import { discoveryDistanceKm, formatNearbyDistance } from '@/lib/discovery-sort';
 import { mapAppUrl } from '@/lib/discovery';
 import type { PostPin } from '@/lib/post-maps';
-import { SERVICE_MIDS, compareServices, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
+import { ADMISSION_MIDS, ADMISSION_SUB, SERVICE_MIDS, bestPrice, compareServices, lastSeason, seasonChange, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
 import { meetupZone, zoneMonthDay } from '@/lib/chilling-date';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { loadServiceReceipts } from '@/lib/service-price-reports';
 import { supabase } from '@/lib/supabase';
 
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
-export const serviceMidOf = (sub: string) => SERVICE_MIDS.find(mid => mid.subs.some(value => value.id === sub));
+export const serviceMidOf = (sub: string) => [...SERVICE_MIDS, ...ADMISSION_MIDS].find(mid => mid.subs.some(value => value.id === sub));
+// A market's run is a calendar date, not a moment, so it is read as written (no time zone).
+const runDay = (value: string) => value.slice(5, 10);
+export { ADMISSION_SUB };
+export const isAdmission = (sub: string | null) => sub === ADMISSION_SUB;
 const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
@@ -96,12 +100,12 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     {stale && <Tag label={tr('60일 넘은 가격')} tone="danger" />}
   </View>;
   const card = (service: CityService, price: ServicePrice | null, stale: boolean, cheapest: boolean) => {
-    const expanded = openId === service.id, site = service.bookingUrl ?? service.website;
+    const expanded = openId === service.id, site = service.bookingUrl ?? service.website, was = price && lastSeason(service, price);
     // The sender's newest unapproved receipt for this business, only on their own phone.
     const mine = receipts.find(r => r.mine && r.status !== 'approved' && r.serviceId === service.id && r.sub === sub);
     return <View key={service.id} style={[styles.card, { backgroundColor: theme.card, borderColor: cheapest ? theme.accent : theme.line }]}>
       <Pressable analyticsId="discovery.detail" accessibilityRole="button" accessibilityState={{ expanded }}
-        accessibilityLabel={[service.name, price ? `${priceLabel(price)} ${unitLabel(price.unit, language)}` : '', cheapest ? tr('가장 싸요') : ''].filter(Boolean).join(', ')}
+        accessibilityLabel={[service.name, price ? `${priceLabel(price, tr('무료'))} ${price.price ? unitLabel(price.unit, language) : ''}`.trim() : '', was ? tr('작년 {0}, {1}', priceLabel(was, tr('무료')), seasonChange(price!, was, tr('같아요'))) : '', cheapest ? tr('가장 싸요') : ''].filter(Boolean).join(', ')}
         onPress={() => { play('selection'); setOpenId(expanded ? null : service.id); }} style={styles.cardBody}>
         <View style={styles.cardTop}>
           <View style={styles.flex}>
@@ -109,19 +113,27 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
             <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>{[formatNearbyDistance(km(service), tr), service.address ?? service.area ?? tr('주소 비공개')].filter(Boolean).join(' · ')}</ThemedText>
           </View>
           {price && <View style={styles.price}>
-            <ThemedText type="menu" style={{ color: stale ? theme.textSecondary : cheapest ? theme.accent : theme.text }}>{priceLabel(price)}</ThemedText>
-            <ThemedText type="caption" themeColor="textSecondary">{unitLabel(price.unit, language)}</ThemedText>
+            <ThemedText type="menu" style={{ color: stale ? theme.textSecondary : cheapest ? theme.accent : theme.text }}>{priceLabel(price, tr('무료'))}</ThemedText>
+            {price.price > 0 && <ThemedText type="caption" themeColor="textSecondary">{unitLabel(price.unit, language)}</ThemedText>}
+            {/* Last year's value under the price, only when the business has it (owner 2026-12-09). */}
+            {was && <ThemedText type="caption" themeColor="textSecondary"><ThemedText type="caption" themeColor="textSecondary" style={styles.was}>{tr('작년 {0}', priceLabel(was, tr('무료')))}</ThemedText>
+              {` `}<ThemedText type="caption" style={{ color: price.price > was.price ? theme.danger : price.price < was.price ? theme.accent : theme.textSecondary }}>{seasonChange(price, was, tr('같아요'))}</ThemedText></ThemedText>}
           </View>}
         </View>
         <View style={styles.tags}>
           {cheapest && <Tag label={tr('가장 싸요')} />}
           {service.korean && <Tag label={tr('한인')} />}
+          {service.dates && <Tag label={`${runDay(service.dates.from)} ~ ${runDay(service.dates.until)}`} tone="quiet" />}
         </View>
         {price && tags(price, stale)}
         {mine && (mine.status === 'pending'
           ? <View style={styles.tags}><Tag label={tr('확인 중 · 내가 보낸 ${0}', mine.price)} /></View>
           : <ThemedText type="caption" themeColor="textSecondary">{tr('이번 영수증은 반영하지 못했어요 · {0} · 다시 보낼 수 있어요', tr(mine.note ?? ''))}</ThemedText>)}
       </Pressable>
+      {expanded && (service.hours || service.freeTimes) && <View style={styles.notes}>
+        {service.hours && <ThemedText type="caption" themeColor="textSecondary">{tr('시간 · {0}', service.hours)}</ThemedText>}
+        {service.freeTimes && <ThemedText type="caption" themeColor="textSecondary">{tr('무료 · {0}', service.freeTimes)}</ThemedText>}
+      </View>}
       {expanded && <View style={styles.actions}>
         {site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr(service.bookingUrl ? '예약 ↗' : '홈페이지 ↗')} onPress={() => { play('selection'); open(site, warn); }} />}
         {price && price.source !== 'receipt' && price.sourceUrl !== site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr('가격 출처 ↗')} onPress={() => { play('selection'); open(price.sourceUrl, warn); }} />}
@@ -145,7 +157,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       {selected && <ThemedText type="smallBold" style={{ color: theme.accent }}>✓</ThemedText>}
     </Pressable>;
   const table = () => {
-    const rows = servicesIn(services, sub).map(service => ({ service, cells: columns.map(item => service.prices.filter(price => itemKey(price) === item.key && (!price.sub || price.sub === sub)).sort((a, b) => a.price - b.price)[0]) }))
+    const rows = servicesIn(services, sub).map(service => ({ service, cells: columns.map(item => bestPrice(service.prices.filter(price => itemKey(price) === item.key && (!price.sub || price.sub === sub)))) }))
       .filter(row => row.cells.some(Boolean));
     const at = Math.max(0, columns.findIndex(item => item.key === key));
     rows.sort((a, b) => (a.cells[at]?.price ?? Infinity) - (b.cells[at]?.price ?? Infinity));
@@ -163,7 +175,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
         {rows.map(row => <View key={row.service.id} style={[styles.tableRow, { borderColor: theme.line }]}>
           <View style={styles.nameCell}><ThemedText type="small" numberOfLines={2}>{row.service.name}</ThemedText></View>
           {row.cells.map((price, index) => <View key={columns[index].key} style={[styles.cell, price && price.price === lows[index] && rows.length > 1 && { backgroundColor: theme.backgroundSelected }]}>
-            <ThemedText type="smallBold" style={{ color: !price ? theme.textSecondary : price.price === lows[index] && rows.length > 1 ? theme.accent : theme.text }}>{price ? priceLabel(price) : '–'}</ThemedText>
+            <ThemedText type="smallBold" style={{ color: !price ? theme.textSecondary : price.price === lows[index] && rows.length > 1 ? theme.accent : theme.text }}>{price ? priceLabel(price, tr('무료')) : '–'}</ThemedText>
           </View>)}
         </View>)}
       </View>
@@ -197,11 +209,11 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       {fresh.length >= 3 && result.median !== undefined && <PriceRange key={key} prices={fresh.map(row => row.price.price).sort((a, b) => a - b)} median={result.median} />}
       {result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId))}
       {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{result.none.map(service => card(service, null, false, false))}</>}
-      {result.quotes.length > 0 && <><SectionLabel>{tr('견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
+      {result.quotes.length > 0 && <><SectionLabel>{tr(isAdmission(sub) ? '입장료 미표기 {0}' : '견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
     </>}
     {checked && <ThemedText type="caption" themeColor="textSecondary" style={styles.footer}>{anyReceipt
       ? tr('가격은 각 비즈니스 홈페이지와 회원 영수증 기준이에요 · 실제와 다를 수 있어요')
-      : tr('가격은 각 비즈니스 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요', monthDay(checked))}</ThemedText>}
+      : tr(isAdmission(sub) ? '가격은 각 마켓 공식 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요' : '가격은 각 비즈니스 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요', monthDay(checked))}</ThemedText>}
     {reporting && <ServiceReceiptForm cityId={cityId} service={reporting} sub={sub} onClose={() => setReporting(null)} onSent={() => setReceiptRevision(value => value + 1)} />}
   </ScrollView>;
 }
@@ -256,6 +268,8 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' }, cardBody: { padding: 12, gap: 6 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, price: { alignItems: 'flex-end', maxWidth: '45%' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  was: { textDecorationLine: 'line-through' },
+  notes: { paddingHorizontal: 12, paddingBottom: 8, gap: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
   tableRow: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: StyleSheet.hairlineWidth },
   nameCell: { width: 132, paddingVertical: 10, paddingRight: 8, justifyContent: 'center' },

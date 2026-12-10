@@ -6,13 +6,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { PLACE_STATUS, PLACE_SUBCATEGORIES, discoveryEventOnDays, placeStatuses, discoveryMatches, discoveryRefines, mergeCityTop25 } from '../src/lib/discovery.ts';
+import { PLACE_STATUS, PLACE_SUBCATEGORIES, discoveryEventOnDays, eventKindMatches, eventKindOptions, placeStatuses, discoveryMatches, discoveryRefines, mergeCityTop25 } from '../src/lib/discovery.ts';
 import { cityClock, openState } from '../src/lib/opening-hours.ts';
 import { isFreshLocation } from '../src/lib/location.ts';
 
 const source = readFileSync(new URL('../src/app/map.tsx', import.meta.url), 'utf8');
 // The price, sub-filter, area and open-now steps of the result pipeline, all switched off.
-const noRefine = { PLACE_STATUS, placeStatuses, friendsScope: false, friendsResult: null, mineKey: '', PLACE_SUBCATEGORIES, discoveryRefines, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null, sortBy: 'near' };
+const noRefine = { PLACE_STATUS, placeStatuses, friendsScope: false, friendsResult: null, mineKey: '', PLACE_SUBCATEGORIES, discoveryRefines, eventKindMatches, eventKindOptions, eventKindPick: null, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null, sortBy: 'near' };
 const compile = text => ts.transpileModule(text, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const previous = { key: 'viewer-and-city', page: 0, items: [{ id: 'post:old' }], cursor: { id: 'last-post', sortAt: '2026-10-14' }, postMore: true, eventMore: false };
@@ -163,7 +163,7 @@ function requests({ deferFirst = false, filter = 'used', events = filter !== 'us
   const start = source.indexOf('    request.current?.abort();');
   const end = source.indexOf('  }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);', start);
   assert.ok(start > 0 && end > start);
-  const calls = [], eventCalls = [], results = [], exports = {}, request = { current: null }, flight = { now: 0, most: 0 };
+  const calls = [], listingCalls = [], eventCalls = [], results = [], exports = {}, request = { current: null }, flight = { now: 0, most: 0 };
   let finishOld;
   const asked = async query => { eventCalls.push(query); flight.most = Math.max(flight.most, ++flight.now); await tick(); flight.now--; };
   vm.runInNewContext(compile(`export function run(previous) { ${source.slice(start, end)}\n}`), {
@@ -173,13 +173,14 @@ function requests({ deferFirst = false, filter = 'used', events = filter !== 'us
     EVENT_CITIES: events ? { vancouver: 'Vancouver' } : {}, discoveryEvent: (event, _city, _now, festival) => ({ id: `event:${event.id}`, category: festival ? 'festival' : 'event' }),
     loadTicketmasterEvents: async query => { await asked(query); if (query.date && query.date === failDay) throw new Error('offline'); return { events: [{ id: `available${query.date ? `-${query.date}` : ''}` }], hasMore: false }; },
     loadPublicFestivals: async (_client, cityId) => { await asked({ cityId, festival: true }); if (festivalRow) return { events: festivalRow }; throw new Error('offline'); },
+    loadDiscoveryListings: async (...args) => { listingCalls.push(args); return []; },
     loadDiscoveryPosts: (...args) => {
       calls.push(args);
       if (deferFirst && calls.length === 1) return new Promise(resolve => { finishOld = resolve; });
       return Promise.resolve({ items: [{ id: 'post:new' }], cursor: null, hasMore: false });
     },
   });
-  return { load: exports.run, calls, eventCalls, flight, results, request, finish: () => finishOld({ items: [{ id: 'post:stale' }], cursor: null, hasMore: false }) };
+  return { load: exports.run, calls, listingCalls, eventCalls, flight, results, request, finish: () => finishOld({ items: [{ id: 'post:stale' }], cursor: null, hasMore: false }) };
 }
 test('focus entry starts at page zero and cancels the request on blur', () => {
   const marker = '  useFocusEffect(useCallback(() => {';
@@ -282,6 +283,7 @@ test('chip choices never reach the loader: one unrestricted post page and the ev
   const ui = requests({ filter: 'all', festivalRow: [] });
   ui.load(null); await settle();
   assert.equal(ui.calls[0][2], 'all', 'no server-side category');
+  assert.equal(ui.listingCalls.length, 1, '부동산·중고거래 without a map line are read once with the first page');
   assert.deepEqual(Array.from(ui.results.at(-1).items, item => item.id), ['post:new', 'event:available']);
   assert.match(source, /const key = `\$\{city\.id\}:\$\{viewerScope\}:\$\{festivalOnly \? 'festival' : 'all'\}:\$\{search\}:\$\{daysKey\}:\$\{attempt\}`;/, 'a chip tap keeps the same request key');
 });
