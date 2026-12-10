@@ -83,3 +83,26 @@ export async function writeMerchantReview(client: SupabaseClient, postId: string
   if (typeof result.data !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.data)) throw new Error('MERCHANT_REVIEW_SAVE_NOT_VERIFIED');
   return result.data;
 }
+
+// A published service (city catalog) reviewed through its business row, made on the first review; a receipt is required.
+export type ServiceRef = { cityId: string; serviceId: string };
+const SERVICE_ID = /^svc:[a-z0-9-]{1,64}:[a-z0-9-]{1,80}$/;
+
+export async function loadServiceReviews(client: SupabaseClient, service: ServiceRef, offset = 0): Promise<MerchantReviewPage | null> {
+  if (!SERVICE_ID.test(service.serviceId)) throw new Error('INVALID_SERVICE');
+  const result = await client.rpc('get_service_reviews', { p_city_id: service.cityId, p_service_id: service.serviceId, p_offset: offset });
+  if (result.error) throw new Error(result.error.message);
+  return result.data as MerchantReviewPage | null;
+}
+
+export async function writeServiceReview(client: SupabaseClient, service: ServiceRef, score: number, body: string, receiptPath: string): Promise<string> {
+  if (!SERVICE_ID.test(service.serviceId)) throw new Error('INVALID_SERVICE');
+  if (!Number.isFinite(score) || score < 1 || score > 10 || !Number.isInteger(score * 2)) throw new Error('INVALID_MERCHANT_SCORE');
+  const text = body.trim();
+  if (text.length > 300) throw new Error('MERCHANT_REVIEW_TOO_LONG');
+  if (!receiptPath) throw new Error('INVALID_REVIEW_RECEIPT');
+  const result = await client.rpc('write_service_review', { p_city_id: service.cityId, p_service_id: service.serviceId, p_score: score, p_body: text || null, p_receipt_path: receiptPath });
+  if (result.error) throw new Error(result.error.message);
+  if (typeof result.data !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(result.data)) throw new Error('MERCHANT_REVIEW_SAVE_NOT_VERIFIED');
+  return result.data;
+}
