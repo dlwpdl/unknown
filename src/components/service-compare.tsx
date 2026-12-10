@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -17,15 +17,20 @@ import { useAuth } from '@/lib/auth';
 import { discoveryDistanceKm, formatNearbyDistance } from '@/lib/discovery-sort';
 import { mapAppUrl } from '@/lib/discovery';
 import type { PostPin } from '@/lib/post-maps';
-import { SERVICE_MIDS, compareServices, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
+import { SERVICE_MIDS, compareServices, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, reportedServices, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
 import { meetupZone, zoneMonthDay } from '@/lib/chilling-date';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { recordProductEvent } from '@/lib/product-analytics';
 import { loadServiceReceipts } from '@/lib/service-price-reports';
 import { supabase } from '@/lib/supabase';
 
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
 export const serviceMidOf = (sub: string) => SERVICE_MIDS.find(mid => mid.subs.some(value => value.id === sub));
-const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
+const open = (url: string, warn: () => void, done?: () => void) => { void openBrowserAsync(url).then(() => done?.(), warn); };
+/** Per-business clicks for the admin 대상별 행동 table (20261209120000_service_business_reports.sql); members only, never blocks the tap. */
+const track = (signedIn: boolean, cityId: string, service: CityService, kind: 'business_directions' | 'business_website') => {
+  if (signedIn) void recordProductEvent(supabase, { kind, targetId: service.id, cityId, platform: Platform.OS }).catch(() => {});
+};
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
 /** The 생활 서비스 sub-row's chips: its kinds, or one kind's subs behind a ‹ back chip. The map draws each one with its 3D chip, like the place sub-categories. */
@@ -55,14 +60,15 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
   const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback(), { isAuthed, promptLogin } = useAuth();
   // Members' receipt prices (approved for everyone, the caller's own pending/rejected ones only for them).
   const [receipts, setReceipts] = useState<ServiceReceipt[]>([]), [receiptRevision, setReceiptRevision] = useState(0);
-  const [reporting, setReporting] = useState<CityService | null>(null);
+  // A listed business to correct, or 'new' for one that is not on the list.
+  const [reporting, setReporting] = useState<CityService | 'new' | null>(null);
   useEffect(() => {
     if (!isAuthed) return;
     let active = true;
     loadServiceReceipts(supabase, cityId).then(value => { if (active) setReceipts(value); }, () => {});
     return () => { active = false; };
   }, [cityId, isAuthed, receiptRevision]);
-  const services = useMemo(() => withReceiptPrices(listed, isAuthed ? receipts : []), [listed, receipts, isAuthed]);
+  const services = useMemo(() => isAuthed ? [...withReceiptPrices(listed, receipts), ...reportedServices(receipts)] : listed, [listed, receipts, isAuthed]);
   // A price checked on a Vancouver evening is already the next day in UTC (QA svc-date-utc), so the day follows the city's clock.
   const monthDay = (value: string) => zoneMonthDay(value, meetupZone(null, cityId));
   const items = useMemo(() => serviceItems(services, sub), [services, sub]);
@@ -100,7 +106,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     // The sender's newest unapproved receipt for this business, only on their own phone.
     const mine = receipts.find(r => r.mine && r.status !== 'approved' && r.serviceId === service.id && r.sub === sub);
     return <View key={service.id} style={[styles.card, { backgroundColor: theme.card, borderColor: cheapest ? theme.accent : theme.line }]}>
-      <Pressable analyticsId="discovery.detail" accessibilityRole="button" accessibilityState={{ expanded }}
+      <Pressable analyticsId="service.card" accessibilityRole="button" accessibilityState={{ expanded }}
         accessibilityLabel={[service.name, price ? `${priceLabel(price)} ${unitLabel(price.unit, language)}` : '', cheapest ? tr('가장 싸요') : ''].filter(Boolean).join(', ')}
         onPress={() => { play('selection'); setOpenId(expanded ? null : service.id); }} style={styles.cardBody}>
         <View style={styles.cardTop}>
@@ -123,12 +129,12 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
           : <ThemedText type="caption" themeColor="textSecondary">{tr('이번 영수증은 반영하지 못했어요 · {0} · 다시 보낼 수 있어요', tr(mine.note ?? ''))}</ThemedText>)}
       </Pressable>
       {expanded && <View style={styles.actions}>
-        {site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr(service.bookingUrl ? '예약 ↗' : '홈페이지 ↗')} onPress={() => { play('selection'); open(site, warn); }} />}
-        {price && price.source !== 'receipt' && price.sourceUrl !== site && <RaisedActionButton compact tone="secondary" analyticsId="discovery.open" label={tr('가격 출처 ↗')} onPress={() => { play('selection'); open(price.sourceUrl, warn); }} />}
-        {service.address && <RaisedActionButton compact tone="secondary" analyticsId="discovery.google" label="Google Maps"
-          onPress={() => { play('selection'); open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${service.name} ${service.address}` })}`, warn); }} />}
-        <RaisedActionButton compact tone="secondary" analyticsId="service.receipt.open" label={tr('가격이 달라요 · 영수증으로 알려 주기')}
-          onPress={() => { play('selection'); if (isAuthed) setReporting(service); else promptLogin(tr('영수증으로 가격을 알려 주려면 로그인해 주세요.')); }} />
+        {site && <RaisedActionButton compact tone="secondary" analyticsId="service.website" label={tr(service.bookingUrl ? '예약 ↗' : '홈페이지 ↗')} onPress={() => { play('selection'); open(site, warn, () => track(isAuthed, cityId, service, 'business_website')); }} />}
+        {price && price.source !== 'receipt' && price.sourceUrl !== site && <RaisedActionButton compact tone="secondary" analyticsId="service.price-source" label={tr('가격 출처 ↗')} onPress={() => { play('selection'); open(price.sourceUrl, warn); }} />}
+        {service.address && <RaisedActionButton compact tone="secondary" analyticsId="service.maps" label="Google Maps"
+          onPress={() => { play('selection'); open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${service.name} ${service.address}` })}`, warn, () => track(isAuthed, cityId, service, 'business_directions')); }} />}
+        {!service.id.startsWith('report:') && <RaisedActionButton compact tone="secondary" analyticsId="service.receipt.open" label={tr('가격이 달라요 · 영수증으로 알려 주기')}
+          onPress={() => { play('selection'); if (isAuthed) setReporting(service); else promptLogin(tr('영수증으로 가격을 알려 주려면 로그인해 주세요.')); }} />}
       </View>}
     </View>;
   };
@@ -199,22 +205,24 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{result.none.map(service => card(service, null, false, false))}</>}
       {result.quotes.length > 0 && <><SectionLabel>{tr('견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
     </>}
+    <RaisedActionButton compact tone="secondary" analyticsId="service.business.open" label={tr('여기 없는 비즈니스 알려 주기')}
+      onPress={() => { play('selection'); if (isAuthed) setReporting('new'); else promptLogin(tr('비즈니스를 알려 주려면 로그인해 주세요.')); }} />
     {checked && <ThemedText type="caption" themeColor="textSecondary" style={styles.footer}>{anyReceipt
       ? tr('가격은 각 비즈니스 홈페이지와 회원 영수증 기준이에요 · 실제와 다를 수 있어요')
       : tr('가격은 각 비즈니스 홈페이지 기준이에요 · {0} 확인 · 실제와 다를 수 있어요', monthDay(checked))}</ThemedText>}
-    {reporting && <ServiceReceiptForm cityId={cityId} service={reporting} sub={sub} onClose={() => setReporting(null)} onSent={() => setReceiptRevision(value => value + 1)} />}
+    {reporting && <ServiceReceiptForm cityId={cityId} service={reporting === 'new' ? null : reporting} sub={sub} onClose={() => setReporting(null)} onSent={() => setReceiptRevision(value => value + 1)} />}
   </ScrollView>;
 }
 
 /** The card a service pin opens on the map, like a place card: where it is, a few of this sub's prices, and the way to the full compare. */
 export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onClose }: { service: CityService; sub: string; cityId: string; distance: number | null; onCompare: () => void; onClose: () => void }) {
-  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback();
+  const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback(), { isAuthed } = useAuth();
   const warn = () => play('warning');
   const prices = pricesIn(service, sub).slice().sort((a, b) => a.price - b.price);
   const site = service.bookingUrl ?? service.website;
   // Owner 2026-12-09: open the business's own Google Maps listing, like restaurants, not a bare pin.
   const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng!, place: service.address ? { name: service.name, address: service.address } : undefined }, 'google');
-  const button = (label: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId="discovery.detail" accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
+  const button = (label: string, analyticsId: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId={analyticsId} accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
     style={[mapCard.button, filled ? { backgroundColor: theme.accent } : { backgroundColor: theme.backgroundElement, borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth }]}>
     <ThemedText type="smallBold" style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;
   return <View style={mapCard.body}>
@@ -223,7 +231,7 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onCl
         <ThemedText type="smallBold" numberOfLines={2}>{service.name}</ThemedText>
         <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>{[formatNearbyDistance(distance, tr), service.address ?? service.area].filter(Boolean).join(' · ')}</ThemedText>
       </View>
-      <Pressable analyticsId="discovery.detail" accessibilityRole="button" accessibilityLabel={tr('카드 닫기')} onPress={() => { play('selection'); onClose(); }} hitSlop={12}>
+      <Pressable analyticsId="service.map.close" accessibilityRole="button" accessibilityLabel={tr('카드 닫기')} onPress={() => { play('selection'); onClose(); }} hitSlop={12}>
         <ThemedText type="smallBold" themeColor="textSecondary">✕</ThemedText>
       </Pressable>
     </View>
@@ -234,9 +242,9 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onCl
     : <ThemedText type="small" themeColor="textSecondary">{service.quoteOnly ? tr('가격은 문의해야 알 수 있어요') : tr('공개된 가격이 없어요')}</ThemedText>}
     {prices.length > 3 && <ThemedText type="caption" themeColor="textSecondary">{tr('가격 {0}개 더 있어요', prices.length - 3)}</ThemedText>}
     <View style={mapCard.buttons}>
-      {button(tr('가격 비교'), onCompare, true, 'button')}
-      {site && button(tr('웹사이트 ↗'), () => open(site, warn))}
-      {button('Google Maps ↗', () => open(maps, warn))}
+      {button(tr('가격 비교'), 'service.map.compare', onCompare, true, 'button')}
+      {site && button(tr('웹사이트 ↗'), 'service.map.website', () => open(site, warn, () => track(isAuthed, cityId, service, 'business_website')))}
+      {button('Google Maps ↗', 'service.map.maps', () => open(maps, warn, () => track(isAuthed, cityId, service, 'business_directions')))}
     </View>
   </View>;
 }

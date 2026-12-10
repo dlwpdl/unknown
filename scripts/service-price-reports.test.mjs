@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { withReceiptPrices } from '../src/lib/city-services.ts';
-import { readServiceReceipts, serviceReceiptError } from '../src/lib/service-price-reports.ts';
+import { reportedServices, withReceiptPrices } from '../src/lib/city-services.ts';
+import { isEvidenceUrl, readServiceReceipts, serviceReceiptError } from '../src/lib/service-price-reports.ts';
 
 const page = { item: 'Coupe femme', itemKo: '여성 컷', price: 45, type: 'fixed', unit: 'per_service', sourceUrl: 'https://x.test/prices', observedAt: '2026-11-28T00:00:00Z' };
 const service = { id: 'svc:montreal:miso', name: 'Miso', subs: ['hair'], prices: [page] };
@@ -45,4 +45,35 @@ test('migration keeps receipts private and review admin-only', () => {
   // The public list never carries the sender id or the photo.
   const list = sql.slice(sql.indexOf('create function public.get_service_price_reports'), sql.indexOf('-- 운영팀'));
   assert.doesNotMatch(list, /'userId'|photo_path/);
+});
+
+const business = (over = {}) => receipt({ id: 'n1', serviceId: 'report:n1', sub: 'hair_women', item: '여성 컷', name: '한빛 헤어', place: '123 Robson St', ...over });
+
+test('an approved new-business report becomes a compare entry without a map pin', () => {
+  const [entry] = reportedServices([business()]);
+  assert.deepEqual({ id: entry.id, name: entry.name, mid: entry.mid, subs: entry.subs, address: entry.address, website: entry.website, lat: entry.lat },
+    { id: 'report:n1', name: '한빛 헤어', mid: 'beauty', subs: ['hair_women'], address: '123 Robson St', website: undefined, lat: undefined });
+  assert.equal(entry.prices[0].price, 52);
+  assert.equal(entry.prices[0].source, 'receipt');
+  assert.equal(reportedServices([business({ place: 'https://hanbit.test' })])[0].website, 'https://hanbit.test');
+  // Pending, a listed business's receipt and an unknown sub stay out.
+  assert.deepEqual(reportedServices([business({ status: 'pending' }), receipt(), business({ sub: 'nope' })]), []);
+});
+
+test('new-business rows keep name and place, and only https links count as evidence', () => {
+  assert.deepEqual(readServiceReceipts([business()]).map(r => [r.name, r.place]), [['한빛 헤어', '123 Robson St']]);
+  assert.equal(isEvidenceUrl(' https://hanbit.test/prices '), true);
+  for (const bad of ['http://hanbit.test', 'hanbit.test', 'https://a b', 'https://x']) assert.equal(isEvidenceUrl(bad), false, bad);
+});
+
+test('new-business migration: members only, shared daily cap, evidence required, business analytics', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261209120000_service_business_reports.sql', import.meta.url), 'utf8');
+  const submit = sql.slice(sql.indexOf('create function public.submit_service_business_report'), sql.indexOf('create or replace function public.get_service_price_reports'));
+  assert.match(submit, /auth\.uid\(\)/);
+  assert.match(submit, /enforce_rate_limit\('service_price_report',5,interval '1 day'\)/);
+  assert.match(sql, /grant execute on function public\.submit_service_business_report\([^)]*\) to authenticated;/);
+  assert.doesNotMatch(sql, /submit_service_business_report\([^)]*\) to (anon|public)/);
+  assert.match(sql, /service_price_reports_evidence/);
+  assert.match(sql, /'business_directions','business_website','business_call'/);
+  assert.match(sql, /raise exception/);
 });

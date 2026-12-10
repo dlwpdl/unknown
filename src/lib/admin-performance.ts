@@ -17,7 +17,7 @@ export type AdminPerformance = {
   community: { posts: number; authors: number; comments: number; commenters: number; meetupRequests: number;
     approvedRequests: number; mutualConversations: number; savedPosts: number; sharedPosts: number };
   discovery: { startedAt: string | null; legacyEventViews: number | null;
-    rows: { kind: string; cityId: string; targetId: string; title: string; views: number; directions: number; websites: number }[];
+    rows: { kind: string; cityId: string; targetId: string; title: string; views: number; directions: number; websites: number; calls?: number }[];
     eventSaves: null; eventShares: null; placeSaves: null; placeShares: null };
   notifications: { clickStartedAt: string | null; deliverySince: string; generated: number; providerAccepted: number;
     failed: number; pushOpens: number | null; inboxOpens: number | null; clickRate: number | null;

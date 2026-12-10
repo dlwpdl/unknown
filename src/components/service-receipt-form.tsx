@@ -13,10 +13,10 @@ import { ControlStyles, Typography } from '@/constants/design-system';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth';
-import { itemKey, priceLabel, unitLabel, type CityService } from '@/lib/city-services';
+import { SERVICE_MIDS, itemKey, priceLabel, unitLabel, type CityService } from '@/lib/city-services';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { preparePostImage } from '@/lib/post-image-picker';
-import { sendServiceReceipt, serviceReceiptError } from '@/lib/service-price-reports';
+import { isEvidenceUrl, sendServiceBusiness, sendServiceReceipt, serviceReceiptError } from '@/lib/service-price-reports';
 import { supabase } from '@/lib/supabase';
 
 type Photo = { uri: string; width: number; height: number };
@@ -38,10 +38,13 @@ async function captureCovered(view: ViewInstance, photo: Photo) {
   return preparePostImage({ uri, width, height } as ImagePicker.ImagePickerAsset);
 }
 
-/** 가격이 달라요: a member sends the price they paid with a receipt; an admin checks it before anyone else sees it. */
-export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { cityId: string; service: CityService; sub: string; onClose: () => void; onSent: () => void }) {
+/** 가격이 달라요: a member sends the price they paid with a receipt; an admin checks it before anyone else sees it.
+ * With no service it is 여기 없는 비즈니스: name, kind, address or link and one price, with a photo or a link as evidence. */
+export function ServiceReceiptForm({ cityId, service, sub: initialSub, onClose, onSent }: { cityId: string; service: CityService | null; sub: string; onClose: () => void; onSent: () => void }) {
   const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback(), { me } = useAuth();
-  const items = service.prices.filter(price => !price.sub || price.sub === sub)
+  const [sub, setSub] = useState(initialSub), [name, setName] = useState(''), [place, setPlace] = useState(''), [link, setLink] = useState('');
+  const kinds = SERVICE_MIDS.find(mid => mid.subs.some(value => value.id === initialSub))?.subs ?? [];
+  const items = (service?.prices ?? []).filter(price => !price.sub || price.sub === sub)
     .filter((price, index, all) => all.findIndex(other => itemKey(other) === itemKey(price)) === index);
   const [item, setItem] = useState(items[0] ? itemKey(items[0]) : CUSTOM), [custom, setCustom] = useState('');
   const [amount, setAmount] = useState(''), [paidOn, setPaidOn] = useState(today), [tax, setTax] = useState<'included' | 'extra'>('included');
@@ -53,7 +56,11 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
   const priceOk = /^\d{1,5}(\.\d{1,2})?$/.test(amount.replace(/[$,\s]/g, '')) && price > 0 && price < 100000;
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(paidOn) && !Number.isNaN(Date.parse(paidOn));
   const itemOk = chosen || custom.trim().length > 0;
-  const ready = !!photo && (bars.length > 0 || nothing) && priceOk && dateOk && itemOk && !busy;
+  const linkOk = isEvidenceUrl(link), covered = !!photo && (bars.length > 0 || nothing);
+  // A listed business needs the receipt; a new one a covered photo or a price link (a picked photo must still be covered).
+  const evidenceOk = service ? covered : photo ? covered : linkOk;
+  const businessOk = !!service || (name.trim().length > 0 && place.trim().length > 0);
+  const ready = evidenceOk && businessOk && priceOk && dateOk && itemOk && !busy;
 
   async function pick(camera: boolean) {
     play('selection'); setNote('');
@@ -79,13 +86,16 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
     setBars(value => [...value, { x, y }]);
   };
   async function send() {
-    if (!ready || pending.current || !photo || !shot.current) return;
+    if (!ready || pending.current || (photo && !shot.current)) return;
     pending.current = true; setBusy(true); setNote(''); play('selection');
     try {
-      const image = await captureCovered(shot.current, photo);
-      await sendServiceReceipt(supabase, me.id, { cityId, serviceId: service.id, sub, item: chosen ? chosen.itemKo ?? chosen.item : custom.trim(),
+      const image = photo && shot.current ? await captureCovered(shot.current, photo) : null;
+      const itemName = chosen ? chosen.itemKo ?? chosen.item : custom.trim();
+      if (service && image) await sendServiceReceipt(supabase, me.id, { cityId, serviceId: service.id, sub, item: itemName,
         // shortcut: an item that is not on the list counts once per visit; ask for a unit if members send other kinds.
         unit: chosen?.unit ?? 'per_service', price, tax, paidOn }, image.base64);
+      else if (!service) await sendServiceBusiness(supabase, me.id, { cityId, sub, name, place, item: itemName, price, tax, paidOn, evidenceUrl: link }, image?.base64 ?? null);
+      else return;
       setSent(true); play('success'); onSent();
     } catch (failure) {
       play('warning');
@@ -98,9 +108,9 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
       accessibilityState={{ selected, disabled: busy }} disabled={busy} onPress={() => { play('selection'); onPress(); }} style={[styles.pill, { borderColor: selected ? theme.accent : theme.line }]}>
       <ThemedText type="smallBold" style={{ color: selected ? theme.accentInk : theme.text }}>{label}</ThemedText>
     </SelectionChip>;
-  const field = (label: string, value: string, onChange: (value: string) => void, placeholder: string, keyboardType: 'default' | 'decimal-pad' | 'numbers-and-punctuation') =>
+  const field = (label: string, value: string, onChange: (value: string) => void, placeholder: string, keyboardType: 'default' | 'decimal-pad' | 'numbers-and-punctuation' | 'url', maxLength = 120) =>
     <TextInput accessibilityLabel={tr(label)} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={theme.textSecondary} editable={!busy}
-      keyboardType={keyboardType} maxLength={keyboardType === 'default' ? 120 : 10} style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]} />;
+      keyboardType={keyboardType} autoCapitalize={keyboardType === 'url' ? 'none' : undefined} maxLength={keyboardType === 'default' || keyboardType === 'url' ? maxLength : 10} style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]} />;
   const shown = photo && frame ? frame * photo.height / photo.width : 0;
 
   return <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
@@ -109,7 +119,7 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
         <Pressable analyticsId="service.receipt.close" accessibilityRole="button" accessibilityLabel={tr('닫기')} onPress={close} style={[styles.circle, { backgroundColor: theme.backgroundElement }]}>
           <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={16} tintColor={theme.text} />
         </Pressable>
-        <ThemedText accessibilityRole="header" numberOfLines={1} style={[Typography.menu, styles.flex]}>{tr('낸 가격 알려 주기')}</ThemedText>
+        <ThemedText accessibilityRole="header" numberOfLines={1} style={[Typography.menu, styles.flex]}>{service ? tr('낸 가격 알려 주기') : tr('여기 없는 비즈니스 알려 주기')}</ThemedText>
       </View>
       {sent ? <View style={styles.content}>
         <ThemedText type="smallBold" accessibilityLiveRegion="polite">{tr('보냈어요. 확인이 끝나면 알림으로 알려 드릴게요.')}</ThemedText>
@@ -117,13 +127,21 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
         <RaisedActionButton analyticsId="service.receipt.close" label={tr('닫기')} onPress={close} />
       </View> : <KeyboardAvoidingView behavior="padding" style={styles.root}>
         <ScrollView analyticsId="service.receipt.scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-          <ThemedText type="small" themeColor="textSecondary">{tr('{0} · 영수증과 맞으면 비교 창 값이 바뀌어요', service.name)}</ThemedText>
+          {service ? <ThemedText type="small" themeColor="textSecondary">{tr('{0} · 영수증과 맞으면 비교 창 값이 바뀌어요', service.name)}</ThemedText> : <>
+            <ThemedText type="small" themeColor="textSecondary">{tr('확인이 끝나면 비교 창에 넣어요.')}</ThemedText>
+            <ThemedText type="smallBold">{tr('비즈니스 이름')}</ThemedText>
+            {field('비즈니스 이름', name, setName, tr('예: 한빛 헤어'), 'default')}
+            <ThemedText type="smallBold">{tr('서비스 종류')}</ThemedText>
+            <View style={styles.wrap}>{kinds.map(value => chip(value.id, language === 'en' ? value.en : value.ko, sub === value.id, 'service.business.sub', () => setSub(value.id)))}</View>
+            <ThemedText type="smallBold">{tr('주소나 링크')}</ThemedText>
+            {field('주소나 링크', place, setPlace, tr('예: 123 Robson St 또는 홈페이지 주소'), 'default', 300)}
+          </>}
           <ThemedText type="smallBold">{tr('무엇을 받았어요?')}</ThemedText>
-          <View style={styles.wrap}>
+          {service && <View style={styles.wrap}>
             {items.map(value => chip(itemKey(value), tr('{0} · 지금 {1}', value.itemKo ?? value.item, priceLabel(value)) + (items.some(other => other !== value && (other.itemKo ?? other.item) === (value.itemKo ?? value.item)) ? ` (${unitLabel(value.unit, language)})` : ''),
               item === itemKey(value), 'service.receipt.item', () => setItem(itemKey(value))))}
             {chip(CUSTOM, tr('+ 목록에 없어요'), item === CUSTOM, 'service.receipt.item', () => setItem(CUSTOM))}
-          </View>
+          </View>}
           {item === CUSTOM && field('받은 서비스', custom, setCustom, tr('예: 남성 컷'), 'default')}
           <View style={styles.row}>
             <View style={styles.flex}><ThemedText type="small" themeColor="textSecondary">{tr('낸 가격')}</ThemedText>{field('낸 가격', amount, setAmount, '$', 'decimal-pad')}</View>
@@ -134,7 +152,7 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
             {chip('extra', tr('세금 빼고'), tax === 'extra', 'service.receipt.tax', () => setTax('extra'))}
           </View>
           <ThemedText type="caption" themeColor="textSecondary">{tr('팁은 빼고 적어 주세요')}</ThemedText>
-          <ThemedText type="smallBold">{tr('영수증 사진')}</ThemedText>
+          <ThemedText type="smallBold">{service ? tr('영수증 사진') : tr('영수증이나 견적 사진')}</ThemedText>
           {Platform.OS === 'web' ? <ThemedText type="small" themeColor="textSecondary">{tr('영수증은 앱에서 보내 주세요.')}</ThemedText> : <>
             <View style={styles.wrap}>
               <RaisedActionButton compact tone="secondary" analyticsId="service.receipt.camera" label={tr('사진 찍기')} disabled={busy} onPress={() => void pick(true)} />
@@ -157,7 +175,12 @@ export function ServiceReceiptForm({ cityId, service, sub, onClose, onSent }: { 
               </View>
             </>}
           </>}
-          <ThemedText type="caption" themeColor="textSecondary">{tr('영수증 사진은 다른 회원에게 보이지 않고, 확인 뒤 30일이 지나면 지워요. 비교 창에는 금액과 날짜만 올라가요.')}</ThemedText>
+          {!service && <>
+            <ThemedText type="smallBold">{tr('또는 가격이 나온 링크')}</ThemedText>
+            {field('가격이 나온 링크', link, setLink, 'https://', 'url', 490)}
+          </>}
+          <ThemedText type="caption" themeColor="textSecondary">{service ? tr('영수증 사진은 다른 회원에게 보이지 않고, 확인 뒤 30일이 지나면 지워요. 비교 창에는 금액과 날짜만 올라가요.')
+            : tr('사진과 링크는 다른 회원에게 보이지 않고, 사진은 확인 뒤 30일이 지나면 지워요. 비교 창에는 비즈니스 이름·주소, 금액과 날짜만 올라가요.')}</ThemedText>
           {note ? <ThemedText type="small" accessibilityRole="alert" style={{ color: theme.danger }}>{note}</ThemedText> : null}
           <RaisedActionButton analyticsId="service.receipt.send" label={tr('보내기')} busy={busy} disabled={!ready} onPress={() => void send()} />
         </ScrollView>

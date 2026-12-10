@@ -177,7 +177,20 @@ export function priceLabel(price: ServicePrice) {
 export type ServiceReceipt = {
   id: string; serviceId: string; sub: string; item: string; unit: string; price: number; tax: 'included' | 'extra'; paidOn: string;
   status: 'pending' | 'approved' | 'rejected'; mine: boolean; note?: string;
+  /** A business that was not on the list (serviceId 'report:<id>'): its name and its address or link. */
+  name?: string; place?: string;
 };
+
+/** Approved member reports of businesses that were not on the list, as compare entries without a map pin (no coordinates). */
+export function reportedServices(receipts: ServiceReceipt[]): CityService[] {
+  return receipts.flatMap((r): CityService[] => {
+    const mid = SERVICE_MIDS.find(value => value.subs.some(sub => sub.id === r.sub));
+    if (r.status !== 'approved' || !r.name || !r.place || !mid) return [];
+    const link = /^https?:\/\//i.test(r.place);
+    return [{ id: r.serviceId, name: r.name, mid: mid.id, subs: [r.sub], ...(link ? { website: r.place } : { address: r.place }), checkedAt: r.paidOn,
+      prices: [{ item: r.item, sub: r.sub, price: r.price, type: 'fixed', unit: r.unit, tax: r.tax, source: 'receipt', sourceUrl: '', observedAt: r.paidOn }] }];
+  });
+}
 /** Approved receipts replace the same item's older page price of that business; a page price checked after the receipt date wins. */
 export function withReceiptPrices(services: CityService[], receipts: ServiceReceipt[]): CityService[] {
   const approved = receipts.filter(r => r.status === 'approved').sort((a, b) => b.paidOn.localeCompare(a.paidOn));
