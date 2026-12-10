@@ -273,7 +273,7 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onPr
   const parking = () => void Linking.openURL(mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'parking', Platform.OS === 'ios')).catch(warn);
   const button = (label: string, analyticsId: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId={analyticsId} accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
     style={[mapCard.button, filled ? { backgroundColor: theme.accent } : { backgroundColor: theme.backgroundElement, borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth }]}>
-    <ThemedText type="smallBold" style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;
+    <ThemedText type="smallBold" numberOfLines={1} style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;
   return <View style={mapCard.body}>
     <View style={styles.cardTop}>
       <View style={styles.flex}>
@@ -305,7 +305,8 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onPr
 }
 const mapCard = StyleSheet.create({
   body: { gap: 8 }, rating: { flexDirection: 'row', alignItems: 'baseline', gap: 8 }, priceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  buttons: { flexDirection: 'row', gap: 8, paddingTop: 4 }, button: { flex: 1, minHeight: 37, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  // Two buttons a row so "Google Maps ↗" never breaks mid-label (owner 2026-12-10).
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 4 }, button: { flex: 1, minWidth: '40%', minHeight: 37, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
 });
 
 const styles = StyleSheet.create({
