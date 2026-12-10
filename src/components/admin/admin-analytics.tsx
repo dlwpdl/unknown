@@ -147,7 +147,7 @@ function Behavior({ data }: { data: AdminAnalytics | null }) {
       <DataTable headers={['작업', '기기', '횟수', '방문 수']} rows={(rows?.steps ?? []).map((r) => ({ key: `${r.platform}:${r.screen}:${r.target}`, cells: [stepNames[r.target] ?? behaviorTargetLabel(r.target) ?? '기타 완료 기록', DEVICES[r.platform] ?? r.platform, number(r.count), number(r.sessions)] }))} />
     </Card>
     <Card title="많이 누른 버튼" icon="◉" tone="navy" info={['어떤 화면에서 무엇을 눌렀는지 많은 순으로 30개예요. 이름 없는 버튼은 아래 원본 기록에서 이름표로 찾을 수 있어요.', '지도 필터는 종류와 상관없이 한 줄로 세요. 어떤 필터를 골랐는지는 아직 기록하지 않아요.']}>
-      <DataTable headers={['누른 것', '기기', '횟수', '방문 수']} rows={(rows?.actions ?? []).filter((r) => r.kind === 'press').slice(0, 30).map((r) => ({ key: `${r.platform}:${r.screen}:${r.target}`, cells: [behaviorTargetLabel(r.target) ?? `이름 없는 버튼 (${r.target})`, DEVICES[r.platform] ?? r.platform, number(r.count), number(r.sessions)] }))} />
+      <DataTable headers={['누른 것', '기기', '횟수', '방문 수']} rows={(rows?.actions ?? []).filter((r) => r.kind === 'press').slice(0, 30).map((r) => ({ key: `${r.platform}:${r.screen}:${r.target}`, cells: [behaviorTargetLabel(r.target) ?? '이름 없는 버튼', DEVICES[r.platform] ?? r.platform, number(r.count), number(r.sessions)] }))} />
     </Card>
     <Card title="최근 사용 흐름" icon="→" tone="navy" info={['최근 기록 100개를 방문별로 묶어 순서대로 보여 줘요. 예: 지도 화면을 열고 → 가격 비교를 누름.', '회원 이름은 보이지 않아요. 시각은 서버가 기록을 받은 밴쿠버 시간이에요.']}>
       {flows(rows?.recent ?? []).map((flow) => <View key={flow.id} style={styles.flow}>
