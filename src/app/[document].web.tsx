@@ -16,7 +16,7 @@ const LEGAL_LINKS = [
   { slug: 'account-deletion', label: '계정 삭제' },
   { slug: 'child-safety', label: '아동 안전' },
 ] as const;
-const wordmark = Asset.fromModule(require('@/assets/brand/gling-night-wordmark-light.png')).uri;
+const wordmark = Asset.fromModule(require('@/assets/brand/gling-3d-wordmark.png')).uri;
 
 export function generateStaticParams() {
   return LEGAL_LINKS.map(({ slug }) => ({ document: slug }));
