@@ -28,9 +28,10 @@ function screen({ createdPost, deferPublish = false, clay = false, os = 'web', m
   let at = 0;
   const slot = initial => { const index = at++; if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial; return index; };
   class Value { constructor(value) { this.value = value; } setValue(value) { this.value = value; } stopAnimation() {} interpolate() { return 0; } }
-  const jsx = (type, props) => type === 'PostBodyEditor' && props.renderLayout ? props.renderLayout({ input: { type, props }, attachments: null, actions: { type: 'EditorActions', props: {} } }) : ({ type, props });
+  // A memo row renders straight through, so the tests still see the card it draws.
+  const jsx = (type, props) => type?.memoRow ? type(props) : type === 'PostBodyEditor' && props.renderLayout ? props.renderLayout({ input: { type, props }, attachments: null, actions: { type: 'EditorActions', props: {} } }) : ({ type, props });
   const imports = {
-    react: { useState: initial => { const i = slot(initial); return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; }, useRef: initial => slots[slot(() => ({ current: initial }))], useMemo: fn => fn(), useCallback: fn => fn, useEffect: fn => effects.push(fn) },
+    react: { useState: initial => { const i = slot(initial); return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }]; }, useRef: initial => slots[slot(() => ({ current: initial }))], useMemo: fn => fn(), useCallback: fn => fn, useEffect: fn => effects.push(fn), useLayoutEffect: fn => effects.push(fn), memo: component => Object.assign(component, { memoRow: true }) },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { Platform: { OS: os }, useWindowDimensions: () => ({ width, height, fontScale }), View: 'View', KeyboardAvoidingView: 'KeyboardAvoidingView', TextInput: 'TextInput', Modal: 'Modal', StyleSheet: { create: x => x, hairlineWidth: 1 }, Animated: { Value, View: 'AnimatedView', timing: () => ({ start() {} }), spring: () => ({ start() {} }) }, Alert: { alert: (...args) => alerts.push(args) }, Keyboard: { dismiss() {} }, DeviceEventEmitter: {}, Easing: { out: x => x, quad: 0 } },
     'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({ push: path => routes.push(path), navigate: path => routes.push(path), setParams: next => Object.assign(params, next) }), useScrollToTop() {} },
