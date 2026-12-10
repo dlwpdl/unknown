@@ -35,6 +35,7 @@ import { merchantMapsUrl, merchantPhoneUrl, setSavedMerchantNotifications, start
 import { safeMerchantSourceUrl } from '@/lib/merchant-source';
 import { placeMapRoute } from '@/lib/discovery';
 import { loadMerchantSaves, type MerchantSaves } from '@/lib/profile-friends';
+import { recordProductEvent } from '@/lib/product-analytics';
 import { publicCompanyUrl } from '@/lib/public-seo';
 import { loadCityBusinessLinks } from '@/lib/webshops';
 import { supabase } from '@/lib/supabase';
@@ -228,11 +229,15 @@ export default function CompanyProfileRoute() {
       if (operation.active) { setActionError({ key, message: '새 소식 설정을 바꾸지 못했어요. 다시 시도해 주세요.' }); play('warning'); }
     } finally { operation.busy = false; if (operation.active) setActionBusy(null); }
   }
-  async function openContact(url: string | null) {
+  async function openContact(url: string | null, kind?: 'business_directions' | 'business_website' | 'business_call') {
     play('selection'); if (!url) return;
     const operation = actionRequest.current;
     setActionError(null);
-    try { await Linking.openURL(url); }
+    try {
+      await Linking.openURL(url);
+      // Per-business clicks for the admin 대상별 행동 table; members only, a failed record never shows.
+      if (kind && isAuthed && profile) void recordProductEvent(supabase, { kind, targetId: merchantId, cityId: profile.city_id, platform: Platform.OS }).catch(() => {});
+    }
     catch { if (operation.active) { setActionError({ key, message: '연결을 열지 못했어요. 이 기기의 전화 앱이나 브라우저를 확인해 주세요.' }); play('warning'); } }
   }
   const glingPlace = mapPlace?.key === key ? mapPlace.placeKey : null;
@@ -255,7 +260,7 @@ export default function CompanyProfileRoute() {
   const pill = (disabled = false) => ({ pressed }: { pressed: boolean }) => [ControlStyles.pill, styles.pill, clay && styles.clayPad, controlPresentation(theme, { pressed, clay, disabled }).container];
   function openLocation() {
     if (profile && glingPlace) { play('selection'); router.push(placeMapRoute({ id: glingPlace, cityId: profile.city_id })); }
-    else void openContact(mapsUrl);
+    else void openContact(mapsUrl, 'business_directions');
   }
   const closeMenu = (then?: () => void) => { afterMenu.current = then ?? null; setMenu(null); };
   async function shareProfile() {
@@ -337,10 +342,10 @@ export default function CompanyProfileRoute() {
             accessibilityState={{ disabled: busy, busy: busy && actionBusy?.kind === 'message' }} disabled={busy} style={pill(busy)} onPress={() => void requestInquiry()}>
             {clay && <ClayControlFill />}<SymbolView name={{ ios: 'bubble.left', android: 'chat_bubble_outline', web: 'chat_bubble_outline' }} size={17} tintColor={theme.text} accessible={false} />
             <ThemedText type="smallBold">{busy && actionBusy?.kind === 'message' ? tr("연결 중…") : tr("문의하기")}</ThemedText></Pressable>}
-          {!!phoneUrl && primary !== 'call' && <Pressable analyticsId="company.contact.phone" accessibilityRole="link" accessibilityLabel={tr("비즈니스 공개 전화 {0}", (profile.public_phone))} style={pill()} onPress={() => void openContact(phoneUrl)}>
+          {!!phoneUrl && primary !== 'call' && <Pressable analyticsId="company.contact.phone" accessibilityRole="link" accessibilityLabel={tr("비즈니스 공개 전화 {0}", (profile.public_phone))} style={pill()} onPress={() => void openContact(phoneUrl, 'business_call')}>
             {clay && <ClayControlFill />}<SymbolView name={{ ios: 'phone', android: 'call', web: 'call' }} size={17} tintColor={theme.text} accessible={false} />
             <ThemedText type="smallBold">{tr("전화하기")}</ThemedText></Pressable>}
-          {publicLinks.map(link => <Pressable key={link.url} analyticsId="company.source" accessibilityRole="link" accessibilityLabel={tr("{0} {1}, 외부 페이지 열기", (profile.name), (link.label))} style={pill()} onPress={() => void openContact(link.url)}>
+          {publicLinks.map(link => <Pressable key={link.url} analyticsId="company.source" accessibilityRole="link" accessibilityLabel={tr("{0} {1}, 외부 페이지 열기", (profile.name), (link.label))} style={pill()} onPress={() => void openContact(link.url, 'business_website')}>
             {clay && <ClayControlFill />}<ThemedText type="smallBold" themeColor="accent">{link.label} ↗</ThemedText></Pressable>)}
           {(!!mapsUrl || !!glingPlace) && <Pressable analyticsId="company.location" accessibilityRole="link" accessibilityLabel={glingPlace ? tr("글링 지도에서 위치 보기") : tr("위치 보기")} style={pill()} onPress={openLocation}>
             {clay && <ClayControlFill />}<SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }} size={17} tintColor={theme.text} accessible={false} />
@@ -448,7 +453,7 @@ export default function CompanyProfileRoute() {
         onPress={() => void requestInquiry()}>{clay && <ClayPillFill kind="cta" />}<ThemedText type="smallBold" style={{ color: theme.accentInk }}>{busy && actionBusy?.kind === 'message' ? tr("연결 중…") : tr("문의하기")}</ThemedText></Pressable>}
       {primary === 'call' && <Pressable analyticsId="company.contact.phone" accessibilityRole="link" accessibilityLabel={tr("비즈니스 공개 전화 {0}", (profile.public_phone))}
         style={({ pressed }) => [styles.inquiry, clay && styles.clayInquiry, { borderColor: clay ? 'transparent' : theme.accent, backgroundColor: clay ? 'transparent' : theme.accent, opacity: pressed ? 0.82 : 1 }]}
-        onPress={() => void openContact(phoneUrl)}>{clay && <ClayPillFill kind="cta" />}<SymbolView name={{ ios: 'phone.fill', android: 'call', web: 'call' }} size={18} tintColor={theme.accentInk} accessible={false} />
+        onPress={() => void openContact(phoneUrl, 'business_call')}>{clay && <ClayPillFill kind="cta" />}<SymbolView name={{ ios: 'phone.fill', android: 'call', web: 'call' }} size={18} tintColor={theme.accentInk} accessible={false} />
         <ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr("전화하기")}</ThemedText></Pressable>}
       {primary === 'follow' && <Pressable analyticsId="company.notifications" accessibilityRole="button" accessibilityLabel={following ? tr("새 소식 받기 켬") : tr("저장하고 새 소식 받기")}
         accessibilityState={{ selected: following, disabled: busy, busy: notifying }} disabled={busy}
