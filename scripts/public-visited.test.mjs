@@ -158,7 +158,7 @@ test('catalog refresh uses the public client and passes untrusted data through t
   const ui = app(); ui.render();
   const cleanup = ui.effects[0]();
   await new Promise(setImmediate);
-  assert.deepEqual(ui.reads, ['get_city_place_catalog']);
+  assert.deepEqual(ui.reads, ['get_city_place_catalog_city']);
   assert.deepEqual(plain(ui.applied), [{ publicFixture: true }]);
   assert.ok(!text(ui.render()).includes('최신 장소 정보를 확인하고 있어요'));
   cleanup();

@@ -36,10 +36,11 @@ export default function PublicVisited() {
   useReaderAnalytics('visited', `${city.id}:${selected?.id ?? ''}`, hydrated);
   useEffect(() => {
     let active = true, failed = false;
+    // One city's places, like the app (the whole catalog outgrows the browser's storage once suburbs pass 200 a city).
     void refreshCityPlaces(AsyncStorage, async () => {
       const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 15_000);
       try {
-        const { data, error } = await publicWebClient.rpc('get_city_place_catalog').abortSignal(controller.signal);
+        const { data, error } = await publicWebClient.rpc('get_city_place_catalog_city', { p_city_id: city.id }).abortSignal(controller.signal);
         if (error || !data) throw new Error('PLACE_CATALOG_UNAVAILABLE');
         return data;
       } catch (error) { failed = true; throw error; }
@@ -47,11 +48,11 @@ export default function PublicVisited() {
     }, value => {
       try { const changed = replaceCityPlacesCatalog(value); failed = false; return changed; }
       catch (error) { failed = true; throw error; }
-    }).catch(() => { failed = true; }).finally(() => {
+    }, undefined, `gling.city-places.v2.${city.id}`).catch(() => { failed = true; }).finally(() => {
       if (active) setCatalogState(failed ? 'error' : 'ready');
     });
     return () => { active = false; };
-  }, []);
+  }, [city.id]);
   const route = (placeId: string) => `/visited?${new URLSearchParams({ city: city.id, placeId })}`;
   const select = (placeId: string) => {
     if (!places.some(place => place.id === placeId)) return;
