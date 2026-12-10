@@ -7,7 +7,7 @@ import ts from 'typescript';
 const path = new URL('../src/lib/city-place-refresh.ts', import.meta.url);
 function refreshModule() {
   const exports = {};
-  if (existsSync(path)) vm.runInNewContext(ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, Date, Intl });
+  if (existsSync(path)) vm.runInNewContext(ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports, Date, Intl, setTimeout: fn => setTimeout(fn, 0), clearTimeout });
   assert.equal(typeof exports.refreshCityPlaces, 'function');
   return exports.refreshCityPlaces;
 }
@@ -193,4 +193,10 @@ test('the app downloads only the city on screen, and nothing without a city', as
   assert.equal(JSON.stringify(app.calls), JSON.stringify([['get_city_place_catalog_city', { p_city_id: 'toronto' }]]));
   assert.equal(app.refresh[4], 'gling.city-places.v2.toronto');
   assert.equal(nativeStorage('ios', '').refresh, null);
+});
+test('a saved copy that never answers does not keep the bundled catalog: the server is still asked and its catalog applied', async () => {
+  const hung = { getItem: () => new Promise(() => {}), setItem: () => new Promise(() => {}) }, applied = [];
+  let calls = 0;
+  await refreshModule()(hung, async () => { calls++; return { version: 'server' }; }, catalog => { applied.push(catalog); }, afterPublication);
+  assert.equal(calls, 1); assert.equal(applied.at(-1).version, 'server');
 });
