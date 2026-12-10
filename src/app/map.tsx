@@ -794,7 +794,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     <View style={styles.content} pointerEvents="box-none" onLayout={event => { const { x, y, width, height } = event.nativeEvent.layout; setContentHeight(height); slot.set({ frame: { left: x, top: y, width, height } }); }}>
       <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={serviceCard ? `svc:${serviceCard.id}` : selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
         bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} /></MapPortal>
-      <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
+      <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? serviceSub ? [styles.mapFilters, styles.underSheet] : [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
         {/* Map labels stop running into the chip names (owner 2026-11-06 "칩 줄 뒤에 옅은 그라데이션"); the chips themselves stay as they are.
           Back to the 11-06 light fade (owner 2026-11-13 "다시 옅게", QA C15-2·H43-2): each chip name's own line tells it from the map. */}
         {sheet !== 'full' && <View pointerEvents="none" style={[styles.mapFiltersFade, { backgroundImage: `linear-gradient(to bottom, ${theme.background}F2 0%, ${theme.background}B3 ${refineRow ? 80 : 62}%, ${theme.background}00 100%)` }]} />}
@@ -987,6 +987,8 @@ const styles = StyleSheet.create({
   unifiedSearch: { flex: 1, minWidth: 0, minHeight: 46, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }, unifiedSearchText: { flex: 1, minWidth: 0 },
   search: { marginHorizontal: 16, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 4 }, input: { minHeight: 46, flex: 1, minWidth: 0, paddingHorizontal: 10, fontSize: 14 },
   mapFilters: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 12, zIndex: 1 },
+  // A fully raised price compare covers the chips; its grip and close button bring them back (owner 2026-12-09).
+  underSheet: { zIndex: 0 },
   mapFiltersFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -18 },
   mapDateLabel: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
   filterRow: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, artRow: { maxHeight: 74 }, artRowItems: { alignItems: 'center' },
