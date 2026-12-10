@@ -4,7 +4,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { PageHeader } from '@/components/page-header';
 import { PostAdLabel } from '@/components/post-ad-label';
 import { hasAdLabel } from '@/lib/hashtags';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, AppState, KeyboardAvoidingView, Linking, Modal, Platform, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -34,6 +34,9 @@ import { CityPlacePhoto } from '@/components/city-place-photo';
 import { GlingVisitedBadge as VisitedBadge, Top50Badge } from '@/components/place-badges';
 import { FeedAd } from '@/components/feed-ad';
 import { SelectionChip } from '@/components/selection-chip';
+import { DragSheet } from '@/components/drag-sheet';
+import { Tag } from '@/components/list-card';
+import { RaisedActionButton } from '@/components/raised-action-button';
 import { adsSupported } from '@/lib/ads';
 import { contentAdPosition } from '@/lib/content-ad-placement';
 import { GlingLoader } from '@/components/gling-loader';
@@ -170,6 +173,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const [selectedId, setSelectedId] = useState<string | null>(null), [center, setCenter] = useState<(PostPin & { requestId: number; zoom?: number }) | null>(null);
   const [sortBy, setSortBy] = useState<'near' | 'discount' | 'saves'>('near');
   const [openNow, setOpenNow] = useState(false), [showUnknown, setShowUnknown] = useState(false);
+  // The list's 정렬 sheet and the one row unfolded at a time (owner 2026-12-10 A안).
+  const [sortMenu, setSortMenu] = useState(false), [openRow, setOpenRow] = useState<string | null>(null), [listKind, setListKind] = useState<{ chips: string; id: string } | null>(null);
   // 보여 줄 곳 (owner 2026-11-04): 모두, or only the places I or my friends saved. Saved data loads only while one is chosen.
   const [scope, setScope] = useState<MapScope>('all'), [scopeOpen, setScopeOpen] = useState(false);
   const [scopeResult, setScopeResult] = useState<{ key: string; value: MapScopePlaces | null } | null>(null);
@@ -431,7 +436,11 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     return { scopedItems, priceReady, subcategoryOptions, eventKinds, activeEventKind, activePrices, activeSubcategories, statusOptions, activeStatus, shown, discountOrder, savesReady, savesOrder, order, items, unknownItems };
   }, [cityItems, scopePlaces, selectedFilters, query, days, priceLevels, subcategories, eventKindPick, statusFilter, savesOf, statusesOf, region, city.id, now, openNow, deliveryOnly, sortBy, userLocation]);
   const limited = !!current?.limited || shown.length > 5000;
-  const listData = useMemo(() => showUnknown && unknownItems.length ? [...items, ...unknownItems] : items, [showUnknown, unknownItems, items]);
+  // Every map chip opens this one list; its kind row splits whatever the chip already shows (owner 2026-12-10), so 배달 할인 counts only 배달 할인 places.
+  const kindCounts = useMemo(() => [{ id: 'all', label: '전체', count: items.length }, ...DISCOVERY_CATEGORIES.map(({ id, label }) => ({ id, label, count: items.filter(item => item.category === id).length })).filter(value => value.count > 0)], [items]);
+  // A kind belongs to the chips it was picked under, so changing the map chip starts from 전체 again.
+  const kind = listKind && listKind.chips === selectedFilters.join() && kindCounts.some(value => value.id === listKind.id) ? listKind.id : null, listedCount = kindCounts.find(value => value.id === (kind ?? 'all'))!.count;
+  const listData = useMemo(() => { const rows = showUnknown && unknownItems.length ? [...items, ...unknownItems] : items; return kind ? rows.filter(item => item.category === kind) : rows; }, [showUnknown, unknownItems, items, kind]);
   const hasVerifiedDiscount = items.some(item => Number.isFinite(item.webshopDiscount) && item.webshopDiscount! > 0 && item.webshopDiscount! <= 100);
   // The list holds a city's 5,000 places (owner 2026-12-09); the map draws the first 500 in list order (nearest first) to stay fast.
   const pins = useMemo(() => items.filter(located).slice(0, 500), [items]);
@@ -703,15 +712,20 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   };
   // 친구가 저장 shows only when a friend saved somewhere here; the other states always show.
   const sheetStatuses = (Object.keys(PLACE_STATUS) as MapPlaceStatus[]).filter(id => id !== 'friends' || statusOptions.includes(id));
-  const sortRow = <View style={styles.sortRow}>
-    {deliveryOnly || savesReady ? ([['near', tr('가까운 순')], ...(deliveryOnly ? [['discount', tr('할인율 높은 순')]] : []), ...(savesReady ? [['saves', tr('저장 많은 순')]] : [])] as const).map(([key, label]) => <SelectionChip key={key} analyticsId="discovery.current" selected={order === key} baseColor={theme.backgroundElement} disabled={key === 'discount' && !hasVerifiedDiscount}
-      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: order === key, disabled: key === 'discount' && !hasVerifiedDiscount }}
-      onPress={key === 'near' ? chooseNearest : key === 'discount' ? chooseDiscount : chooseSaves} style={[styles.sortChip, { borderColor: order === key ? theme.accent : theme.line }]}>
-      <ThemedText type="smallBold" style={{ color: order === key ? theme.accentInk : theme.text }}>{label}</ThemedText></SelectionChip>) : !!userLocation && <ThemedText type="smallBold">{tr('가까운 순')}</ThemedText>}
-    {!userLocation && <Pressable analyticsId="discovery.current" accessibilityRole="button" accessibilityLabel={tr('내 위치 사용')} disabled={locating} onPress={() => { play('selection'); void locate(); }} style={[styles.sortChip, clay ? styles.sortChipClay : { borderColor: theme.line }]}>
-      {clay && <ClayPillFill kind="white" />}<ThemedText type="small">{locating ? tr('위치 확인 중') : tr('내 위치 사용')}</ThemedText></Pressable>}
-    <ThemedText type="caption" themeColor="textSecondary">{userLocation ? tr('내 위치 기준 · 직선거리') : tr('위치를 켜면 가까운 순으로 정렬해요')}</ThemedText>
+  // Owner 2026-12-10 A안: the list wears the price compare's top, one 정렬 ▾ button with its rule line, then the kind chips with counts.
+  const orderName = order === 'discount' ? tr('할인율 높은 순') : order === 'saves' ? tr('저장 많은 순') : locating ? tr('위치 확인 중') : tr('가까운 순');
+  const listTop = <View style={styles.listTop}>
+    <View style={styles.sortControls}>
+      {(deliveryOnly || savesReady || !!userLocation) && <ListPill label={`${orderName} ▾`} analyticsId="discovery.current" onPress={() => { play('selection'); setSortMenu(true); }} accessibilityLabel={tr('정렬, 지금 {0}', orderName)} />}
+      {!userLocation && <ListPill label={locating ? tr('위치 확인 중') : tr('내 위치 사용')} analyticsId="discovery.current" onPress={() => { play('selection'); void locate(); }} disabled={locating} accessibilityLabel={tr('내 위치 사용')} />}
+    </View>
+    {/* The order's rule always shows under the button, like the price compare. */}
+    <ThemedText type="caption" themeColor="textSecondary">{order === 'discount' ? tr('확인한 할인율이 큰 순서예요') : order === 'saves' ? tr('글링 회원이 많이 저장한 순서예요') : userLocation ? tr('내 위치 기준 · 직선거리') : tr('위치를 켜면 가까운 순으로 정렬해요')}</ThemedText>
     {deliveryOnly && registry.ready && !registry.failed && !hasVerifiedDiscount && <ThemedText type="caption" themeColor="textSecondary">{tr('아직 할인율을 확인한 가게가 없어요')}</ThemedText>}
+    {kindCounts.length > 2 && <ScrollView horizontal analyticsId="discovery.filter" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.kindRow}>
+      {kindCounts.map(({ id, label, count }) => <ListPill key={id} label={`${tr(label)} ${count}`} selected={(kind ?? 'all') === id} analyticsId="discovery.filter"
+        onPress={() => { play('selection'); setListKind(id === 'all' ? null : { chips: selectedFilters.join(), id }); }} accessibilityLabel={tr('{0}, {1}개', tr(label), count)} />)}
+    </ScrollView>}
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
   const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
@@ -732,13 +746,18 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
   </View> : <>
     <View style={styles.sheetSummary}>
-      {/* One line: the sort chips right below already show the order (QA A-map-02). */}
+      {/* One line like the price compare's: what is listed and how many (owner 2026-12-10 A안). */}
       <View style={styles.flex}>
-        <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{tr(limited ? '목록 {0}개+' : '목록 {0}개', items.length)}{region ? ` · ${tr('이 지역')}` : ''}</ThemedText>
+        <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{`${selectedFilters.length ? selectedFilters.map(id => tr(filters.find(value => value.id === id)!.label)).join(' · ') : tr('전체')} · ${tr(limited ? '{0}곳+' : '{0}곳', items.length)}`}{region ? ` · ${tr('이 지역')}` : ''}</ThemedText>
       </View>
       <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
     </View>
-    {sortRow}
+    {listTop}
+    <DragSheet visible={sortMenu} onClose={() => setSortMenu(false)} title={tr('정렬')}>
+      <SortOption accessibilityLabel={tr('가까운 순')} accessibilityHint={tr('내 위치에서 가까운 곳부터')} accessibilityState={{ selected: order === 'near' }} onPress={() => { chooseNearest(); setSortMenu(false); }} />
+      {deliveryOnly && <SortOption accessibilityLabel={tr('할인율 높은 순')} accessibilityHint={hasVerifiedDiscount ? tr('확인한 대표 메뉴 할인이 큰 곳부터') : tr('아직 할인율을 확인한 가게가 없어요')} accessibilityState={{ selected: order === 'discount', disabled: !hasVerifiedDiscount }} onPress={() => { chooseDiscount(); setSortMenu(false); }} />}
+      {savesReady && <SortOption accessibilityLabel={tr('저장 많은 순')} accessibilityHint={tr('글링 회원이 많이 저장한 곳부터')} accessibilityState={{ selected: order === 'saves' }} onPress={() => { chooseSaves(); setSortMenu(false); }} />}
+    </DragSheet>
   </>;
   const unknownRow = useMemo(() => openNow && unknownItems.length > 0 && <Pressable analyticsId="discovery.unknown-hours" accessibilityRole="button" accessibilityState={{ expanded: showUnknown }}
     onPress={() => { play('selection'); animateLayout(reduced); setShowUnknown(value => !value); }} style={[styles.unknownRow, { borderColor: theme.line }]}>
@@ -746,8 +765,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     <SymbolView name={showUnknown ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' } : { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }} size={IconSize.inline} tintColor={theme.textSecondary} />
   </Pressable>, [openNow, unknownItems.length, showUnknown, theme, reduced, play, tr]);
   // One card renderer while the cards' inputs stay the same, so a pan or a layout pass does not redraw every mounted card (map lag 2026-11-11).
-  const renderCard = useCallback(({ item, index }: { item: DiscoveryItem; index: number }) => <>{showUnknown && index === items.length && unknownRow}<View style={[styles.listCard, clayBox ? styles.listCardClay : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}<DiscoveryCard item={item} now={now} distance={discoveryDistanceKm(item, userLocation)} externalInfo={!!onClose} translationVisible={visibleResultIds.has(item.id)} viewerScope={viewerScope} savedBy={friendsOf(item)} saves={savesOf(item)} status={statusesOf(item)[0]} onOpen={() => open(item)} /><GlingVisitNote item={item} />{orderButton(item)}{/* Google Maps·Waze stay on the open card and the place page, so a row is one place at a glance (QA A-map-02). */}<ReservationButton website={item.place?.website} style={styles.reserve} /></View>{adsSupported && !loading && !current?.errors.length && !selectedFilters.includes('top25') && index === 3 && contentAdPosition(index, items.length) && <FeedAd key={`ad-after-${item.id}`} surface="map" />}</>,
-    [showUnknown, items.length, unknownRow, clayBox, theme, now, userLocation, onClose, visibleResultIds, viewerScope, friendsOf, savesOf, statusesOf, open, orderButton, loading, current?.errors.length, selectedFilters]);
+  const renderCard = useCallback(({ item, index }: { item: DiscoveryItem; index: number }) => <>{showUnknown && index === listedCount && unknownRow}<View style={[styles.listCard, clayBox ? styles.listCardClay : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}<DiscoveryRow item={item} now={now} distance={discoveryDistanceKm(item, userLocation)} externalInfo={!!onClose} translationVisible={visibleResultIds.has(item.id)} viewerScope={viewerScope} savedBy={friendsOf(item)} saves={savesOf(item)} status={statusesOf(item)[0]} onOpen={() => open(item)}
+    expanded={openRow === item.id} onToggle={() => setOpenRow(value => value === item.id ? null : item.id)}
+    >{orderButton(item)}<ReservationButton website={item.place?.website} style={styles.reserve} /></DiscoveryRow></View>{adsSupported && !loading && !current?.errors.length && !selectedFilters.includes('top25') && index === 3 && contentAdPosition(index, listedCount) && <FeedAd key={`ad-after-${item.id}`} surface="map" />}</>,
+    [showUnknown, listedCount, unknownRow, clayBox, theme, now, userLocation, onClose, visibleResultIds, viewerScope, friendsOf, savesOf, statusesOf, open, orderButton, loading, current?.errors.length, selectedFilters, openRow]);
   // What the filter button counts: chosen chips and sub-chips, each condition, and a date other than the chip's own default.
   const filtersOn = selectedFilters.length + activeSubcategories.length + (activeEventKind ? 1 : 0) + (activePrices.length ? 1 : 0) + (activeStatus ? 1 : 0) + (openNow ? 1 : 0) + (eventCategory && chosenDateFilter && chosenDateFilter !== (selectedFilters.includes('festival') ? 'week' : 'today') ? 1 : 0);
   const searchHere = !!moved && moved.bounds !== region && (moved.zoom ?? FAR_ZOOM) >= FAR_ZOOM && sheet !== 'full' && !cardShown;
@@ -844,7 +865,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         {serviceSub ? <ServiceCompare key={serviceSub} cityId={city.id} services={services} sub={serviceSub} bottomInset={Math.max(sheetStops[sheet] - sheetStops.full, 0)} origin={userLocation} />
         : <FlatList analyticsId="discovery.list" refreshing={false} onRefresh={() => { play('selection'); refresh(); }} onViewableItemsChanged={trackTranslationResults} viewabilityConfig={CONTENT_TRANSLATION_VIEWABILITY} data={listData} keyExtractor={item => item.id}
           contentContainerStyle={[styles.list, { paddingBottom: 24 + Math.max(sheetStops[sheet] - sheetStops.full, 0) }]}
-          ListHeaderComponent={pins.length !== items.length || limited || activePrices.length ? <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr('지도 {0}개 · 목록 {1}개', pins.length, items.length)}{limited ? tr(" · 5,000개까지 표시") : ''}{activePrices.length ? `\n${tr('가격 정보가 있는 곳만 보여요')}` : ''}</ThemedText> : undefined}
+          ListHeaderComponent={pins.length !== items.length || limited || activePrices.length ? <ThemedText type="caption" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr('지도 {0}개 · 목록 {1}개', pins.length, items.length)}{limited ? tr(" · 5,000개까지 표시") : ''}{activePrices.length ? `\n${tr('가격 정보가 있는 곳만 보여요')}` : ''}</ThemedText> : undefined}
           renderItem={renderCard}
           ListEmptyComponent={loading || deliveryUnavailable ? undefined : refineCard || <StateCard kind={current?.errors.length ? 'error' : 'empty'} title={current?.errors.length ? tr("결과를 불러오지 못했어요") : visitedOnly ? visitedReady ? tr("조건에 맞는 글링 방문 장소가 없어요") : tr("아직 글링이 방문한 장소가 없어요") : top25Only ? top25Ready ? tr("조건에 맞는 TOP 50 장소가 없어요") : tr("이 도시의 TOP 50을 준비하고 있어요") : deliveryOnly ? tr("아직 배달 할인 가게가 없어요") : tr("조건에 맞는 항목이 없어요")} body={current?.errors.length ? tr("연결을 확인하고 다시 시도해 주세요.") : visitedOnly ? visitedReady ? tr("검색어나 분류를 바꾸면 다른 장소를 볼 수 있어요.") : tr("직접 다녀온 장소만 모아 보여드려요. 다른 분류에서 먼저 둘러보세요.") : deliveryOnly ? tr("가게가 직접 받는 주문 페이지를 준비하고 있어요.") : tr("다른 분류나 날짜를 선택해 보세요. 장소 위치는 글을 쓸 때 첨부할 수 있어요.")} actionLabel={current?.errors.length ? tr("다시 시도") : visitedOnly ? tr("전체 장소 보기") : undefined} onAction={current?.errors.length ? refresh : visitedOnly ? () => { setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); } : undefined} />}
           ListFooterComponent={<>{!showUnknown && unknownRow}{more && <Pressable analyticsId="discovery.more" accessibilityRole="button" disabled={loading} onPress={() => { if (morePending.current || loading) return; morePending.current = true; play('selection'); loadPage(current); }} style={[styles.more, { borderColor: theme.line }]}><ThemedText themeColor="accent">{loading ? tr("불러오는 중…") : tr("더 보기")}</ThemedText></Pressable>}{limited && <ThemedText type="small" themeColor="textSecondary">{tr("500개까지 표시했어요. 검색어나 분류로 범위를 줄여 주세요.")}</ThemedText>}<ThemedText type="small" themeColor="textSecondary" style={styles.source}>{tr("글링 공개 위치 · 장소 자료: OpenStreetMap · 행사 정보: Ticketmaster")}{items.some(item => !located(item)) ? tr("\n위치 확인 전 항목은 지도 핀 없이 목록에 표시해요.") : ''}</ThemedText></>} />}
@@ -940,6 +961,85 @@ function DiscoveryCard({ item, viewerScope, onOpen, translationVisible = true, e
       <ThemedText type="small" themeColor="textSecondary">{tr('요즘 뜨는 곳 · {0} ↗', hot.sourceName)}</ThemedText>
     </Pressable>}{!!savedBy && <FriendSavedLine entry={savedBy} />}{!!item.place?.openingHours && <PlaceHours openingHours={item.place.openingHours} cityId={item.cityId} now={now} />}{translatable && <TranslationControl translation={translation} />}</View>;
 }
+// The list's 32pt pill and 정렬 option, the same shapes as the price compare (service-compare.tsx).
+function ListPill({ label, onPress, analyticsId, selected = false, disabled = false, accessibilityLabel = label }: { label: string; onPress: () => void; analyticsId: string; selected?: boolean; disabled?: boolean; accessibilityLabel?: string }) {
+  const theme = useTheme();
+  return <SelectionChip selected={selected} disabled={disabled} baseColor={theme.backgroundElement} analyticsId={analyticsId} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ selected, disabled }} hitSlop={6} onPress={onPress} style={[styles.listPill, { borderColor: selected ? theme.accent : theme.line }]}>
+    <ThemedText type="smallBold" style={[styles.listPillText, { color: selected ? theme.accentInk : theme.text }]}>{label}</ThemedText>
+  </SelectionChip>;
+}
+
+function SortOption({ accessibilityLabel: label, accessibilityHint: hint, accessibilityState: { selected, disabled = false }, onPress }: { accessibilityLabel: string; accessibilityHint: string; accessibilityState: { selected: boolean; disabled?: boolean }; onPress: () => void }) {
+  const theme = useTheme();
+  return <Pressable analyticsId="discovery.current" accessibilityRole="radio" accessibilityState={{ selected, disabled }} accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.option, { borderBottomColor: theme.line, opacity: disabled ? 0.5 : 1 }, pressed && { backgroundColor: theme.backgroundSelected }]}>
+    <View style={styles.flex}><ThemedText type="smallBold" style={selected && { color: theme.accent }}>{label}</ThemedText><ThemedText type="caption" themeColor="textSecondary">{hint}</ThemedText></View>
+    {selected && <ThemedText type="smallBold" style={{ color: theme.accent }}>✓</ThemedText>}
+  </Pressable>;
+}
+
+// The list's row (owner 2026-12-10 A안), shaped like a price compare card: name, distance and address, one line of tags.
+// A tap unfolds hours, notes, ordering and booking; map-app buttons stay on the open map card (QA A-map-02).
+function DiscoveryRow({ item, viewerScope, onOpen, expanded, onToggle, children, translationVisible = true, externalInfo = false, distance = null, now, savedBy, saves, status: state }: { item: DiscoveryItem; distance?: number | null; viewerScope: string; onOpen: () => void; expanded: boolean; onToggle: () => void; children: ReactNode; translationVisible?: boolean; externalInfo?: boolean; now?: number; savedBy?: FriendSavedPlace | null; saves?: CityPlaceSave; status?: MapPlaceStatus }) {
+  const { play } = useInteractionFeedback();
+  const { tr, locale: appLocale } = useLanguage();
+  const translatable = !!item.post && item.source === 'post';
+  const source = item.post ? visibleTranslationSource('post', item.post.title, item.post.body, !!item.post.room) : { title: item.title, body: '' };
+  const translation = useContentTranslation('post', item.post?.id ?? '', source, translatable && translationVisible);
+  const displayTitle = translatable ? translation.display.title : item.title;
+  const price = item.event ? eventPriceLabel(item.event, appLocale) : item.price === null ? '' : item.price === 0 ? tr("나눔") : `CA$${item.price.toLocaleString('en-CA')}`;
+  const housing = item.source === 'post' && item.post?.kind === 'listing' && item.category === 'housing';
+  const headline = housing ? price || tr('가격 미등록') : displayTitle;
+  const address = housing && item.post ? postPublicAddress(item.post.body) ?? tr('상세주소 미등록') : item.label;
+  const distanceLabel = distance !== null && Number.isFinite(distance) && distance >= 0 ? distance < .1 ? tr('100m 이내') : tr('약 {0}km', distance.toFixed(1)) : null;
+  const discountLabel = Number.isFinite(item.webshopDiscount) && item.webshopDiscount! > 0 && item.webshopDiscount! <= 100 ? tr('확인한 대표 메뉴 최대 할인 {0}%', item.webshopDiscount) : null;
+  // The right column shows a price when there is one, else the distance, so the line under the name never repeats it.
+  const right = !housing && price ? price : distanceLabel;
+  const sub = [right === distanceLabel ? null : distanceLabel, address !== headline ? address : null].filter(Boolean).join(' · ');
+  const status = state && !(state === 'friends' && savedBy) ? PLACE_STATUS[state] : null;
+  const saved = saves?.saverCount ? tr('저장 {0}명', saves.saverCount.toLocaleString(appLocale)) : '';
+  const kind = `${tr(discoveryKind(item))}${item.place?.priceLevel ? ` · ${priceSymbol(item.place.priceLevel)}` : ''}`;
+  const hot = now === undefined ? null : placeHot(item.place, now);
+  return <>
+    <Pressable analyticsId="discovery.card" accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => { play('selection'); onToggle(); }} style={styles.rowBody}
+      accessibilityLabel={[hasAdLabel(item.post?.hashtags) ? tr("광고") : '', item.glingVisited ? tr("글링 직접 방문 장소") : '', item.top25 ? tr("TOP 50 선정 장소") : '', kind, headline, housing ? displayTitle : '', sub, right ?? '', saved, status ? tr(status.label) : '', discountLabel ?? ''].filter(Boolean).join(', ')}>
+      <View style={styles.rowTop}>
+        <View style={styles.flex}>
+          <ThemedText type="smallBold" numberOfLines={2}>{headline}</ThemedText>
+          {housing && <ThemedText type="caption" numberOfLines={1}>{displayTitle}</ThemedText>}
+          {!!sub && <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>{sub}</ThemedText>}
+        </View>
+        {(!!right || !!saved) && <View style={styles.rowRight}>
+          {!!right && <ThemedText type="menu" themeColor="accent" numberOfLines={1}>{right}</ThemedText>}
+          {!!saved && <ThemedText type="caption" themeColor="textSecondary">{saved}</ThemedText>}
+        </View>}
+      </View>
+      <View style={styles.rowTags}>
+        <PostAdLabel hashtags={item.post?.hashtags} />
+        {item.top25 && <Top50Badge />}
+        {item.glingVisited && <VisitedBadge />}
+        <Tag label={kind} tone="quiet" />
+        {!!status && <Tag label={tr(status.label)} />}
+        {!!discountLabel && <Tag label={discountLabel} />}
+        {!located(item) && <Tag label={tr('위치 확인 전')} tone="quiet" />}
+        {item.event && <Tag label={eventTime(item.event, appLocale)} tone="quiet" />}
+      </View>
+    </Pressable>
+    {expanded && <View style={styles.rowMore}>
+      {!!savedBy && <FriendSavedLine entry={savedBy} />}
+      {!!item.place?.openingHours && <PlaceHours openingHours={item.place.openingHours} cityId={item.cityId} now={now} />}
+      {!!hot && <Pressable analyticsId="discovery.card" accessibilityRole="link" accessibilityLabel={tr('{0} 요즘 뜨는 곳 소개 글 열기, 외부 사이트', item.title)}
+        onPress={() => { play('selection'); void Linking.openURL(hot.sourceUrl).catch(() => { play('warning'); Alert.alert(tr("링크를 열지 못했어요."), tr("잠시 후 다시 눌러주세요.")); }); }} style={styles.top25Source}>
+        <ThemedText type="small" themeColor="textSecondary">{tr('요즘 뜨는 곳 · {0} ↗', hot.sourceName)}</ThemedText>
+      </Pressable>}
+      <GlingVisitNote item={item} />
+      {translatable && <TranslationControl translation={translation} />}
+      <RaisedActionButton compact analyticsId="discovery.card" label={externalInfo ? tr('공개 정보 ↗') : tr('자세히 보기')} onPress={onOpen} />
+      {children}
+    </View>}
+  </>;
+}
 function Top25Note({ item }: { item: DiscoveryItem }) {
   const theme = useTheme(), { play } = useInteractionFeedback();
   const top25Ink = theme === Colors.light ? '#68543A' : TOP25_GOLD;
@@ -1005,9 +1105,13 @@ const styles = StyleSheet.create({
   eventDateRow: { flexGrow: 0, flexShrink: 0 }, eventDates: { paddingHorizontal: 16, paddingBottom: 10, gap: 8, alignItems: 'center' }, dateChip: { minHeight: 44, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   cardToggle: { ...ControlStyles.icon, position: 'absolute', right: 20, bottom: 18, borderWidth: 1, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   visitedCard: { marginLeft: 6 }, saveLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
-  sortRow: { flexWrap: 'wrap', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
-  sortChip: { ...ControlStyles.pill, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  sortChipClay: { borderWidth: 0, overflow: 'visible', paddingHorizontal: 18 },
+  // Same top and card as the price compare (service-compare.tsx): 32pt pills with 12pt text, hitSlop keeps the 44pt touch area (map exception, docs/design-system.md).
+  listTop: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 }, sortControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, kindRow: { gap: 8, paddingVertical: 2 },
+  listPill: { ...ControlStyles.pill, minHeight: 32, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12 }, listPillText: { fontSize: 12, lineHeight: 16 },
+  option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  rowBody: { paddingHorizontal: 12, paddingVertical: 10, gap: 6 }, rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, rowRight: { alignItems: 'flex-end', maxWidth: '45%' },
+  rowTags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  rowMore: { paddingHorizontal: 12, paddingBottom: 10, gap: 8 },
   notice: { marginHorizontal: 16, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
   noticeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   noticeAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
@@ -1019,7 +1123,7 @@ const styles = StyleSheet.create({
   housingPrice: { fontSize: 18, lineHeight: 25, fontWeight: '700' },
   directions: { flexDirection: 'row', gap: 8 }, reserve: { flex: 1, borderRadius: 10 }, direction: { flex: 1, minHeight: 37, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   liveDock: { position: 'absolute', left: 20, right: 20, bottom: 12, maxWidth: 560, alignSelf: 'center' },
-  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 12 }, listCard: { padding: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, gap: 12 }, listCardClay: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' }, mapEmpty: { position: 'absolute', bottom: 12, left: 20, right: 20 }, mapNote: { borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 16 }, mapNoteText: { textAlign: 'center' },
+  list: { paddingHorizontal: 16, paddingBottom: 24, gap: 10 }, listCard: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' }, listCardClay: { backgroundColor: 'transparent', borderColor: 'transparent', overflow: 'visible' }, mapEmpty: { position: 'absolute', bottom: 12, left: 20, right: 20 }, mapNote: { borderWidth: 1, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 16 }, mapNoteText: { textAlign: 'center' },
   loading: { position: 'absolute', top: 20, left: 16, right: 16, alignItems: 'center' },
   mapLoading: { top: 0, bottom: 0, justifyContent: 'center' },
   webshopError: { position: 'absolute', top: 20, alignSelf: 'center', maxWidth: '90%', paddingHorizontal: 14, borderRadius: 14, overflow: 'hidden' },
