@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { ALIVE, ALIVE_MS, aliveMotion, aliveSteps } from '../src/lib/category-motion.ts';
-import { PLACE_SUBCATEGORIES } from '../src/lib/discovery.ts';
+import { EVENT_KINDS, PLACE_SUBCATEGORIES } from '../src/lib/discovery.ts';
 import { SERVICE_MIDS } from '../src/lib/city-services.ts';
 
 const MAP_ICONS = ['top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used', 'events'];
@@ -12,7 +12,9 @@ const OWN_SUBCATEGORY_ICONS = PLACE_SUBCATEGORIES.map(option => option.id);
 // 생활 서비스 kinds and subs that have a still picture (svc_<id>, map.tsx serviceChip); one without a picture shows its name only.
 const SERVICE_IDS = new Set(SERVICE_MIDS.flatMap(mid => [mid.id, ...mid.subs.map(sub => sub.id)]).map(id => `svc_${id}`));
 const SERVICE_ICONS = [...readFileSync(new URL('../src/components/category-icon.tsx', import.meta.url), 'utf8').matchAll(/(svc_\w+): require\(/g)].map(match => match[1]);
-const STILL_ICONS = ['scope', 'all', 'open', 'visited', 'bubble', ...OWN_SUBCATEGORY_ICONS, ...SERVICE_ICONS];
+// 페스티벌 sub-chips: every event kind has its own ev_<kind> picture (map.tsx eventKindChip).
+const EVENT_ICONS = Object.keys(EVENT_KINDS).map(kind => `ev_${kind}`);
+const STILL_ICONS = ['scope', 'all', 'open', 'visited', 'bubble', ...OWN_SUBCATEGORY_ICONS, ...SERVICE_ICONS, ...EVENT_ICONS];
 
 test('every map icon has the mockup gesture and origin, and the artwork ships with the app', () => {
   assert.deepEqual(SERVICE_ICONS.filter(id => !SERVICE_IDS.has(id)), [], 'every service picture belongs to a service kind or sub');
