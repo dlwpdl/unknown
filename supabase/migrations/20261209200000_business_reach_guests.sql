@@ -13,7 +13,20 @@ alter table private.product_events add constraint product_events_guest_kind chec
   or kind in ('business_view','business_card','business_directions','business_website','business_call','business_pin'));
 -- One row per guest session, action, business and day, like product_event_daily for members.
 create unique index product_event_guest_daily on private.product_events(session_id,kind,target_id,day,platform) where user_id is null;
-create index product_events_guest_time on private.product_events(session_id,created_at) where user_id is null;
+
+-- Guest calls are limited per client IP, which the caller cannot choose the way it chooses p_session (PR #261 security review).
+-- Only a hash is kept, for ten minutes.
+create table private.guest_event_attempts(client text not null, at timestamptz not null default now());
+create index guest_event_attempts_client on private.guest_event_attempts(client,at);
+create index guest_event_attempts_at on private.guest_event_attempts(at);
+alter table private.guest_event_attempts enable row level security;
+revoke all on private.guest_event_attempts from public,anon,authenticated;
+create function private.guest_client() returns text language sql stable set search_path='' as $$
+  -- cf-connecting-ip is set by the edge and not forgeable; x-forwarded-for's first hop is the fallback.
+  select md5(coalesce(nullif(h->>'cf-connecting-ip',''),nullif(trim(split_part(h->>'x-forwarded-for',',',1)),''),'unknown'))
+  from (select nullif(current_setting('request.headers',true),'')::jsonb h) r;
+$$;
+revoke all on function private.guest_client() from public,anon,authenticated;
 
 -- 2) The recorder gains p_session. The old four-argument signature stays for released apps and now calls this one;
 -- later migrations patch record_product_event(text,text,text,text,text).
@@ -35,17 +48,19 @@ begin
     if p_session is null or p_session !~ ''^[A-Za-z0-9_-]{20,80}$''
       or p_kind is null or p_kind not in (''business_view'',''business_card'',''business_directions'',''business_website'',''business_call'',''business_pin'')
       then raise exception ''AUTH_REQUIRED''; end if;
+    -- Before any catalog lookup or target upsert, so rejected calls stay cheap.
+    perform pg_advisory_xact_lock(hashtextextended(''guest_event:''||private.guest_client(),0));
+    delete from private.guest_event_attempts a where a.at<now()-interval ''10 minutes'';
+    if (select count(*) from private.guest_event_attempts a where a.client=private.guest_client() and a.at>now()-interval ''1 minute'')>=30
+      then raise exception ''RATE_LIMITED''; end if;
+    insert into private.guest_event_attempts(client) values(private.guest_client());
   else perform private.assert_active_account(uid);
   end if;');
   -- The branch first, so the kind list below is then the only place left to widen.
   d:=replace(d,business,'elsif p_kind in (''business_view'',''business_card'',''business_directions'',''business_website'',''business_call'',''business_pin'') then');
   d:=replace(d,kinds,'''business_view'',''business_card'',''business_directions''');
-  -- shortcut: a guest who restarts the app gets a new session, so this caps one session, not one person; add an IP limit if guest rows look inflated.
-  d:=replace(d,limiter,'if uid is null then
-    perform pg_advisory_xact_lock(hashtextextended(''product_event:''||p_session,0));
-    if (select count(*) from private.product_events e where e.user_id is null and e.session_id=p_session and e.created_at>now()-interval ''1 minute'')>=60
-      then raise exception ''RATE_LIMITED''; end if;
-  else '||limiter||' end if;');
+  -- Guests were limited per IP above. shortcut: no per-business guest cap, add one if a single business's guest rows look inflated.
+  d:=replace(d,limiter,'if uid is not null then '||limiter||' end if;');
   d:=replace(d,row,'insert into private.product_events(user_id,session_id,kind,target_id,city_id,platform)
     values(uid,case when uid is null then p_session end,p_kind,target,city,p_platform)');
   execute d;

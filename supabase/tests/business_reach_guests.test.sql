@@ -3,7 +3,7 @@ select no_plan();
 
 insert into public.cities(id,name,province,timezone,is_open) values ('reach-test','노출검사','BC','UTC',true);
 insert into private.city_place_catalog_city(city_id,has_regional,payload) values ('reach-test',false,
-  '{"cities":{"reach-test":{"services":[{"id":"svc:reach-test:nail-a","name":"검사 네일"}]}}}');
+  '{"cities":{"reach-test":{"services":[{"id":"svc:reach-test:nail-a","name":"검사 네일"},{"id":"svc:reach-test:nail-b","name":"검사 네일 2"}]}}}');
 insert into auth.users(id,email,raw_app_meta_data) values
 ('99999999-1111-1111-1111-111111111111','reach-a@example.invalid','{}'),
 ('99999999-7777-7777-7777-777777777777','reach-admin@example.invalid','{"role":"admin"}');
@@ -22,7 +22,14 @@ select throws_ok($$select public.record_product_event('business_card','svc:reach
 select throws_ok($$select public.record_product_event('place_view','osm:node:1','reach-test','ios','guestsession-aaaaaaaaaaaa')$$,'P0001','AUTH_REQUIRED','guests record business actions only');
 select throws_ok($$select public.record_product_event('business_card','svc:reach-test:missing','reach-test','ios','guestsession-aaaaaaaaaaaa')$$,'P0001','BUSINESS_NOT_FOUND','guests cannot invent businesses');
 select throws_ok($$select public.record_product_event('business_card','svc:reach-test:nail-a','reach-test','ios')$$,'42501',null,'the old four-argument form stays members only');
+-- A new random session per call must not reset the limit: it follows the client IP.
+select set_config('request.headers','{"cf-connecting-ip":"203.0.113.9","x-forwarded-for":"198.51.100.1"}',true);
+select is((select count(*)::int from (select public.record_product_event('business_view','svc:reach-test:nail-b','reach-test','ios','flood-'||lpad(g::text,20,'0')) from generate_series(1,30) g) x),30,'30 guest calls a minute from one IP pass');
+select throws_ok($$select public.record_product_event('business_view','svc:reach-test:nail-b','reach-test','ios','flood-fresh-session-000000')$$,'P0001','RATE_LIMITED','a fresh session does not reset the per-IP limit');
+select set_config('request.headers','{"cf-connecting-ip":"203.0.113.10","x-forwarded-for":"198.51.100.1"}',true);
+select is(public.record_product_event('business_view','svc:reach-test:nail-b','reach-test','ios','other-ip-session-0000000000'),true,'another IP keeps its own limit');
 reset role;
+select is((select count(*)::int from private.guest_event_attempts where client ~ '^[0-9a-f]{32}$'),34,'every accepted guest call keeps only an IP hash');
 
 -- Member: the old four-argument call still works and the new card kind is accepted.
 select set_config('request.jwt.claims','{"sub":"99999999-1111-1111-1111-111111111111","role":"authenticated"}',true);
