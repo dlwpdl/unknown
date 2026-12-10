@@ -481,8 +481,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     else router.push({ pathname: '/post/[id]', params: { id: item.post?.id ?? item.sourceId } });
   }, [play, onClose, router, tr, city.id]);
   const selectPin = (id: string) => {
-    const pin = isAuthed ? mapPinEvent(id, items) : null;
-    if (pin) void recordProductEvent(supabase, { ...pin, platform: Platform.OS }).catch(() => {});
+    // Guests count business pins only (20261209200000_business_reach_guests.sql).
+    const pin = mapPinEvent(id, items);
+    if (pin && (isAuthed || pin.kind === 'business_pin')) void recordProductEvent(supabase, { ...pin, platform: Platform.OS }).catch(() => {});
     if (id.startsWith('bubble:')) { const bubbleId = id.slice('bubble:'.length); play('selection'); setLiveOpen(live.map?.mine?.id === bubbleId ? { kind: 'compose', session: Date.now() } : { kind: 'request', bubbleId }); return; }
     // A service pin opens its business card like a place pin (owner 2026-12-09 "다른 식당처럼").
     if (id.startsWith('svc:')) { play('selection'); setServiceId(id.slice('svc:'.length)); setSheet('closed'); return; }

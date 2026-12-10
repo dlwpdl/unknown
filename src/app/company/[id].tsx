@@ -235,8 +235,8 @@ export default function CompanyProfileRoute() {
     setActionError(null);
     try {
       await Linking.openURL(url);
-      // Per-business clicks for the admin 대상별 행동 table; members only, a failed record never shows.
-      if (kind && isAuthed && profile) void recordProductEvent(supabase, { kind, targetId: merchantId, cityId: profile.city_id, platform: Platform.OS }).catch(() => {});
+      // Per-business clicks for the admin 대상별 행동 table; guests included, a failed record never shows.
+      if (kind && profile) void recordProductEvent(supabase, { kind, targetId: merchantId, cityId: profile.city_id, platform: Platform.OS }).catch(() => {});
     }
     catch { if (operation.active) { setActionError({ key, message: '연결을 열지 못했어요. 이 기기의 전화 앱이나 브라우저를 확인해 주세요.' }); play('warning'); } }
   }
