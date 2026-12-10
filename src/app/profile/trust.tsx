@@ -126,7 +126,7 @@ export default function TrustScreen() {
 
       <View style={[styles.note, clayBox ? styles.clayCard : { backgroundColor: theme.backgroundElement }]}>
         {clayBox && <ClayBoxFill kind="tile" />}
-        <View style={styles.noteTitle}><SymbolView name={{ ios: 'info.circle', android: 'info_outline', web: 'info' }} size={17} tintColor={theme.textSecondary} /><ThemedText type="smallBold">{tr("인증 단계가 의미하는 것")}</ThemedText></View>
+        <View style={styles.noteTitle}><SymbolView name={{ ios: 'info.circle', android: 'info_outline', web: 'info' }} size={17} tintColor={theme.textSecondary} /><ThemedText type="smallBold">{tr("인증 단계로 알 수 있는 것")}</ThemedText></View>
         <ThemedText type="small" themeColor="textSecondary" style={styles.noteBody}>{tr("확인된 항목만 표시해요. 인증 단계는 만남의 안전이나 상대방의 행동을 보증하지 않아요. 이름·생년월일을 직접 입력해도 인증 단계는 올라가지 않아요.")}</ThemedText>
       </View>
     </ScrollView>

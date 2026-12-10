@@ -137,8 +137,13 @@ test('changing accounts remounts the map and clears the previous private GPS cam
   const code = ts.transpileModule(source.slice(start, end), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(code, { exports, CityMap: 'CityMap', useAuth: () => auth, useCommunityCity: () => ({ city: { id: 'vancouver' } }),
     CITIES: [{ id: 'toronto' }, { id: 'vancouver' }], useLocalSearchParams: () => params,
-    require: () => ({ jsx: (_type, props, key) => ({ key, props }) }),
+    useTheme: () => ({}), useState: initial => [initial()], View: 'View', styles: {},
+    require: () => ({ jsx: (type, props, key) => ({ type, key, props }), jsxs: (type, props, key) => ({ type, key, props }) }),
   });
+  // The map page sits beside the per-account, per-city screen and stays; only that screen remounts.
+  const screen = exports.default, mapScreen = props => screen(props).props.children.find(child => child.type === 'CityMap');
+  exports.default = mapScreen;
+  assert.ok(screen().props.children.some(child => child.type?.name === 'MapHost' && child.key == null));
   const first = exports.default().key;
   auth = { isAuthed: true, me: { id: 'viewer-b' } };
   assert.notEqual(exports.default().key, first);

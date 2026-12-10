@@ -123,7 +123,7 @@ test('the actual discovery keeps the raw cursor through a filtered-empty page an
   const ui = discovery({ pages: [raw, [meetup('exact', 'Hello' + tail)]] });
   await ui.fetch(); const first = ui.snapshot();
   assert.equal(first.visible.length, 0); assert.equal(first.cursor.id, 'raw29');
-  assert.equal(first.empty.props.children.props.title, '아직 모든 모임을 확인하지 않았어요');
+  assert.equal(first.empty.props.children.props.title, '아직 다 불러오지 않았어요');
   await ui.fetch(first.cursor); const second = ui.snapshot();
   assert.deepEqual(plain(second.visible).map(p => p.id), ['exact']); assert.equal(second.cursor, null);
   assert.ok(ui.calls.every(call => call.city === 'vancouver' && call.query === place.sourceUrl));
@@ -137,7 +137,7 @@ test('existing hidden and closed filters still apply to exact destination refere
     if (!hidden) raw.forEach(p => { p.room.closed = true; });
     const ui = discovery({ pages: [raw], hidden: () => hidden }); await ui.fetch();
     assert.equal(ui.snapshot().visible.length, 0); assert.equal(ui.snapshot().cursor.id, 'p29');
-    assert.equal(ui.snapshot().empty.props.children.props.title, '아직 모든 모임을 확인하지 않았어요');
+    assert.equal(ui.snapshot().empty.props.children.props.title, '아직 다 불러오지 않았어요');
   }
 });
 

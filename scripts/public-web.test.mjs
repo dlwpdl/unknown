@@ -181,7 +181,7 @@ function readerMarkup(path, { mounted = false, search = '', directPost = false, 
 
 test('legacy static 404 and initial client render agree before the exact post handoff mounts', () => {
   const fallback = readerMarkup('/+not-found');
-  assert.match(fallback, /앱에서 이어가세요/);
+  assert.match(fallback, /나머지는 앱에서 해요/);
   for (const path of [`/share/${id}`, `/post/${id}`]) {
     const initialClient = readerMarkup(path);
     assert.ok(initialClient === fallback, `${path} must hydrate the static 404 markup before selecting its shared landing`);

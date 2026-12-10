@@ -76,7 +76,7 @@ function mount(file, component, imports, globals = {}, props = {}) {
     if (name.endsWith('.css') || /assets\//.test(name)) return {};
     return new Proxy({}, { get: (_target, key) => key });
   }, ...globals });
-  const render = () => { at = 0; dirty = false; tree = exports.TestComponent({ ...(component === 'CityMap' ? { city } : {}), ...props }); pending.splice(0).forEach(fn => fn()); return tree; };
+  const render = () => { at = 0; dirty = false; tree = exports.TestComponent({ ...(component === 'CityMap' ? { city, slot: { set() {} } } : {}), ...props }); pending.splice(0).forEach(fn => fn()); return tree; };
   return { render, get tree() { return tree; }, async settle() { for (let count = 0; count < 12; count++) { if (dirty) render(); await new Promise(setImmediate); if (!dirty) return; } assert.fail('render loop'); } };
 }
 

@@ -390,7 +390,7 @@ test('applicants see the fee on the meetup card and approved members see their o
   assert.deepEqual([facts.post.room.fee, facts.canEnterChat, facts.own, facts.zone], [feeRoom.fee, false, false, true]);
   assert.match(text(applicant.tree), /e-Transfer/); assert.match(text(applicant.tree), /연령대 무관/, 'the fee takes the age cell, so the age stays under it'); applicant.unmount();
   const feeRow = ui => nodes(ui.tree).find(node => node.type === 'ListRow' && /회비/.test(node.props.title));
-  for (const [payments, mark] of [[[{ user_id: 'viewer', paid_at: '2031-01-01' }], /냈음$/], [[], /아직 안 냈어요$/], ['error', /까지$/]]) {
+  for (const [payments, mark] of [[[{ user_id: 'viewer', paid_at: '2031-01-01' }], /냈어요$/], [[], /아직 안 냈어요$/], ['error', /까지$/]]) {
     const ui = mountParticipant('join', { post: { ...participantPost, room: feeRoom }, request: { id: 'request', status: 'approved' }, payments }); await ui.flush();
     assert.match(feeRow(ui).props.detail, mark, JSON.stringify(payments)); ui.unmount();
   }

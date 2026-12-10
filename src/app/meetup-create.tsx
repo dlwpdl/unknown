@@ -126,7 +126,7 @@ function MeetupCreateForm() {
   // One key per screen: a free member fills from the title once, plus+ can fill again (counted on the server).
   const [titleDraftKey] = useState(newDraftKey), [titleDraft, setTitleDraft] = useState<'unused' | 'again'>('unused');
   const [pickedPlace, setPickedPlace] = useState<CityPlace | null>(null);
-  const [question, setQuestion] = useState(() => tr('어떤 분위기의 모임을 기대하세요?'));
+  const [question, setQuestion] = useState(() => tr('어떤 분위기의 모임이면 좋겠어요?'));
   const [hostPreview, setHostPreview] = useState<ChillingProfile | null>(null);
   const [hostConsent, setHostConsent] = useState(false), [profileSheet, setProfileSheet] = useState(false);
   const zone = meetupZone(null, meetupCity?.id ?? city.id);
@@ -373,7 +373,7 @@ function MeetupCreateForm() {
   const checkStep = (upTo: number) => {
     if (!meetupCity) return false;
     if (sourcePlace && (!resolveMeetupDestination(params as MeetupDestinationParams).destination || !splitPlaceMeetupBody(body.trim() + eventDetails, meetupCity.id))) { play('warning'); setError(aiCopy('장소 연결 정보를 다시 확인해 주세요. 작성한 내용은 그대로예요.', 'Check the linked place again. Your writing is unchanged.')); setErrorField(null); return false; }
-    if (!kindChosen) { showValidation(aiCopy('칠링 또는 정기모임을 선택해 주세요.', 'Choose a one-time or regular meetup.'), 'kind'); return false; }
+    if (!kindChosen) { showValidation(aiCopy('칠링이나 정기모임 중에 골라 주세요.', 'Choose a one-time or regular meetup.'), 'kind'); return false; }
     if (!title.trim()) { showValidation(aiCopy('모임 제목을 적어주세요.', 'Enter a meetup title.'), tr('모임 제목')); return false; }
     if (!ticketmasterEventId && title.trim().length > MEETUP_TITLE_MAX) { showValidation(aiCopy(`모임 제목은 ${MEETUP_TITLE_MAX}자까지 적어 주세요.`, `Keep the title to ${MEETUP_TITLE_MAX} characters.`), tr('모임 제목')); return false; }
     if (pickedPlace && !splitPlaceMeetupBody(body.trim() + eventDetails, meetupCity.id)) { play('warning'); setError(aiCopy('장소 연결 정보를 다시 확인해 주세요. 작성한 내용은 그대로예요.', 'Check the linked place again. Your writing is unchanged.')); setErrorField(null); return false; }
@@ -393,13 +393,13 @@ function MeetupCreateForm() {
     // Content is checked first so that, after login, one tap on the same button opens the meetup.
     if (!isAuthed) return askLogin('모임을 열려면 로그인해 주세요.');
     if (slotsFull) {
-      Alert.alert(tr("모임 자리가 없어요"), tr("동시에 운영·참여할 수 있는 모임 자리 {0}개를 모두 사용 중이에요. 모임을 종료하거나 나가면 자리는 바로 돌아와요.", (slots!.limit)),
+      Alert.alert(tr("모임 자리가 없어요"), tr("동시에 열거나 참여할 수 있는 모임 자리 {0}개를 다 쓰고 있어요. 모임을 종료하거나 나가면 자리는 바로 돌아와요.", (slots!.limit)),
         [{ text: tr("닫기"), style: 'cancel' }, { text: tr("멤버십 보기"), onPress: () => router.push('/profile/membership') }]);
       return;
     }
     if (!/^\d+$/.test(capacity) || Number(capacity) < 2 || Number(capacity) > capacityLimit) { showValidation(capacityError, 'capacity'); return; }
     if (exchange && Number(capacity) < 3) { showValidation(tr('언어교환은 언어마다 한 명씩은 받아야 해서 정원은 호스트 포함 3명부터예요.'), 'capacity'); return; }
-    if ((ageMin || ageMax) && (!/^\d+$/.test(ageMin) || !/^\d+$/.test(ageMax) || Number(ageMin) > Number(ageMax) || Number(ageMax) > 120)) { showValidation(aiCopy('권장 연령은 만 0~120세 안에서 최소·최대 나이를 함께 입력해주세요.', 'Enter both recommended ages, from 0 to 120, with the minimum first.'), 'age'); return; }
+    if ((ageMin || ageMax) && (!/^\d+$/.test(ageMin) || !/^\d+$/.test(ageMax) || Number(ageMin) > Number(ageMax) || Number(ageMax) > 120)) { showValidation(aiCopy('권장 나이는 최소·최대를 둘 다 적어 주세요. 만 0~120세 안에서 정할 수 있어요.', 'Enter both recommended ages, from 0 to 120, with the minimum first.'), 'age'); return; }
     try { normalizeChillingEvent({ ...schedule, capacity: Number(capacity), languageExchange: exchange }, capacityLimit); }
     catch (cause) { showValidation(getChillingError(cause), event.kind === 'group' ? tr('활동 주기') : 'schedule'); return; }
     busy.current = true; setSaving(true); setError(''); setErrorCode(null); setErrorField(null);
@@ -413,7 +413,7 @@ function MeetupCreateForm() {
       const profile = await loadChillingProfile(supabase, 'hosting');
       if (!mounted.current || !focused.current || request !== profileRead.current) return;
       if (profile?.version !== 2 || !profile.revision) {
-        Alert.alert(aiCopy('모임 프로필을 먼저 저장해 주세요', 'Save your meetup profile first'), aiCopy('모임 프로필은 계정당 하나이며 다음 모임에도 사용해요. 입력한 모임 내용은 그대로예요. 프로필을 저장한 뒤 이 모임에서 공개할 소개를 확인해 주세요.', 'You have one meetup profile for all your meetups. Your draft is unchanged. Save your profile, then review what you want to share for this meetup.'), [{ text: aiCopy('작성으로 돌아가기', 'Back to draft'), style: 'cancel', onPress: () => { if (request === profileRead.current) showValidation(aiCopy('모임을 열려면 모임 프로필을 먼저 저장해 주세요. 작성한 내용은 그대로예요.', 'Save your meetup profile before publishing. Your draft is unchanged.')); } }, { text: tr("프로필 작성"), onPress: () => { if (mounted.current && focused.current && request === profileRead.current) router.push('/meetup-profile'); } }]);
+        Alert.alert(aiCopy('모임 프로필을 먼저 저장해 주세요', 'Save your meetup profile first'), aiCopy('모임 프로필은 계정마다 하나라 다음 모임에서도 그대로 써요. 입력한 모임 내용은 지워지지 않아요. 프로필을 저장한 뒤 이 모임에서 공개할 소개를 확인해 주세요.', 'You have one meetup profile for all your meetups. Your draft is unchanged. Save your profile, then review what you want to share for this meetup.'), [{ text: aiCopy('작성으로 돌아가기', 'Back to draft'), style: 'cancel', onPress: () => { if (request === profileRead.current) showValidation(aiCopy('모임을 열려면 모임 프로필을 먼저 저장해 주세요. 작성한 내용은 그대로예요.', 'Save your meetup profile before publishing. Your draft is unchanged.')); } }, { text: tr("프로필 작성"), onPress: () => { if (mounted.current && focused.current && request === profileRead.current) router.push('/meetup-profile'); } }]);
         return;
       }
       if (!hostConsent || hostPreview?.revision !== profile.revision) {
@@ -525,7 +525,7 @@ function MeetupCreateForm() {
     <View style={[styles.head, { backgroundColor: theme.background }]}><Pressable analyticsId="meetup.create.back" accessibilityRole="button" accessibilityLabel={tr("뒤로가기")} disabled={saving} accessibilityState={{ disabled: saving }} onPress={() => { play('selection'); if (view === 'quick') setView('choose'); else if (step > 1) goStep(step - 1); else if (router.canGoBack()) router.back(); else router.replace(Platform.OS === 'web' ? '/?tag=meetup' : '/(tabs)/meetups'); }} style={({ pressed }) => [styles.back, { backgroundColor: pressed ? theme.backgroundSelected : 'transparent' }]}><SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={22} tintColor={theme.text} /></Pressable><ThemedText accessibilityRole="header" style={styles.headTitle}>{view === 'quick' ? tr("칠링 열기") : tr("모임 열기")}</ThemedText></View>
     {view === 'full' && <View style={styles.stepBar}><MerchantSteps steps={[tr('어떤 모임'), tr('언제·어디'), tr('누구와')]} current={step - 1} /></View>}
     <KeyboardAvoidingView style={styles.root} behavior="padding"><ScrollView ref={scroll} analyticsId="meetup.create.scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-      {invalidDestination && <StateCard kind="error" title={aiCopy('장소·행사 정보를 확인하지 못했어요', 'Couldn’t verify this place or event')} body={aiCopy('원래 상세에서 다시 열어주세요. 작성한 내용은 그대로예요.', 'Open it again from its details. Your writing is unchanged.')} />}
+      {invalidDestination && <StateCard kind="error" title={aiCopy('장소·행사 정보를 확인하지 못했어요', 'Couldn’t verify this place or event')} body={aiCopy('장소나 행사 화면에서 다시 열어 주세요. 작성한 내용은 그대로예요.', 'Open it again from its details. Your writing is unchanged.')} />}
       {slotsFull && <>
         <RelationshipSlotCard kind="meetup" membership={membership} onMembershipPress={() => { play('selection'); router.push('/profile/membership'); }} />
         <InfoNote tone="warn">{tr("모임을 종료하거나 나가면 자리는 바로 돌아와요.")}</InfoNote>
@@ -582,7 +582,7 @@ function MeetupCreateForm() {
       {assistanceOpen && <View style={styles.field}>
       <MeetupTemplatePicker draft={{ title, body, applicationQuestion: question, category: event.category }} disabled={saving || creatingDraft || !eventReady} onApply={value => {
         if (value.body.length + eventDetails.length > 5000) {
-          play('warning'); setError('소개가 길어 템플릿을 적용하지 않았어요. 모임에 맞게 소개를 직접 작성해 주세요.'); setErrorField(null); return false;
+          play('warning'); setError('소개가 길어서 예시 문구를 넣지 않았어요. 모임에 맞게 직접 써 주세요.'); setErrorField(null); return false;
         }
         sourceEdited.current = true; setError('');
         editDraftField('title', value.title); editDraftField('body', value.body); editDraftField('question', value.applicationQuestion); setDraftEdited(true);
@@ -590,7 +590,7 @@ function MeetupCreateForm() {
       }} />
       {field('meetup.create.topic', aiCopy('모임 주제', 'Meetup topic'), topic, setTopic, aiCopy('예: 주말에 가볍게 산책하고 싶어요.', 'e.g. a relaxed weekend walk'), 500)}
       <Pressable analyticsId="app_meetup-create.ai-draft" accessibilityRole="button" accessibilityState={{ disabled: creatingDraft || saving || !eventReady || (!topic.trim() && !title.trim() && !body.trim() && !cover), busy: creatingDraft }} disabled={creatingDraft || saving || !eventReady || (!topic.trim() && !title.trim() && !body.trim() && !cover)} onPress={() => { play('selection'); void createAiDraft(); }} style={({ pressed }) => [styles.aiButton, clay ? styles.clayPill : Depth.control, { backgroundColor: clay ? 'transparent' : pressed ? theme.backgroundSelected : theme.backgroundElement, opacity: creatingDraft || saving || !eventReady || (!topic.trim() && !title.trim() && !body.trim() && !cover) ? 0.5 : 1 }]}>{clay && <ClayPillFill kind="white" />}<SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={17} tintColor={theme.accent} /><ThemedText type="smallBold" style={[styles.label, { color: theme.accent }]}>{creatingDraft ? t.write.creatingDraft : aiError ? aiCopy('AI 초안 다시 시도', 'Retry AI draft') : draftEdited && !topic.trim() ? t.write.polishDraft : t.write.createDraft}</ThemedText></Pressable>
-      {!!aiError && <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary" style={styles.helper}>{aiError === 'INTRO_TOO_LONG' ? aiCopy('AI 다듬기는 소개 5000자까지 사용할 수 있어요. 글을 줄이거나 직접 작성해 주세요.', 'AI can polish introductions up to 5,000 characters. Shorten yours or keep writing it yourself.') : aiCopy('초안을 만들지 못했어요. 작성한 내용은 그대로예요. 다시 시도해 주세요.', 'Couldn’t create the draft. Your writing is unchanged. Try again.')}</ThemedText>}
+      {!!aiError && <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary" style={styles.helper}>{aiError === 'INTRO_TOO_LONG' ? aiCopy('AI 다듬기는 소개가 5000자 이하일 때만 쓸 수 있어요. 글을 줄이거나 직접 써 주세요.', 'AI can polish introductions up to 5,000 characters. Shorten yours or keep writing it yourself.') : aiCopy('초안을 만들지 못했어요. 작성한 내용은 그대로예요. 다시 시도해 주세요.', 'Couldn’t create the draft. Your writing is unchanged. Try again.')}</ThemedText>}
       {aiPreview && <MeetupAiDraftPreview fields={aiPreview.fields} selected={aiSelected} protectedFields={{ title: draftRevision.title !== aiPreview.revision.title, body: draftRevision.body !== aiPreview.revision.body, question: draftRevision.question !== aiPreview.revision.question }} disabled={saving || creatingDraft} onToggle={field => setAiSelected(current => ({ ...current, [field]: !current[field] }))} onApply={applyAiDraft} onDismiss={() => setAiPreview(null)} />}
       {aiDraftReady && <ThemedText accessibilityRole="alert" type="small" themeColor="textSecondary" style={styles.helper}>{t.write.reviewDraft}</ThemedText>}
       </View>}
@@ -613,7 +613,7 @@ function MeetupCreateForm() {
         <ChillingDateInput analyticsId="meetup.create.schedule.start" label={tr("시작")} value={event.startsAt} zone={event.timezone} minimumDate={new Date()} onChange={startsAt => { sourceEdited.current = true; setTouched(true); if (errorField === 'schedule') { setError(''); setErrorField(null); } setEvent(current => ({ ...current, ...shiftChillingSchedule(current, startsAt) })); }} disabled={saving || !eventReady} />
         <ChillingDateInput analyticsId="meetup.create.schedule.end" label={tr("종료")} value={event.endsAt} zone={event.timezone} minimumDate={new Date()} onChange={endsAt => { sourceEdited.current = true; setTouched(true); if (errorField === 'schedule') { setError(''); setErrorField(null); } setEvent(current => ({ ...current, endsAt })); }} disabled={saving || !eventReady} />
         {errorField === 'schedule' && !!error && <ThemedText accessibilityRole="alert" themeColor="danger" style={styles.bodyText}>{tr(error)}</ThemedText>}
-        {!!ticketmasterEventId && eventReady && <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("모임 종료는 행사 시작 2시간 뒤로 임시 설정했어요. 실제 만날 시간과 종료 시간을 확인해 주세요.")}</ThemedText>}
+        {!!ticketmasterEventId && eventReady && <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("끝나는 시간은 일단 행사 시작 2시간 뒤로 넣어 뒀어요. 실제로 만나는 시간과 끝나는 시간을 확인해 주세요.")}</ThemedText>}
         <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("{0} 시간 기준 · 끝나면 새 신청을 받지 않아요.", tr(meetupCity?.name ?? city.name))}</ThemedText>
         <Disclosure analyticsId="meetup-create.timezone-details" title={tr("시간대 안내")}><ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr("다른 도시에서 만들어도 모임 도시 시각으로 저장돼요. 폰 시계와 달라 보일 수 있어요.")}</ThemedText></Disclosure>
       </View>}
@@ -621,9 +621,9 @@ function MeetupCreateForm() {
         <Pressable analyticsId="meetup.create.place.map" accessibilityRole="button" accessibilityLabel={aiCopy('선택한 장소 지도 보기', 'View the selected place on the map')} onPress={() => { play('selection'); router.navigate(placeMapRoute(sourcePlace)); }} style={({ pressed }) => [ControlStyles.action, controlPresentation(theme, { pressed, clay }).container, clay ? styles.clayPill : { borderWidth: 1 }]}><ClayControlFill /><ThemedText type="smallBold" style={[styles.label, controlPresentation(theme).text]}>{aiCopy('장소 지도 보기', 'View place map')}</ThemedText></Pressable>
       </View>}
       {!sourcePlace && !ticketmasterEventId && meetupCity && <MeetupPlaceSuggestions cityId={meetupCity.id} category={event.category ?? 'casual'} text={`${title} ${topic}`} selectedId={pickedPlace?.id ?? null} onPick={pickPlace} disabled={saving} />}
-      {!!eventDetails && <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{sourcePlace || pickedPlace ? aiCopy('모임에 이 장소의 지도가 연결돼요.', 'This place’s map will be linked to your meetup.') : tr("모임에 행사 상세 보기 버튼이 연결돼요.")}</ThemedText>}
+      {!!eventDetails && <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{sourcePlace || pickedPlace ? aiCopy('모임 화면에 이 장소 지도가 같이 나와요.', 'This place’s map will be linked to your meetup.') : tr("모임 화면에 행사 정보 보기 버튼이 생겨요.")}</ThemedText>}
       <View style={styles.field}><View style={styles.cityRow}><View style={styles.flex}><ThemedText type="smallBold" style={styles.label}>{tr("활동 지역")}</ThemedText><ThemedText style={styles.bodyText}>{tr(meetupCity?.name ?? city.name)}</ThemedText></View>
-        {!destination && !invalidDestination && <Pressable analyticsId="meetup.create.city" accessibilityRole="button" accessibilityLabel={tr('활동 지역 바꾸기')} disabled={saving} onPress={() => { play('selection'); setCityOpen(true); }} style={({ pressed }) => [ControlStyles.pill, controlPresentation(theme, { tone: 'ghost', pressed, disabled: saving }).container]}><ThemedText type="smallBold" themeColor="accent" style={styles.label}>{tr('바꾸기')}</ThemedText></Pressable>}</View><InfoNote>{tr("정확한 집결 장소는 승인된 멤버에게 모임 대화에서 알려 주세요.")}</InfoNote></View>
+        {!destination && !invalidDestination && <Pressable analyticsId="meetup.create.city" accessibilityRole="button" accessibilityLabel={tr('활동 지역 바꾸기')} disabled={saving} onPress={() => { play('selection'); setCityOpen(true); }} style={({ pressed }) => [ControlStyles.pill, controlPresentation(theme, { tone: 'ghost', pressed, disabled: saving }).container]}><ThemedText type="smallBold" themeColor="accent" style={styles.label}>{tr('바꾸기')}</ThemedText></Pressable>}</View><InfoNote>{tr("정확한 만날 장소는 승인된 멤버에게 모임 대화에서 알려 주세요.")}</InfoNote></View>
       </View>
       <View onLayout={(layout) => stepLayout('who', layout)} style={[styles.step, (step !== 3 || view !== 'full') && styles.hidden]}>
         <ThemedText accessibilityRole="header" style={styles.cardTitle}>{aiCopy('누구와 함께해요?', 'Who can join?')}</ThemedText>
@@ -634,7 +634,7 @@ function MeetupCreateForm() {
         <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{access === 'invite' ? tr('초대받았거나 링크가 있는 사람만 신청할 수 있어요. 모임 탭과 피드에 안 나오고, 멤버도 밖에서는 안 보여요.') : tr('모임 탭에 올라가요. 신청하려는 사람도 승인된 멤버의 이름, 한 줄 소개, 관심사를 볼 수 있어요.')}</ThemedText>
         <InfoNote>{tr('모임을 연 뒤에는 바꿀 수 없어요.')}</InfoNote>
       </View>
-      {field('meetup.create.question', tr("신청할 때 물어볼 질문"), question, value => editDraftField('question', value), tr("어떤 분위기의 모임을 기대하세요?"), 300)}
+      {field('meetup.create.question', tr("신청할 때 물어볼 질문"), question, value => editDraftField('question', value), tr("어떤 분위기의 모임이면 좋겠어요?"), 300)}
       <View onLayout={event => { fieldY.current.capacity = event.nativeEvent.layout.y; }} style={styles.field}><ThemedText type="smallBold" style={styles.label}>{aiCopy('정원', 'Capacity')}</ThemedText>
         {seatStepper}
         <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr('호스트 포함 · 지금 멤버십은 {0}명까지예요.', capacityLimit)}</ThemedText>

@@ -95,14 +95,14 @@ export function CityPicker({ onClose, onPicked, draft, title }: { onClose: () =>
           <SymbolView name={{ ios: 'location', android: 'near_me', web: 'near_me' }} size={IconSize.toolbar} tintColor={theme.textSecondary} />
           <View style={styles.name}>
             <ThemedText type="label">{locationLabel}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">{location.message || (locationOpen && !location.enabled ? tr("아래 내용에 동의하면 위치를 한 번 확인해요") : tr("GPS로 가까운 도시를 한 번만 확인해요"))}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">{location.message ? tr(location.message) : (locationOpen && !location.enabled ? tr("아래 내용에 동의하면 위치를 한 번 확인해요") : tr("GPS로 가까운 도시를 한 번만 확인해요"))}</ThemedText>
           </View>
           {!location.enabled && <SymbolView name={{ ios: locationOpen ? 'chevron.up' : 'chevron.down', android: locationOpen ? 'expand_less' : 'expand_more', web: locationOpen ? 'expand_less' : 'expand_more' }} size={IconSize.inline} tintColor={theme.textSecondary} />}
         </Pressable>
         {locationOpen && !location.enabled && <View style={[styles.locationDetails, { borderColor: theme.line }]}>
-          <ThemedText type="small" themeColor="textSecondary">{tr("직접 선택해 저장한 선호 지역이 우선 적용돼요. 동의하지 않아도 아래에서 도시를 고를 수 있어요.")}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr("직접 골라 저장한 지역을 먼저 써요. 동의하지 않아도 아래에서 도시를 고를 수 있어요.")}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">{tr("동의하면 로그인과 글·모임 작성 때만 위치를 한 번 확인해요. 다른 회원에게는 선택한 도시만 공개돼요.")}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{tr("좌표·정확도·측정 시각은 안전 운영을 위해 30일 보관하며 권한 있는 관리자만 조회해요. 설정에서 공유를 끄고 기록을 삭제할 수 있어요.")}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr("좌표·정확도·측정 시각은 안전하게 운영하려고 30일 동안 보관하고, 권한 있는 관리자만 볼 수 있어요. 설정에서 공유를 끄고 기록을 지울 수 있어요.")}</ThemedText>
         </View>}
       </GlassSurface>}
       // A dead end gets a way out (QA I-home-02): the open cities one tap away, or the search cleared.

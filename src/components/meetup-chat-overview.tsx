@@ -106,7 +106,7 @@ export function MeetupChatOverview({ postId, currentUserId, onClose }: { postId:
         </Pressable>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        {!scope || (page?.scope === scope && !ready) ? <ThemedText style={styles.bodyText}>{say('이 모임에 접근할 수 없어요. 참여 상태를 다시 확인해 주세요.', 'You can’t open this meetup. Check that you’ve joined it.')}</ThemedText>
+        {!scope || (page?.scope === scope && !ready) ? <ThemedText style={styles.bodyText}>{say('이 모임을 볼 수 없어요. 참여 상태를 다시 확인해 주세요.', 'You can’t open this meetup. Check that you’ve joined it.')}</ThemedText>
           : errorScope === scope ? <><ThemedText accessibilityRole="alert" style={styles.bodyText}>{say('모임 현황을 불러오지 못했어요.', 'Couldn’t load the meetup overview.')}</ThemedText>
             <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" onPress={retryRead} style={({ pressed }) => [styles.action, clay ? styles.clayAction : { borderColor: theme.line }, { opacity: pressed ? 0.82 : 1 }]}>{clay && <ClayPillFill kind="white" />}<ThemedText style={styles.bodyText}>{say('다시 불러오기', 'Try again')}</ThemedText></Pressable></>
           : !ready ? <GlingLoader accessibilityLabel={say('모임 현황 불러오는 중', 'Loading meetup overview')} />
@@ -124,9 +124,9 @@ export function MeetupChatOverview({ postId, currentUserId, onClose }: { postId:
               {session.members.some(member => member.verified) && <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{say('실제 참석 확인', 'Verified attendance')} · {session.members.filter(member => member.verified).length}</ThemedText>}
             </View>) : once ? <View testID="meetup-once-schedule" style={[styles.session, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
               {schedule(once.startsAt!, once.endsAt!, styles.nextDate)}
-            </View> : <ThemedText themeColor="textSecondary" style={styles.bodyText}>{say('등록된 예정 일정이 없어요.', 'No upcoming sessions yet.')}</ThemedText>}
+            </View> : <ThemedText themeColor="textSecondary" style={styles.bodyText}>{say('아직 잡힌 일정이 없어요.', 'No upcoming sessions yet.')}</ThemedText>}
             <View style={[styles.session, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}<ThemedText type="smallBold" style={styles.label}>{say('모임 공통 장소', 'Meetup location')}</ThemedText>
-              {mapUrl ? <PostMapLink url={mapUrl} label={address ?? undefined} /> : <ThemedText style={styles.bodyText}>{address ?? say('장소가 아직 등록되지 않았어요.', 'No location added yet.')}</ThemedText>}</View>
+              {mapUrl ? <PostMapLink url={mapUrl} label={address ?? undefined} /> : <ThemedText style={styles.bodyText}>{address ?? say('아직 장소를 정하지 않았어요.', 'No location added yet.')}</ThemedText>}</View>
             {participation && <Pressable analyticsId="components_chat-room.pressable.1" accessibilityRole="button" accessibilityLabel={participation.isHost ? say('일정·참석 관리', 'Manage sessions and attendance') : say('참석 확인', 'Attendance')}
               onPress={() => changeView('attendance')} style={({ pressed }) => [styles.action, clay ? styles.clayAction : { borderColor: theme.line, backgroundColor: theme.card }, { opacity: pressed ? 0.82 : 1 }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" themeColor="accent" style={styles.label}>{participation!.isHost ? say('일정·참석 관리', 'Manage sessions and attendance') : say('참석 확인', 'Attendance')}</ThemedText></Pressable>
             }

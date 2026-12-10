@@ -13,8 +13,10 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { GlassSurface } from '@/components/glass-surface';
 import { LanguageCard } from '@/components/language-card';
+import { SymbolView } from '@/components/symbol-view';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { Colors, Spacing } from '@/constants/theme';
+import { ControlStyles, IconSize, controlPresentation } from '@/constants/design-system';
 import { ThemeOverrideProvider, useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 
@@ -99,7 +101,7 @@ export function LoginPanel({
               </Pressable>}
             </View>
             <View style={styles.adminFooter}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.adminNote}>{tr("사전에 등록된 관리자 계정만 접근할 수 있습니다.")}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.adminNote}>{tr("미리 등록된 관리자 계정만 들어올 수 있어요.")}</ThemedText>
               <View style={[styles.legalLinks, styles.adminLegalLinks]}>{['terms', 'privacy'].map((path) => <Pressable analyticsId="components_login-panel.pressable.4" key={path}
                 accessibilityRole="link" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/${path}`); }} style={styles.legalLink}>
                 <ThemedText type="small" themeColor="textSecondary">{path === 'terms' ? tr("이용약관") : tr("개인정보처리방침")}</ThemedText>
@@ -124,7 +126,13 @@ export function LoginPanel({
         <View style={styles.brandRow}>
           <Image source={dark ? require('@/assets/brand/gling-night-wordmark.png') : require('@/assets/brand/gling-night-wordmark-light.png')}
             style={styles.brandLogo} contentFit="contain" accessibilityLabel={t.appName} />
-          <LanguageCard compact />
+          <View style={styles.brandActions}>
+            <LanguageCard compact />
+            {onClose && <Pressable analyticsId="components_login-panel.pressable.6" accessibilityRole="button" accessibilityLabel={tr('닫기')}
+              onPress={() => { play('selection'); onClose(); }} style={({ pressed }) => [ControlStyles.icon, controlPresentation(theme, { tone: 'ghost', pressed }).container]}>
+              <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.toolbar} tintColor={theme.text} />
+            </Pressable>}
+          </View>
         </View>
         <View style={styles.hero}>
           {showWelcome && <ThemedText accessibilityRole="header" style={styles.heroTitle}>
@@ -241,7 +249,7 @@ const styles = StyleSheet.create({
   wrap: { flex: 1 },
   center: { flexGrow: 1, width: '100%', maxWidth: 440, alignSelf: 'center', paddingHorizontal: Spacing.four, paddingVertical: 12 },
   brandRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.three },
-  brandLogo: { width: 112, height: 40 },
+  brandLogo: { width: 112, height: 40 }, brandActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   hero: { flexGrow: 1, justifyContent: 'center', gap: 18, paddingTop: Spacing.four, paddingBottom: Spacing.five },
   heroTitle: { fontSize: 34, lineHeight: 42, fontWeight: '700', letterSpacing: -1.3 },
   tagline: { fontSize: 15, lineHeight: 24, fontWeight: '400' },

@@ -674,7 +674,7 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
     if (item.type === 'label') {
       return <View style={item.label === 'focus-reply' ? [styles.replyRow, styles.focusReplyLabel, { borderLeftColor: theme.accent, backgroundColor: theme.backgroundElement }] : undefined}>
         <ThemedText type="smallBold" themeColor="accent" style={item.label === 'focus-reply' ? styles.commentActionText : undefined}>
-          {tr(item.label === 'focus-reply' ? tr("알림의 답글") : tr("알림의 댓글"))}
+          {tr(item.label === 'focus-reply' ? tr("알림 받은 답글") : tr("알림 받은 댓글"))}
         </ThemedText>
       </View>;
     }
@@ -761,7 +761,7 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
       return { title: tr('새 신청 {0}건', pendingRequests), detail: room.capacity ? tr('{0}자리 남음', Math.max(0, room.capacity - room.memberCount)) : tr('{0}명 참여 중', room.memberCount), action: reviewButton('primary') };
     }
     if (meetupStatus.statusLoading || meetupStatus.statusError) return null;
-    if (canEnterChat) return { title: tr('참여가 승인됐어요'), detail: tr('집결 안내는 대화에서 확인해요'), action: <RaisedActionButton compact analyticsId="components_chilling-host-profile.pressable.2" busy={openingChat} label={tr('모임 대화 보기')} onPress={() => { play('selection'); void openMeetupChat(); }} /> };
+    if (canEnterChat) return { title: tr('참여가 승인됐어요'), detail: tr('모이는 곳은 대화에서 알려 줘요'), action: <RaisedActionButton compact analyticsId="components_chilling-host-profile.pressable.2" busy={openingChat} label={tr('모임 대화 보기')} onPress={() => { play('selection'); void openMeetupChat(); }} /> };
     if (meetupStatus.participation) return null;
     if (recruitingPaused || meetupAvailability === 'closed') return { title: tr('모집이 마감됐어요'), detail: tr('호스트가 다시 열면 신청할 수 있어요'), action: browseButton(true) };
     if (meetupAvailability === 'full') return { title: tr('정원이 모두 찼어요'), detail: tr('자리가 나면 순서대로 알려 드려요. 초대가 와도 참여 신청과 호스트 승인은 필요해요.'), action: <MeetupWaitlist postId={post.id} cta="primary" fallback={browseButton(false)} /> };
@@ -846,7 +846,7 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
       <DragSheet visible={postMenuOpen || deletePostOpen} dismissible={!savingPost} onClose={() => { setPostMenuOpen(false); setDeletePostOpen(false); }}
         title={tr(deletePostOpen ? tr("이 글을 삭제할까요?") : management ? tr("비즈니스 글 관리") : tr("내 글 관리"))}>
             {deletePostOpen ? <>
-              <ThemedText themeColor="textSecondary" style={styles.menuTitle}>{tr("삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 보이지 않게 됩니다.")}</ThemedText>
+              <ThemedText themeColor="textSecondary" style={styles.menuTitle}>{tr("삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 안 보이게 돼요.")}</ThemedText>
               <Pressable analyticsId="components_post-detail.pressable.15" accessibilityRole="button" accessibilityLabel={tr(management ? tr("비즈니스 글 삭제 확인") : tr("내 글 삭제 확인"))} disabled={savingPost}
                 onPress={() => { play('warning'); void confirmDeletePost(); }} style={styles.menuRow}>
                 <ThemedText themeColor="danger">{tr(savingPost ? tr("삭제 중…") : tr("글 삭제"))}</ThemedText>
@@ -880,7 +880,7 @@ function PostDetailContent({ post: initialPost, commentId, onClose, onJoin, onCo
           : <ThemedText accessibilityRole="header" style={styles.headTitle}>{tr(postDraft ? tr(post.room ? "소개·사진 수정" : "글 수정") : commentId ? t.detail.commentsTitle(commentTotal) : tr("글 상세"))}</ThemedText>}
         {post.room && !postDraft && <PostReactionToggle post={post} kind="save" />}
         {/* An invite meetup's link lives in the host's invite card; the public share link would not let anyone in. */}
-        {!postDraft && post.room?.access !== 'invite' && <Pressable analyticsId="post.detail.share" accessibilityRole="button" accessibilityLabel={tr(post.room ? tr("모임 초대 링크 공유") : tr("게시물 링크 공유"))}
+        {!postDraft && post.room?.access !== 'invite' && <Pressable analyticsId="post.detail.share" accessibilityRole="button" accessibilityLabel={tr(post.room ? tr("모임 초대 링크 공유") : tr("글 링크 공유"))}
           onPress={() => { play('selection'); setShareOpen(true); }} style={({ pressed }) => [styles.shareBtn, clay && styles.clayPad, { backgroundColor: pressed && !clay ? theme.backgroundSelected : 'transparent' }]}>
           {clay && <ClayPillFill kind="white" />}
           <SymbolView name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }} size={20} tintColor={theme.accent} />
@@ -1202,7 +1202,7 @@ export function MeetupFacts({ post, canEnterChat, own, zone = false }: { post: P
   return <FactGrid facts={[
     // Members and the host don't get 참여 전에 알아둘 것, so its time zone line moves here for them.
     { label: tr('언제'), value: chillingSchedule(room, appLocale), note: (canEnterChat || own || zone) && room.timezone ? tr('{0} 기준', chillingTimezoneLabel(room, appLocale)) : undefined },
-    { label: tr('어디'), value: tr(CITIES.find(city => city.id === post.cityId)?.name ?? post.cityId), note: canEnterChat ? tr('집결지는 모임 대화에서') : own ? tr('집결지는 모임 대화에서 알려요') : tr('집결지는 승인 후') },
+    { label: tr('어디'), value: tr(CITIES.find(city => city.id === post.cityId)?.name ?? post.cityId), note: canEnterChat ? tr('모이는 곳은 모임 대화에서') : own ? tr('모이는 곳은 모임 대화에서 알려 줘요') : tr('모이는 곳은 승인 후') },
     { label: tr('인원'), value: tr(room.capacity ? '{0} / {1}명' : '{0}명', room.memberCount, room.capacity), extra: <SeatBar room={room} /> },
     room.fee ? { label: tr('회비'), value: meetupFeeAmount(room.fee.amount), note: room.fee.dueOn ? tr('{0}까지', meetupFeeDue(room.fee.dueOn, appLocale)) : room.fee.note }
       : { label: tr('나이'), value: recommendedAgeLabel(room, appLocale), note: zone && room.recommendedAgeMin != null ? tr('나이가 달라도 신청할 수 있어요') : undefined },
@@ -1233,7 +1233,7 @@ function MeetupDetailSummary({ post, status, canEnterChat, onClose, onBeforeNavi
     finally { setLoading(false); }
   };
   const statusNote = participation?.status === 'pending' && availability === 'full' ? tr('신청은 대기 중이에요. 지금은 정원이 차서 승인할 수 없어요.')
-    : participation?.status === 'approved' && (availability === 'ended' || availability === 'closed') ? tr('이전 승인 기록이에요. 현재 모임은 종료되거나 마감됐어요.') : '';
+    : participation?.status === 'approved' && (availability === 'ended' || availability === 'closed') ? tr('예전에 승인된 기록이에요. 지금 이 모임은 끝났거나 모집이 마감됐어요.') : '';
   // Web has no attendance UI (meetup-reviews.web.tsx renders nothing), so the row stays native-only.
   const tools = Platform.OS === 'web' ? null : own ? tr('호스트 관리') : participation?.status === 'approved' ? tr('참석 확인') : null;
   return <View style={styles.summary}>

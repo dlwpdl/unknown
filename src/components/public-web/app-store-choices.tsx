@@ -80,7 +80,7 @@ export function AppStoreChoices({ returnHint = true }: { returnHint?: boolean } 
       {store === 'ios' ? <a data-analytics="web.store.ios.open" href={url} target="_blank" rel="noopener noreferrer" onClick={() => play('selection')}>{ko ? 'App Store에서 받기' : 'Get it on the App Store'} <span aria-hidden="true">↗</span></a>
         : <a data-analytics="web.store.android.open" href={url} target="_blank" rel="noopener noreferrer" onClick={() => play('selection')}>{ko ? 'Google Play에서 받기' : 'Get it on Google Play'} <span aria-hidden="true">↗</span></a>}
       {!qr && <p>{ko ? 'QR 코드 대신 위 스토어 링크를 이용해 주세요.' : 'Use the store link above if the QR code is unavailable.'}</p>}
-      {returnHint && <p>{ko ? '설치 후 이 페이지로 돌아와 앱에서 이어가세요.' : 'After installing, return to this page and open the meetup or story in the app.'}</p>}
+      {returnHint && <p>{ko ? '설치한 뒤 이 페이지로 돌아오면 앱에서 이어서 할 수 있어요.' : 'After installing, return to this page and open the meetup or story in the app.'}</p>}
     </div>}
     <noscript><div className="public-app-store-result">
       <a href={stores.ios} target="_blank" rel="noopener noreferrer">{ko ? 'App Store에서 받기' : 'Get it on the App Store'}</a>

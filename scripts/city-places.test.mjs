@@ -403,7 +403,7 @@ test('featured places show exact scoped provider counts or an honest unrated sta
         assert.ok(text(tree).includes(`${expected.count.toLocaleString('ko-KR')}개 평가`));
         assert.ok(nodes(tree).some(node => node.type === 'GlingRatingIcon' && node.props.score === expected.score * 2));
       } else {
-        assert.equal(text(tree), '글링 리뷰 보기');
+        assert.equal(text(tree), '글링 후기 보기');
         assert.equal(nodes(tree).some(node => node.type === 'GlingRatingIcon'), false);
       }
     }
@@ -412,7 +412,7 @@ test('featured places show exact scoped provider counts or an honest unrated sta
   assert.equal(ratingsApi.replaceExternalPlaceRatings([]), true);
   const place = data().getCityRecommendations('toronto')[0], unrated = ui.getPlaceReviewRating('toronto', place.id);
   assert.deepEqual([unrated.score, unrated.source, unrated.count, unrated.externalScore, unrated.externalCount], [null, null, null, null, null]);
-  assert.equal(text(ui.PlaceReviewSummary({ rating: unrated, compact: true })), '글링 리뷰 보기');
+  assert.equal(text(ui.PlaceReviewSummary({ rating: unrated, compact: true })), '글링 후기 보기');
 });
 function dailyCatalog() {
   const next = catalog(); next.collectedAt = new Date(fixtureTime).toISOString();
@@ -1492,6 +1492,21 @@ test('1.8.1 reads services from the applied catalog and drops bad rows without l
   assert.deepEqual(plain(rows[1].subs), ['waxing', 'lash']);
   assert.deepEqual(plain(api.getCityServices('toronto')), []);
   assert.ok(api.getCityPlaces('vancouver').length > 0);
+});
+
+test('a service keeps coordinates only when both are finite numbers', () => {
+  const s = servicesApi(), [base] = serviceFixture();
+  const read = over => s.readCityServices([{ ...base, ...over }])[0];
+  assert.deepEqual(plain([read({ lat: 49.28, lng: -123.12 }).lat, read({ lat: 49.28, lng: -123.12 }).lng]), [49.28, -123.12]);
+  for (const over of [{}, { lat: 49.28 }, { lat: '49.28', lng: -123.12 }, { lat: NaN, lng: -123.12 }, { lat: null, lng: null }]) assert.equal(read(over).lat, undefined);
+});
+
+test('near order puts the closest first and a business without coordinates last', () => {
+  const s = servicesApi(), rows = s.readCityServices(serviceFixture()), now = Date.parse('2026-12-08T00:00:00Z');
+  const km = { 'svc:wax-b': 1, 'svc:wax-a': 3 };
+  const near = s.compareServices(rows, 'waxing', s.serviceItems(rows, 'waxing')[0].key, 'near', now, service => km[service.id] ?? null);
+  // The 97-day-old price still sinks below the fresh ones.
+  assert.deepEqual(plain(near.priced.map(row => row.service.id)), ['svc:wax-b', 'svc:wax-a', 'svc:wax-c']);
 });
 
 test('a service price compares only with the same item in the same unit, fresh and cheapest first', () => {

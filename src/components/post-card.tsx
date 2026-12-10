@@ -341,7 +341,7 @@ export function PostCard({
     { key: 'report', analyticsId: 'components_post-card.pressable.5', label: t.report.postTitle, danger: true,
       icon: { ios: 'flag', android: 'flag', web: 'flag' }, onPress: () => { if (isAuthed) setReportOpen(true); else promptLogin(t.auth.reasonReport); } }]} />}
     {deleteOpen && <MeetupManageSheet visible title={tr('이 글을 삭제할까요?')} onClose={() => setDeleteOpen(false)} actions={[
-      { key: 'delete-confirm', analyticsId: 'components_post-detail.pressable.15', label: tr('글 삭제'), hint: tr('삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 보이지 않게 됩니다.'), danger: true,
+      { key: 'delete-confirm', analyticsId: 'components_post-detail.pressable.15', label: tr('글 삭제'), hint: tr('삭제한 글은 되돌릴 수 없어요. 달린 댓글도 함께 안 보이게 돼요.'), danger: true,
         icon: { ios: 'trash', android: 'delete', web: 'delete' }, onPress: () => void removePost() },
     ]} />}
     {shareOpen && <PostShareSheet key={`${post.id}:${me.id}`} post={post} visible={shareOpen} onClose={() => setShareOpen(false)}
@@ -473,7 +473,7 @@ export function PostCard({
             <ThemedText type="small" themeColor="textSecondary" style={styles.footItem}>{count(post.comments)}</ThemedText>
           </Pressable>
           <Pressable analyticsId="components_post-card.pressable.10" onPress={() => void share()} accessibilityRole="button"
-            accessibilityLabel={tr("{0} · {1}", (tr(post.room ? '모임 초대 링크 공유' : '게시물 링크 공유')), (t.feed.shares(shareCount)))} style={styles.feedAct}>
+            accessibilityLabel={tr("{0} · {1}", (tr(post.room ? '모임 초대 링크 공유' : '글 링크 공유')), (t.feed.shares(shareCount)))} style={styles.feedAct}>
             <ClayIcon clay="share" claySize={26} name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }} size={IconSize.toolbar} tintColor={theme.textSecondary} />
           </Pressable>
           {/* Owner 2026-11-09 "조회수 넣어": the Today card shows views again; a count, not a button. */}
@@ -737,7 +737,7 @@ export function PostCard({
             onPress={() => void share()}
             style={({ pressed }) => [styles.reaction, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={tr("{0} · {1}", (tr(post.room ? '모임 초대 링크 공유' : '게시물 링크 공유')), (t.feed.shares(shareCount)))}>
+            accessibilityLabel={tr("{0} · {1}", (tr(post.room ? '모임 초대 링크 공유' : '글 링크 공유')), (t.feed.shares(shareCount)))}>
             <ClayIcon
               clay="share"
               name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }}

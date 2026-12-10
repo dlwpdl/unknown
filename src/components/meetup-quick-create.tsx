@@ -104,7 +104,7 @@ export function MeetupQuickFields(props: QuickFieldsProps) {
       <View style={styles.field}>
         <ThemedText type="smallBold" style={styles.label}>{tr('활동 지역')}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">{tr(props.cityName)}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr('정확한 집결 장소는 승인된 멤버에게 모임 대화에서 알려 주세요.')}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.helper}>{tr('정확한 만날 장소는 승인된 멤버에게 모임 대화에서 알려 주세요.')}</ThemedText>
       </View>
     </Disclosure>
     <View style={styles.field}>

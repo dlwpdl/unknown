@@ -114,7 +114,7 @@ test('구인·중고 글도 같은 칸으로 고친다', async () => {
   assert.equal(jobs.edits[0][2].price, 19);
   assert.deepEqual(jobs.edits[0][2].listingDetails.jobTypes, ['part', 'weekend']);
 
-  const usedLead = '팝니다 · $40 · 거의 새 것 · 조이스';
+  const usedLead = '팝니다 · $40 · 거의 새것 · 조이스';
   const used = { ...rent, id: 'used', price: 40, title: '책상', tag: { slug: 'used', kind: 'listing', label: '중고거래' }, body: usedLead,
     listingDetails: { type: 'used', deal: 'sell', condition: 'like_new', area: 'joyce', lead: usedLead } };
   const goods = editScreen(used);
@@ -122,7 +122,7 @@ test('구인·중고 글도 같은 칸으로 고친다', async () => {
   usedFields.props.onChange({ ...usedFields.props.value, free: true });
   await goods.save();
   assert.equal(goods.edits[0][2].price, 0);
-  assert.equal(goods.edits[0][2].body, '팝니다 · 무료 나눔 · 거의 새 것 · 조이스');
+  assert.equal(goods.edits[0][2].body, '팝니다 · 무료 나눔 · 거의 새것 · 조이스');
 });
 
 test('작성자가 아닌 비즈니스 관리자는 지금처럼 본문만 고친다', () => {

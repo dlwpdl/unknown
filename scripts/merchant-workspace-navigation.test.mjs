@@ -130,8 +130,8 @@ test('overview exposes every authorized tool, separates draft list/composer, and
   await composer(screen); screen.edit('제목', '돌아와도 남는 제목'); await screen.settle();
   await screen.press('소식 목록'); await screen.press('업체 관리'); await screen.press('소식');
   assert.ok(!find(screen.tree, '제목'), 'list does not show composer');
-  await screen.press('작성 중인 초안 이어쓰기'); assert.equal(find(screen.tree, '제목').props.value, '돌아와도 남는 제목');
-  await screen.press('소식 목록'); await screen.press('업체 관리'); await screen.press('작성 중인 초안 이어쓰기'); assert.equal(find(screen.tree, '제목').props.value, '돌아와도 남는 제목');
+  await screen.press('쓰던 초안 이어 쓰기'); assert.equal(find(screen.tree, '제목').props.value, '돌아와도 남는 제목');
+  await screen.press('소식 목록'); await screen.press('업체 관리'); await screen.press('쓰던 초안 이어 쓰기'); assert.equal(find(screen.tree, '제목').props.value, '돌아와도 남는 제목');
   assert.equal(screen.confirmations.length, 0, 'navigation does not discard drafts');
 });
 

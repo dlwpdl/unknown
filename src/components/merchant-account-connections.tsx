@@ -31,9 +31,9 @@ function AccountAction({ label, onPress, disabled, primary = false, danger = fal
     <ThemedText type="smallBold" style={primary ? { color: clay ? theme.accentInk : theme.background } : danger ? { color: theme.danger } : undefined}>{label}</ThemedText>
   </Pressable>;
 }
-async function confirmConnection(message: string) {
+async function confirmConnection(message: string, title = tr("비즈니스 계정 확인")) {
   if (Platform.OS === 'web') return window.confirm(message);
-  return new Promise<boolean>(resolve => Alert.alert(tr("비즈니스 계정 확인"), message, [
+  return new Promise<boolean>(resolve => Alert.alert(title, message, [
     { text: tr("취소"), style: 'cancel', onPress: () => resolve(false) }, { text: tr("계속"), onPress: () => resolve(true) },
   ], { cancelable: true, onDismiss: () => resolve(false) }));
 }
@@ -66,8 +66,12 @@ export function MerchantAccountEntry() {
       if (current.current !== me.id || serial.current !== request) return;
       setResponse(next);
       if (next.merchants.length === 1 && next.merchants[0].role !== 'admin') {
+        const switching = acting?.id !== next.merchants[0].id;
+        // Everything posted after this goes out under the business name, so ask first (QA business-switch-no-confirm).
+        if (switching && !await confirmConnection(tr("{0} 이름으로 바꿀까요?\n\n이제부터 글과 대화가 {0} 이름으로 나가요. 내 이름으로 다시 쓰려면 더보기에서 '개인으로 돌아가기'를 누르면 돼요.", next.merchants[0].name), tr("비즈니스로 바꾸기"))) return;
+        if (current.current !== me.id || serial.current !== request) return;
         // The row says it switches the whole app (QA A-menu-01); screen readers hear the switch too.
-        if (acting?.id !== next.merchants[0].id) AccessibilityInfo.announceForAccessibility(tr('이제 {0} 이름으로 써요', next.merchants[0].name));
+        if (switching) AccessibilityInfo.announceForAccessibility(tr('이제 {0} 이름으로 써요', next.merchants[0].name));
         selectChatBusiness(me.id, next.merchants[0]);
         router.push({ pathname: '/profile/merchant', params: { merchant: next.merchants[0].id, tab: 'drafts' } });
       }
@@ -130,7 +134,7 @@ export function MerchantAccountInvitations({ refreshSignal = 0, onChanged }: { r
   return <View style={styles.list}>{error && <ThemedText accessibilityRole="alert">{tr(error)}</ThemedText>}{invitations.map(invitation => <View key={invitation.id} style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
     <ThemedText type="smallBold">{tr("비즈니스 계정 초대")}</ThemedText><ThemedText type="subtitle">{invitation.merchant_name}</ThemedText>
     <ThemedText type="small" themeColor="textSecondary">{invitation.address} · {invitation.city_name}</ThemedText>
-    <ThemedText type="small">{MERCHANT_ACCOUNT_ROLES[invitation.role]} · {new Date(invitation.expires_at).toLocaleDateString(appLocale)}{tr("까지")}</ThemedText>
+    <ThemedText type="small">{MERCHANT_ACCOUNT_ROLES[invitation.role]} · {tr("{0}까지", new Date(invitation.expires_at).toLocaleDateString(appLocale))}</ThemedText>
     <ThemedText type="small" themeColor="textSecondary">{invitation.role === 'owner' ? tr("비즈니스 전체 정보와 운영 도구를 관리해요.") : tr("비즈니스 프로필·글·사진·초안을 관리해요.")}</ThemedText>
     {!invitation.can_accept && <ThemedText type="small" accessibilityRole="alert">{tr("비즈니스 정보가 바뀌었어요. 관리자에게 새 초대를 요청해 주세요.")}</ThemedText>}
     <View style={styles.actions}><AccountAction label={tr("거절")} disabled={busy} onPress={() => { void act(invitation, false); }} /><AccountAction primary label={tr("확인하고 연결")} disabled={busy || !invitation.can_accept} onPress={() => { void act(invitation, true); }} /></View>
@@ -171,7 +175,7 @@ export function MerchantAccountManagement({ merchantId, merchantName, refreshSig
         <View style={styles.member}><View style={styles.name}><ThemedText type="smallBold" numberOfLines={1} style={styles.shrink}>{connection.nickname}</ThemedText><MerchantBadge label={tr(MERCHANT_ACCOUNT_ROLES[connection.role])} tone={connection.role === 'owner' ? 'accent' : 'neutral'} /></View></View>
         {(connection.role === 'operator' || connection.user_id === me.id || isAdmin) && <AccountAction danger label={tr("연결 해제")} disabled={busy} onPress={() => { void revoke(
           () => disconnectMerchantAccount(supabase, merchantId, connection, data.updated_at, '비즈니스 소유자가 계정 연결을 해제함'),
-          connection.nickname + ' · ' + MERCHANT_ACCOUNT_ROLES[connection.role] + '\n\n' + (connection.role === 'owner' ? '소유자와 운영 담당자 연결, 대기 중인 초대를 모두 해제해요. ' : '') + '비즈니스와 저장한 글은 보존돼요.',
+          connection.nickname + ' · ' + MERCHANT_ACCOUNT_ROLES[connection.role] + '\n\n' + (connection.role === 'owner' ? '소유자와 운영 담당자 연결, 대기 중인 초대를 모두 해제해요. ' : '') + '비즈니스와 저장한 글은 그대로 남아요.',
         ); }} />}
       </View>)}
       {data.invitations.map(invitation => <View key={invitation.id} style={styles.row}>

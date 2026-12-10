@@ -28,6 +28,13 @@ function deviceLanguages(): string[] {
   return [Intl.DateTimeFormat().resolvedOptions().locale];
 }
 
+// System UI such as the Sign in with Apple button takes the app's own AppleLanguages, which iOS reads once at launch,
+// so an in-app choice reaches it from the next launch. Only a choice made here clears it: a language set in iOS Settings stays.
+function matchSystemUi(preference: LanguagePreference, chosenNow: boolean) {
+  if (Platform.OS !== 'ios' || (preference === 'system' && !chosenNow)) return;
+  try { Settings.set({ AppleLanguages: preference === 'system' ? null : [preference] }); } catch { /* Older native builds keep the phone's language. */ }
+}
+
 export function LanguagePreferenceProvider({ children, initialLanguage }: PropsWithChildren<{ initialLanguage?: AppLanguage }>) {
   const [selection, setSelection] = useState<{ preference: LanguagePreference; language: AppLanguage }>({ preference: 'system', language: initialLanguage ?? 'en' });
   const [ready, setReady] = useState(initialLanguage !== undefined);
@@ -56,7 +63,7 @@ export function LanguagePreferenceProvider({ children, initialLanguage }: PropsW
     let active = true;
     mounted.current = true;
     void AsyncStorage.getItem(STORAGE_KEY).catch(() => null).then((value) => {
-      if (active) { apply(parseLanguagePreference(value)); setReady(true); }
+      if (active) { const saved = parseLanguagePreference(value); apply(saved); matchSystemUi(saved, false); setReady(true); }
     });
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && active) apply(preference.current);
@@ -72,6 +79,7 @@ export function LanguagePreferenceProvider({ children, initialLanguage }: PropsW
     apply(next);
     try {
       await AsyncStorage.setItem(STORAGE_KEY, next);
+      matchSystemUi(next, true);
       return true;
     } catch {
       if (mounted.current) apply(previous);

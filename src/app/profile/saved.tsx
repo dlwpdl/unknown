@@ -167,7 +167,7 @@ export default function SavedScreen() {
       if (!operation.active || request.current !== operation) return;
       update(page => ({ ...page, items: page.items.filter(row => row.key !== item.key || !folderId || ids.includes(folderId)).map(row => row.key === item.key ? { ...row, folderIds: ids } : row) }));
       setEditor(null);
-    }, ko ? '폴더 정리를 저장하지 못했어요. 기존 정리는 유지돼요. 다시 시도해 주세요.' : 'Couldn’t save folder changes. Your items stay where they were. Try again.');
+    }, ko ? '폴더 정리를 저장하지 못했어요. 전에 정리한 대로 남아 있어요. 다시 시도해 주세요.' : 'Couldn’t save folder changes. Your items stay where they were. Try again.');
   };
   const saveNote = (note: string | null) => {
     if (activeEditor?.kind !== 'note') return;
@@ -254,11 +254,11 @@ export default function SavedScreen() {
           // QA A-saved-02: an empty kind says which kind is empty and offers the whole list, instead of "nothing saved yet".
           : !query && !folderId && filter !== 'all' ? <StateCard kind="empty" title={emptyKind[filter]} body={ko ? '다른 종류는 ‘전체’에서 볼 수 있어요.' : 'Everything else you saved is under All.'}
             actionLabel={ko ? '전체 보기' : 'Show all'} onAction={() => { closeTransient(); setFilter('all'); }} analyticsId="saved.filter.all" />
-          : <StateCard kind="empty" title={query ? ko ? '검색 결과가 없어요' : 'No matching saved items' : ko ? '아직 저장한 항목이 없어요' : 'No saved items here yet'}
-            body={query || folderId ? ko ? '검색어나 폴더를 바꿔 보세요.' : 'Try another search or folder.' : ko ? '마음에 드는 장소, 글, 채용 정보나 사람을 저장해 보세요. 폴더 정리는 나중에 해도 돼요.' : 'Save places, posts, jobs or people. Organize them in folders whenever you like.'} />}</View>}
+          : <StateCard kind="empty" title={query ? ko ? '검색 결과가 없어요' : 'No matching saved items' : folderId ? ko ? '이 폴더는 아직 비어 있어요' : 'This folder is empty' : ko ? '아직 저장한 항목이 없어요' : 'No saved items here yet'}
+            body={query ? ko ? '검색어나 폴더를 바꿔 보세요.' : 'Try another search or folder.' : folderId ? ko ? '저장한 항목의 ··· 를 누르면 이 폴더에 넣을 수 있어요.' : 'Tap ··· on any saved item to add it to this folder.' : ko ? '마음에 드는 장소, 글, 채용 정보나 사람을 저장해 보세요. 폴더 정리는 나중에 해도 돼요.' : 'Save places, posts, jobs or people. Organize them in folders whenever you like.'} />}</View>}
       ListFooterComponent={<View style={styles.footer}>
         {loading && !!rows.length && <GlingLoader color={theme.accent} accessibilityLabel={ko ? '불러오는 중' : 'Loading'} />}
-        {current?.failed && !!rows.length && <><ThemedText type="supporting" accessibilityRole="alert">{ko ? '목록을 불러오지 못했어요. 앞서 불러온 항목은 유지돼요.' : 'Couldn’t load the list. Items you already loaded are still here.'}</ThemedText><SavedLibraryButton analyticsId="saved.retry" label={ko ? '다시 시도' : 'Try again'} disabled={busy || loading} onPress={retry} /></>}
+        {current?.failed && !!rows.length && <><ThemedText type="supporting" accessibilityRole="alert">{ko ? '목록을 불러오지 못했어요. 앞서 불러온 항목은 그대로 있어요.' : 'Couldn’t load the list. Items you already loaded are still here.'}</ThemedText><SavedLibraryButton analyticsId="saved.retry" label={ko ? '다시 시도' : 'Try again'} disabled={busy || loading} onPress={retry} /></>}
         {page?.hasMore && !current?.failed && <SavedLibraryButton analyticsId="saved.more" label={ko ? '더 보기' : 'Load more'} disabled={busy || loading} onPress={() => void more()} />}
       </View>}
       ItemSeparatorComponent={() => <View style={styles.separator} />}
