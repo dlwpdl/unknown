@@ -29,7 +29,7 @@ const openFilters = (view, tree) => { nodes(tree).find(node => node.props?.acces
 const control = (tree, label) => { const result = nodes(tree).find(node => node.props?.accessibilityLabel === label || node.type === 'Pressable' && text(node).trim() === label); assert.ok(result, `Missing control: ${label}`); return result; };
 
 // Render the actual route and run its handlers; only native/external services are replaced.
-function mount({ cities = [], routeParams = {}, light = false, reduced = false, places = [], services = [], business = {}, origin = { latitude: 49.25, longitude: -122.86 }, registryReady = true, onClose, loadWebshops = async () => [], loadLinks = async () => ({}), loadPhotos = async () => ({}), loadSaves = async () => null, loadScope = async () => ({ places: new Map(), friendCount: 0 }) } = {}) {
+function mount({ rowMore, cities = [], routeParams = {}, light = false, reduced = false, places = [], services = [], business = {}, origin = { latitude: 49.25, longitude: -122.86 }, registryReady = true, onClose, loadWebshops = async () => [], loadLinks = async () => ({}), loadPhotos = async () => ({}), loadSaves = async () => null, loadScope = async () => ({ places: new Map(), friendCount: 0 }) } = {}) {
   const routes = [], state = [], feedback = [], alerts = [], memoValues = [], cityMemos = [], effects = [], focusEffects = [], chosenCities = [], compass = { watches: [], removed: 0 }, savedEntry = { targets: [], state: null };
   // useMemo/useCallback keep their value while the dependencies stay the same, like React; only CityMap renders keep that memory.
   let index = 0, memoSlot = 0, memos = null, focused = true, viewer = 'guest', city = { id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver' };
@@ -64,7 +64,7 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
     '@/components/state-card': { StateCard: 'StateCard' }, '@/components/content-translation': {}, '@/hooks/use-content-translation': { ...translationHookDefaults, useTranslationVisibleIds: () => visibleIds, useContentTranslation: (_kind, _id, source) => ({ display: source }) },
     '@/lib/content-translation': { CONTENT_TRANSLATION_VIEWABILITY: {} }, '@/lib/translation-source': {},
     '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: 'SymbolView', ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null },
-    '@/components/themed-text': { ThemedText: 'Text' }, '@/hooks/use-theme': { useTheme: () => theme }, '@/hooks/use-reveal-chip': { useRevealChip: selected => ({ scroll: { revealing: selected }, chip: key => `layout:${key}` }) },
+    '@/components/themed-text': { ThemedText: 'Text' }, '@/hooks/use-theme': { useTheme: () => theme }, '@/hooks/use-reveal-chip': { useRevealChip: selected => ({ ...(rowMore ? { more: () => rowMore.push(selected) } : {}), scroll: { revealing: selected }, chip: key => `layout:${key}` }) },
     '@/hooks/use-content-visibility': { useContentVisibility: () => neverHidden },
     '@/lib/auth': { useAuth: () => ({ isAuthed: viewer !== 'guest', me: { id: viewer }, promptLogin() {} }) },
     '@/lib/community-city': { useCommunityCity: () => ({ city, selectCity: async next => { chosenCities.push(next.id); return true; } }) },
@@ -1067,17 +1067,34 @@ test('QA A-map-02: a list card names a place once and leaves map-app buttons to 
   assert.ok(row.some(node => node.type === 'ReservationButton'), 'a booking link still shows when the place has one');
 });
 
-test('owner 2026-12-10 A안: every map chip opens the same list, and its kind row counts and narrows only what that chip shows', () => {
+test('owner 2026-12-10: the map chips alone choose what the list shows; the full list brings back the chips and a search box', () => {
   const view = mount({ places: [fixturePlace(1), fixturePlace(2), fixturePlace(3, { category: 'cafe' })] });
   let tree = view.render();
-  const pill = label => nodes(tree).find(node => node.props?.accessibilityLabel === label);
-  assert.ok(pill('전체, 3개') && pill('카페, 1개'), 'the row counts the list it sits on');
-  pill('카페, 1개').props.onPress(); tree = view.render();
-  assert.deepEqual(listOf(tree), ['Place 3']);
-  assert.equal(pill('카페, 1개').props.selected, true);
-  assert.ok(view.feedback.includes('selection'));
-  control(tree, '카페').props.onPress(); tree = view.render();
-  assert.deepEqual(listOf(tree), ['Place 3'], 'a map chip still filters the one list');
-  assert.equal(nodes(tree).filter(node => node.type === 'FlatList').length, 1);
-  assert.ok(!pill('전체, 1개'), 'one kind left, so the row hides');
+  control(tree, '리스트 보기').props.onPress(); tree = view.render();
+  const sheetChips = () => nodes(tree).find(node => node.props?.testID === 'list-filter-chips');
+  const finder = () => nodes(tree).find(node => node.type === 'TextInput' && node.props.accessibilityLabel === '이 목록에서 이름·주소로 찾기');
+  assert.ok(sheetChips() && finder(), 'the full list carries the chips and the search box it covers');
+  assert.ok(!nodes(tree).some(node => /^전체, \d+개$/.test(node.props?.accessibilityLabel ?? '')), 'no second kind row inside the list');
+  control(sheetChips(), '카페').props.onPress(); tree = view.render();
+  assert.deepEqual(listOf(tree), ['Place 3'], 'a chip in the list is the map chip itself');
+  control(sheetChips(), '카페').props.onPress(); tree = view.render();
+  finder().props.onChangeText('Place 2'); tree = view.render();
+  assert.deepEqual(listOf(tree), ['Place 2']);
+  control(tree, '지도와 칩 다시 보기').props.onPress(); tree = view.render();
+  assert.ok(!sheetChips() && !finder(), 'half way, the map chips and search row show above, so the list adds none');
+  assert.ok(nodes(tree).some(node => node.props?.testID === 'map-filter-overlay'));
+});
+
+test('owner 2026-12-10: a › at the end of the chip row shows only while chips remain past it, and moves the row on', () => {
+  const more = () => nodes(view.render()).filter(node => node.props?.testID === 'filter-row-more');
+  let view = mount({ places: [fixturePlace(1)] });
+  assert.equal(more().length, 0, 'a row that fits, or one scrolled to its end, shows no hint');
+  const calls = [];
+  view = mount({ rowMore: calls, places: [fixturePlace(1)] });
+  const [button] = more();
+  assert.ok(button, 'chips past the edge put the › on the map row');
+  assert.equal(button.props.accessibilityLabel, '카테고리 더 보기');
+  assert.ok(button.props.hitSlop >= 8, 'the 28pt circle still gets a 44pt touch target');
+  button.props.onPress();
+  assert.equal(calls.length, 1, 'the › scrolls the row');
 });
