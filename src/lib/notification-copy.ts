@@ -123,7 +123,7 @@ const NOTIFICATION_PATTERNS: Record<string, Pattern[]> = {
   service_price_reviewed: [
     [/^보내 주신 ‘(.+)’ 영수증 가격을 비교 창에 넣었어요\.$/, m => `The price from your receipt for “${m[1]}” is in the compare view now.`],
     [/^보내 주신 ‘(.+)’ 영수증은 이번에 반영하지 못했어요\. (.+)$/, m => `We couldn't use your receipt for “${m[1]}” this time. ${({ '영수증이 흐려요': 'The receipt is blurry.', '금액이 달라요': "The amount doesn't match.", '다른 비즈니스예요': "It's from a different business.", '카드번호가 보여요': 'The card number is visible.' } as Record<string, string>)[m[2]] ?? ''}`.trim()],
-    // A business that was not on the list (20261209120000_service_business_reports.sql).
+    // A business that was not on the list (20261209130000_service_business_reports.sql).
     [/^알려 주신 ‘(.+)’ 비즈니스를 비교 창에 넣었어요\.$/, m => `“${m[1]}”, the business you told us about, is in the compare view now.`],
     [/^알려 주신 ‘(.+)’ 비즈니스는 이번에 넣지 못했어요\. (.+)$/, m => `We couldn't add “${m[1]}” this time. ${({ '이미 있는 비즈니스예요': "It's already on the list.", '근거를 확인할 수 없어요': "We couldn't check the price.", '금액이 달라요': "The amount doesn't match.", '카드번호가 보여요': 'The card number is visible.' } as Record<string, string>)[m[2]] ?? ''}`.trim()],
   ],

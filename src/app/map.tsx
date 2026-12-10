@@ -56,6 +56,8 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
+import { MapCategoryList, type CategoryGroup } from '@/components/map-category-list';
+import { SERVICE_MIDS, serviceCounts } from '@/lib/city-services';
 import { ADMISSION_SUB, ServiceCompare, ServiceMapCard, ServiceRefineChips, isAdmission, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
@@ -83,6 +85,8 @@ const filters: { id: DiscoveryFilter; label: string }[] = [
   { id: 'housing', label: '부동산' }, { id: 'used', label: '중고거래' },
   { id: 'events', label: '행사 전체' },
 ];
+// The place categories after 전체 and 생활 서비스, in the chip row's order; the row, the filter sheet and the category list all read it.
+const MAP_CATEGORIES = ['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const;
 type Result = { key: string; page: number; items: DiscoveryItem[]; cursor: FeedCursor | null; postMore: boolean; eventMore: boolean; errors: string[]; limited: boolean; festivalIds?: string[] };
 const freshMapFix = (fix: LocationFix) => isFreshLocation(fix) && fix.accuracy! <= 250 && Date.now() - fix.measuredAt <= 120000;
 const located = (item: DiscoveryItem): item is DiscoveryItem & PostPin => item.latitude !== null && item.longitude !== null;
@@ -161,7 +165,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const [chosenDateFilter, setDateFilter] = useState<DiscoveryDate | null>(null), [date, setDate] = useState('');
   const dateFilter: DiscoveryDate = eventCategory ? chosenDateFilter ?? (selectedFilters.includes('festival') ? 'week' : 'today') : 'all';
   const [dateOpen, setDateOpen] = useState(false), [dateDraft, setDateDraft] = useState(''), [dateError, setDateError] = useState('');
-  const [filtersOpen, setFiltersOpen] = useState(false), [cityOpen, setCityOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false), [cityOpen, setCityOpen] = useState(false), [categoryListOpen, setCategoryListOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null), [center, setCenter] = useState<(PostPin & { requestId: number; zoom?: number }) | null>(null);
   const [sortBy, setSortBy] = useState<'near' | 'discount' | 'saves'>('near');
   const [openNow, setOpenNow] = useState(false), [showUnknown, setShowUnknown] = useState(false);
@@ -298,10 +302,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setPendingKey(key);
     const showPosts = isAuthed && (!previous || previous.postMore);
     const showEvents = Object.hasOwn(EVENT_CITIES, city.id) && (!previous || previous.eventMore);
-    const posts = showPosts ? Promise.all([loadDiscoveryPosts(supabase, city.id, 'all', search, previous?.cursor ?? null, viewerScope, controller.signal),
-      // A failed listing read leaves the rest of the map as it was.
-      previous ? [] : loadDiscoveryListings(supabase, city.id, search, viewerScope, controller.signal).catch(() => [])])
-      .then(([value, listings]) => ({ ...value, items: [...value.items, ...listings] }))
+    const posts = showPosts ? loadDiscoveryPosts(supabase, city.id, 'all', search, previous?.cursor ?? null, viewerScope, controller.signal)
       : Promise.resolve({ items: [], cursor: previous?.cursor ?? null, hasMore: false });
     const events = showEvents ? (async () => {
       const pages: { events: TicketmasterEvent[]; hasMore: boolean }[] = [];
@@ -337,6 +338,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       setPendingKey(null);
     });
   }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);
+  // 부동산·중고거래 read in full on their own, after the first map page, so a city with many listings neither waits nor hits the 500 cap.
+  const listingKey = `${city.id}:${viewerScope}:${search}:${attempt}`;
+  const [listings, setListings] = useState<{ key: string; items: DiscoveryItem[] }>({ key: '', items: [] });
+  useEffect(() => {
+    if (!isFocused || !isAuthed || listings.key === listingKey) return;
+    const controller = new AbortController();
+    // A failed listing read leaves the rest of the map as it was.
+    void loadDiscoveryListings(supabase, city.id, search, viewerScope, controller.signal).then(items => { if (!controller.signal.aborted) setListings({ key: listingKey, items }); }, () => {});
+    return () => controller.abort();
+  }, [isFocused, isAuthed, listingKey, listings.key, city.id, search, viewerScope]);
   useFocusEffect(useCallback(() => {
     if (!loadedRecently(loaded.current, 'page', key)) loadPage(null);
     // A next page cut off by leaving is not left spinning when the kept results come back.
@@ -373,9 +384,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setSelectedId(targetId);
     setCenter({ latitude: targetLatitude, longitude: targetLongitude, requestId: locationRevision.current });
   }, [isFocused, targetId, targetLatitude, targetLongitude, targetRecommended, targetVisited, placeRequest]);
-  const publicItems = useMemo(() => [...catalogItems, ...(current?.items ?? [])].filter(item => (item.source !== 'post' || !!item.post && item.post.kind === 'listing' && ['housing', 'used'].includes(item.category))
+  const publicItems = useMemo(() => {
+    const paged = current?.items ?? [], seen = new Set(paged.map(item => item.id));
+    const extra = listings.key === listingKey ? listings.items.filter(item => !seen.has(item.id)) : [];
+    return [...catalogItems, ...paged, ...extra].filter(item => (item.source !== 'post' || !!item.post && item.post.kind === 'listing' && ['housing', 'used'].includes(item.category))
     && (!item.post || (!hidden('post', item.post.id, item.post.author.id) && (item.post.kind !== 'listing' || (['open', 'partial'].includes(item.post.listingStatus ?? '') && Date.parse(item.post.expiresAt ?? '') > now))))
-    && (!item.event || discoveryEvent(item.event, item.cityId, now) !== null)), [catalogItems, current?.items, hidden, now]);
+    && (!item.event || discoveryEvent(item.event, item.cityId, now) !== null));
+  }, [catalogItems, current?.items, listings, listingKey, hidden, now]);
   const cityItems = useMemo(() => bindBusinessPlaces(mergeCityTop25(publicItems, city.id), registry.links, registry.shops, registry.photos), [publicItems, city.id, registry.links, registry.shops, registry.photos]);
   const top25Ready = cityItems.some(item => item.top25);
   const visitedReady = cityItems.some(item => item.glingVisited);
@@ -532,10 +547,42 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     // The service kinds come first with none picked; pins appear once a kind's service is chosen (owner 2026-12-09).
     setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setEventKindPick(null); setSelectedId(null); setServicesOpen(true); setServiceSub(null); setSheet('closed');
   };
+  // The category list (owner 2026-12-09) picks one category, sub-category or service, the same state its chips set; the chips keep working beside it.
+  const pickCategory = (id: DiscoveryFilter, sub: string | null = null, kind: EventKind | null = null) => {
+    setMeetupsOnly(false); setServicesOpen(false); setServiceSub(null); setSelectedId(null); setBump(current => ({ id, n: current.n + 1 }));
+    setRevealedFilter(id); setSelectedFilters([id]); setSubcategories(sub ? [sub] : []); setEventKindPick(kind); setSortBy(value => value === 'saves' ? value : 'near');
+    setDateFilter(null); setDate(''); setDateOpen(false); setDateError(''); setSheet('closed');
+  };
+  const pickService = (sub: string) => {
+    setMeetupsOnly(false); setSelectedFilters([]); setSubcategories([]); setEventKindPick(null); setSelectedId(null); setRevealedFilter('services');
+    setServicesOpen(true); setServiceSub(sub); setSheet('closed');
+  };
+  const categoryGroups = useMemo((): CategoryGroup[] => {
+    if (!categoryListOpen) return [];
+    const only = selectedFilters.length === 1 && !servicesOpen ? selectedFilters[0] : null;
+    const places = MAP_CATEGORIES.map(id => {
+      const label = tr(filters.find(value => value.id === id)!.label), matches = scopedItems.filter(item => discoveryMatches(item, [id], query));
+      const subs = PLACE_SUBCATEGORIES.filter(option => option.filter === id).map(option => ({ option, count: matches.filter(item => item.place?.subcategories?.includes(option.id)).length })).filter(value => value.count);
+      const kinds = id === 'festival' ? eventKindOptions(matches) : [];
+      return { id, label, art: id, rows: [
+        { id: `${id}:all`, label: tr('{0} 전체', label), count: matches.length, selected: only === id && !activeSubcategories.length && !activeEventKind && !serviceSub, onPick: () => pickCategory(id) },
+        ...subs.map(({ option, count }) => ({ id: option.id, label: tr(option.label), count, selected: only === id && activeSubcategories.length === 1 && activeSubcategories[0] === option.id, onPick: () => pickCategory(id, option.id) })),
+        ...kinds.map(option => ({ id: `ev_${option.id}`, label: tr(EVENT_KINDS[option.id]), count: option.count, selected: only === id && activeEventKind === option.id, onPick: () => pickCategory(id, null, option.id) })),
+        ...(id === 'festival' && services.some(value => value.subs.includes(ADMISSION_SUB)) ? [{ id: ADMISSION_SUB, label: tr('크리스마스 마켓'), count: services.filter(value => value.subs.includes(ADMISSION_SUB)).length,
+          selected: isAdmission(serviceSub), onPick: () => { pickCategory('festival'); setServiceSub(ADMISSION_SUB); setSheet('half'); } }] : []),
+      ] };
+    });
+    const counts = serviceCounts(services), name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
+    const kinds = SERVICE_MIDS.filter(mid => counts.get(mid.id)).map(mid => ({ id: `svc:${mid.id}`, label: `${tr('생활 서비스')} · ${name(mid)}`, art: `svc_${mid.id}`,
+      rows: mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: name(value), count: counts.get(value.id), selected: servicesOpen && serviceSub === value.id, onPick: () => pickService(value.id) })) }));
+    return [...places, ...kinds];
+  }, [categoryListOpen, scopedItems, query, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !servicesOpen : selectedFilters.includes(value.id);
     return artChip({ id: value.id, label: tr(value.label), selected, analyticsId: 'discovery.filter', onPress: () => toggleFilter(value.id), ink: value.id === 'top25' ? top25Ink : undefined, onLayout: filterRow.chip(value.id) });
   };
+  // 생활 서비스 sits after 전체 in the chip row and the filter sheet alike (owner 2026-12-09: the sheet had lost it).
+  const servicesChip = () => services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: servicesOpen, analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') });
   // A chip with a 3D picture is just the picture and its name, no chip behind (owner 2026-11-04, mockup ⑪): the chosen one lifts and its name fills.
   // A setting (보여 줄 곳) only gets a purple outline on the card color, so it never reads as a chosen category.
   // Every name sits on the card color so map labels never run into it (owner 2026-11-04 "글이 백그라운드가없으니 지도에 뜨는 글과 겹쳐서").
@@ -549,6 +596,12 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     </Pressable>;
   const quickFilters = !meetupsOnly ? <>
     <ScrollView horizontal analyticsId="discovery.filter" {...filterRow.scroll} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
+      {/* ☰ 목록 opens every map category as a list; picking one sets what its chip would (owner 2026-12-09). */}
+      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr('카테고리 목록 열기')} accessibilityState={{ expanded: categoryListOpen }}
+        onPress={() => { play('selection'); setCategoryListOpen(true); }} style={({ pressed }) => [styles.artChip, { opacity: pressed ? 0.82 : 1 }]}>
+        <View style={styles.listChipIcon}><SymbolView name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={IconSize.toolbar} tintColor={theme.text} /></View>
+        <ThemedText numberOfLines={1} style={[styles.artLabel, { color: theme.text, backgroundColor: `${theme.card}F0`, borderColor: theme.line }]}>{tr('목록')}</ThemedText>
+      </Pressable>
       {artChip({ id: 'scope', label: `${tr(scope === 'all' ? '보여 줄 곳' : scopeName)} ⌄`, selected: scope !== 'all', outline: true, expanded: scopeOpen, analyticsId: 'discovery.scope',
         accessibilityLabel: tr('보여 줄 곳, {0}', tr(scopeName)), onPress: () => { play('selection'); setScopeOpen(true); } })}
       {/* 말풍선·근처 모임 are chosen like the categories (owner 2026-12-06); 지금 영업 중, price and states live in the filter sheet. */}
@@ -556,8 +609,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       {meetupsOn && artChip({ id: 'events', label: tr('근처 모임'), selected: selectedFilters.includes('meetups'), analyticsId: 'livemap.filter',
         onPress: () => { toggleFilter('meetups'); setBump(value => ({ id: 'events', n: value.n + 1 })); }, onLayout: filterRow.chip('meetups') })}
       {filterChip(filters[0])}
-      {services.length > 0 && artChip({ id: 'services', label: tr('생활 서비스'), selected: servicesOpen, analyticsId: 'discovery.filter', onPress: chooseServices, onLayout: filterRow.chip('services') })}
-      {(['visited', 'top25', 'delivery', 'dining', 'cafe', 'festival', 'nightlife', 'places', 'housing', 'used'] as const).map(id => filterChip(filters.find(value => value.id === id)!))}
+      {servicesChip()}
+      {MAP_CATEGORIES.map(id => filterChip(filters.find(value => value.id === id)!))}
     </ScrollView>
     {Object.hasOwn(EVENT_CITIES, city.id) && eventCategory && <ScrollView horizontal analyticsId="discovery.date" showsHorizontalScrollIndicator={false} style={styles.eventDateRow} contentContainerStyle={styles.eventDates}>
       <ThemedText type="small" themeColor="textSecondary" style={[styles.mapDateLabel, { backgroundColor: chipBackground }]}>{tr('행사 날짜')}</ThemedText>
@@ -596,7 +649,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   </Pressable>;
   const listShown = sheet === 'half' || sheet === 'full';
   // Sheet stops are its top edge inside the map area: under the floating chips when full, half way, or only its summary.
-  const sheetStops = { full: mapFiltersHeight, half: Math.max(mapFiltersHeight, Math.round(contentHeight * 0.5)), peek: Math.max(mapFiltersHeight, contentHeight - 96), closed: contentHeight };
+  // The price compare's full stop covers the chips and the search row too, so the cards get the whole height (owner 2026-12-09 Fold); its header carries ‹ back.
+  const compareFull = !!serviceSub && sheet === 'full';
+  const sheetStops = { full: serviceSub ? 0 : mapFiltersHeight, half: Math.max(mapFiltersHeight, Math.round(contentHeight * 0.5)), peek: Math.max(mapFiltersHeight, contentHeight - 96), closed: contentHeight };
   const sheetCover = sheet === 'closed' ? 0 : Math.min(Math.max(contentHeight - sheetStops[sheet], 0), 1000);
   // Without location there is no order to name yet; the list's 내 위치 사용 button says what to do instead of a 위치 사용 필요 caption (QA A-map-01).
   const sortKnown = discountOrder || savesOrder || locating || !!userLocation;
@@ -666,6 +721,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} onPicking={picking => setSheet(picking ? 'closed' : 'half')} chip={serviceChip} /> : <>{admissionChip}{!admissionOn && <>{eventKinds.length > 0 && [eventKindChip(null, eventKinds.reduce((sum, option) => sum + option.count, 0)), ...eventKinds.map(option => eventKindChip(option.id, option.count))]}{subcategoryOptions.map(subcategoryChip)}</>}</>}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
+    {compareFull && <Pressable analyticsId="discovery.sheet" accessibilityRole="button" accessibilityLabel={tr('지도와 칩 다시 보기')} onPress={() => { play('selection'); setSheet('half'); }} style={styles.icon}>
+      <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={IconSize.inline} tintColor={theme.text} /></Pressable>}
     <View style={styles.flex}>
       <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{admissionOn ? tr('크리스마스 마켓 · {0}곳', services.filter(value => value.subs.includes(serviceSub)).length) : tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
     </View>
@@ -711,7 +768,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       </Pressable></View>
       {headerActions}
     </View>}
-    <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.line }]}>
+    {!compareFull && <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.line }]}>
       {onClose ? <>
       <ClayIcon clay="search" claySize={24} name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={18} tintColor={theme.textSecondary} />
       <TextInput value={query} onChangeText={setQuery} onFocus={() => play('selection')} placeholder={tr("등록된 장소·매물·행사 검색")} accessibilityLabel={tr("등록된 장소 매물 행사 검색")} placeholderTextColor={theme.textSecondary} maxLength={100} returnKeyType="search" style={[styles.input, { color: theme.text }]} />
@@ -723,7 +780,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <ClayIcon clay="sliders" claySize={28} name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }} size={21} tintColor={filtersOn ? theme.accent : theme.text} />
         {filtersOn > 0 && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.filterBadge, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={[styles.filterBadgeText, { color: theme.accentInk }]}>{filtersOn}</ThemedText></View>}
       </Pressable>
-    </View>
+    </View>}
     {deliveryUnavailable && <StateCard kind="error" title={tr('배달/픽업 할인 정보를 불러오지 못했어요')} body={tr('연결을 확인하고 다시 시도해주세요. 가게의 기존 정보는 계속 볼 수 있어요.')} actionLabel={tr('다시 시도')} onAction={() => { play('selection'); refresh(); }} />}
     {/* With location off the notice carries the way to turn it on, so the locate button never just does nothing (QA A-map-01). */}
     {!!locationError && <View style={[styles.notice, styles.noticeRow]}>
@@ -799,7 +856,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <SafeAreaView accessibilityViewIsModal style={[styles.filterSheet, { backgroundColor: theme.card, borderColor: theme.line }]} edges={['bottom', 'left', 'right']}>
           <View style={styles.sheetHeading}><ThemedText accessibilityRole="header" type="smallBold">{tr("필터")}</ThemedText><Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("필터 닫기")} onPress={closeFilters} style={styles.icon}><ThemedText>×</ThemedText></Pressable></View>
           <ScrollView analyticsId="discovery.filter" keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
-            <View style={styles.categoryGrid}>{filters.map(filterChip)}</View>
+            <View style={styles.categoryGrid}>{filterChip(filters[0])}{servicesChip()}{filters.slice(1).map(filterChip)}</View>
             {/* The note opens in place, in the app's own words and button (QA A-map-03). */}
             <Disclosure analyticsId="discovery.filter" title={tr("TOP 50 선정 배지 안내")}>
               <ThemedText type="small" themeColor="textSecondary">{tr("사진 명소와 들러 볼 만한 식당을 도시별 최대 50곳 골랐어요. 장소별 선정 출처도 확인할 수 있어요.")}</ThemedText>
@@ -819,6 +876,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
                 {!!dateError && <ThemedText type="small" accessibilityRole="alert">{tr(dateError)}</ThemedText>}</>}
             </>}
             {/* Conditions (owner 2026-12-06): price, one state and 지금 영업 중 moved here from the chip rows; they hold for places only. */}
+            {/* Services have no place conditions, so the block hides while 생활 서비스 is on (owner 2026-12-09). */}
+            {!servicesOpen && <>
             <ThemedText type="caption" themeColor="textSecondary">{tr('장소에만 걸려요')}</ThemedText>
             {priceReady && <>
               <ThemedText type="smallBold">{tr('가격')}</ThemedText>
@@ -832,6 +891,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
               {/* The row is the control and keeps the old chip's analytics id; the switch only shows the state. */}
               <SwitchMark value={openNow} />
             </Pressable>
+            </>}
             {!isAuthed && <Pressable analyticsId="discovery.login" accessibilityRole="button" onPress={() => { closeFilters(); promptLogin(tr("로그인하면 이 도시의 공개 거래 위치와 장소를 함께 볼 수 있어요.")); }} style={styles.info}><ThemedText type="small" themeColor="accent">{tr("로그인하고 매물·거래 위치도 함께 보기 ›")}</ThemedText></Pressable>}
           </ScrollView>
           <View style={[styles.sheetActions, { borderColor: theme.line }]}><Pressable analyticsId="discovery.filter" accessibilityRole="button" onPress={() => { play('selection'); setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); setDateOpen(false); setDateError(''); setSubcategories([]); setEventKindPick(null); setPriceLevels([]); setStatusFilter(null); setOpenNow(false); setShowUnknown(false); }} style={styles.date}><ThemedText>{tr("초기화")}</ThemedText></Pressable><Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("지도 보기")} onPress={() => { if (dateOpen) { try { const selected = discoveryDays('date', city.id, dateDraft)[0]; const today = discoveryDays('today', city.id)[0]; if (selected < today || Date.parse(`${selected}T00:00:00Z`) > Date.parse(`${today}T00:00:00Z`) + 365 * 86400000) throw new Error(); setDate(selected); setDateFilter('date'); } catch { play('warning'); setDateError("오늘부터 1년 안에서 골라 주세요."); return; } } play('selection'); setSheet('closed'); setFiltersOpen(false); setDateOpen(false); setDateError(''); }} style={[styles.apply, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr("지도 보기")}</ThemedText></Pressable></View>
@@ -842,6 +902,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       {/* A Modal is a new native root on iOS, so it needs its own provider for the top inset (same as feed-screen). */}<SafeAreaProvider><SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}><CityPicker onClose={() => setCityOpen(false)} /></SafeAreaView></SafeAreaProvider>
     </Modal>
     {!onClose && <LiveSheets open={liveOpen} onChange={setLiveOpen} city={city} mapCenter={userLocation ?? { latitude: cityLatitude, longitude: cityLongitude }} now={now} />}
+    <MapCategoryList visible={categoryListOpen} groups={categoryGroups} onClose={() => setCategoryListOpen(false)} />
     <MapScopeSheet visible={scopeOpen} scope={scope} onClose={() => setScopeOpen(false)} onPick={value => { setScopeOpen(false); setSelectedId(null); setScope(value); }} />
   </SafeAreaView>;
 }
@@ -929,6 +990,7 @@ const styles = StyleSheet.create({
   mapFiltersFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -18 },
   mapDateLabel: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
   filterRow: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, artRow: { maxHeight: 74 }, artRowItems: { alignItems: 'center' },
+  listChipIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   artChip: { minWidth: 52, minHeight: 44, alignItems: 'center', gap: 1, paddingHorizontal: 2 }, artLift: { transform: [{ translateY: -2 }, { scale: 1.06 }] },
   artLabel: { fontSize: 12, lineHeight: 16, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, borderWidth: 1, overflow: 'hidden' }, filters: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 }, chip: { minHeight: 44, paddingHorizontal: 13, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 7 }, dot: { width: 8, height: 8, borderRadius: 4 },
   filterBadge: { position: 'absolute', right: 0, top: 2, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, filterBadgeText: { fontSize: 11, lineHeight: 14 },

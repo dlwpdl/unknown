@@ -13,6 +13,7 @@ test('traffic records only named app surfaces without identifiers, search text o
   assert.equal(analyticsScreen('/places'), 'places');
   assert.equal(analyticsScreen('/places/osm:node:652955238?address=private'), 'place-detail');
   assert.equal(analyticsScreen('/gling/places/osm:node:652955238'), 'place-detail');
+  assert.equal(analyticsScreen('/service/svc:vancouver:hair-1?sub=haircut'), 'service-detail');
   for (const path of ['/admin', '/admin?secret=x', '/auth/callback', '/privacy', '/unknown/path']) {
     assert.equal(analyticsScreen(path), null);
   }

@@ -5475,4 +5475,10 @@ export const uiEnglish: Record<string, string> = {
   "연극·공연예술": "Theatre & arts",
   "영화": "Film",
   "{0}, {1}개": "{0}, {1}",
+  "이름·지역·항목으로 찾기": "Find by name, area or item",
+  "이 목록에서 이름·지역·항목으로 찾기": "Find in this list by name, area or item",
+  "‘{0}’에 맞는 비즈니스가 없어요": "No business matches ‘{0}’",
+  "지도와 칩 다시 보기": "Show the map and chips again",
+  "카테고리 목록": "Categories",
+  "카테고리 목록 열기": "Open the category list",
 };

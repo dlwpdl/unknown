@@ -7,7 +7,7 @@ import { merchantEventId } from './merchant-source.ts';
 // Server contract: supabase/migrations/20261208120000_service_price_reports.sql.
 export const SERVICE_RECEIPT_BUCKET = 'service-price-receipts';
 export type ServiceReceiptInput = { cityId: string; serviceId: string; sub: string; item: string; unit: string; price: number; tax: 'included' | 'extra'; paidOn: string };
-/** A business that is not on the list (20261209120000_service_business_reports.sql): a photo, a link or both as evidence. */
+/** A business that is not on the list (20261209130000_service_business_reports.sql): a photo, a link or both as evidence. */
 export type ServiceBusinessInput = { cityId: string; sub: string; name: string; place: string; item: string; price: number; tax: 'included' | 'extra'; paidOn: string; evidenceUrl: string };
 
 const STATUSES = ['pending', 'approved', 'rejected'];

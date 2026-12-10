@@ -3,7 +3,7 @@ import { NewcomerProgressCard } from '@/components/newcomer';
 import { useLanguage } from '@/hooks/use-language';
 import { GlingLoader } from '@/components/gling-loader';
 import { Pressable, ScrollView, FlatList } from '@/components/analytics-controls';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Image } from 'expo-image';
 import { SymbolView } from '@/components/symbol-view';
 import Reanimated, { FadeIn, FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
@@ -115,6 +115,20 @@ import { splitPostAttachments, withPostAttachments } from '../../supabase/functi
 // The list tells these rows from posts with `'area' in item`, so Post must never get a top-level `area` field.
 type AreaRow = { area: string; name: string; posts: Post[] };
 type FeedItem = Post | Post[] | AreaRow | 'free' | null;
+type FeedRowActions = { press: (post: Post) => void; join: (post: Post) => void; hashtag: (tag: string) => void; author: (post: Post) => void };
+
+// One post row of the feed. Its props stay equal while the screen re-renders (next page, sticky sort bar, + button),
+// so cards already on screen skip redrawing while scrolling (owner 2026-12-10 "스크롤링해도 뚝뚝뚝뚝 끊기는데").
+const FeedPostRow = memo(function FeedPostRow({ post, kind, big, feed, translationVisible, joinStatus, zoom, actions }: {
+  post: Post; kind: 'listing' | 'business' | 'post'; big: boolean; feed: boolean; translationVisible: boolean;
+  joinStatus: ReturnType<typeof useMyOpenMeetupRequests>[string]; zoom: boolean; actions: FeedRowActions;
+}) {
+  const card = kind === 'listing' ? <ListingCard variant={big ? 'big' : 'row'} post={post as DetailedPost} onPress={() => actions.press(post)} />
+    : kind === 'business' ? <BusinessNewsCard post={post} onPress={() => actions.press(post)} onAuthor={() => actions.author(post)} translationVisible={translationVisible} />
+    : <PostCard flat feed={feed} post={post} translationVisible={translationVisible} onPress={() => actions.press(post)} onJoin={() => actions.join(post)}
+      joinStatus={joinStatus} onHashtag={actions.hashtag} onAuthor={() => actions.author(post)} />;
+  return zoom ? <PostZoomLink id={post.id} post={post}>{card}</PostZoomLink> : card;
+});
 
 // 전체 · 라이프 · 맛집 · 비즈니스 · 페스티벌 · 부동산 · 정착, the rest in 더보기 (owner 2026-11-01).
 const PRIMARY_TAGS: (number | null)[] = [null, 1, 4, 17, 16, 14, 12];
@@ -337,7 +351,6 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
   }, [cancelFeedRequests, feedReady, refreshFeed]);
 
   const cityOpen = city.state === 'open';
-  // This screen is not compiled by the React Compiler, so without this the feed, tag and hashtag lists below were rebuilt on every render.
   const cityPosts = useMemo(() => (meetupsOnly ? posts : pinJustPosted(posts, justPosted, viewerScope)).filter((p) => p.cityId === city.id && !hidden('listed_post', p.id, p.author.id)),
     [meetupsOnly, posts, justPosted, viewerScope, city.id, hidden]);
   const feedData = useMemo(
@@ -464,7 +477,8 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     animateLayout();
     setWriterPanel(panel);
   };
-  const changeTagFilter = (next: number | null) => {
+  // useCallback: as a plain function its ref writes made the React Compiler leave the whole feed tree unmemoized, so every compose keystroke re-rendered the list.
+  const changeTagFilter = useCallback((next: number | null) => {
     play('reaction');
     if (next === tagFilter) return;
     cancelFeedRequests();
@@ -482,7 +496,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     setListingMap(false);
     if (feedSort === 'area') setFeedSort('latest'); // 동네별 is 중고거래 only
     setTagFilter(next);
-  };
+  }, [play, tagFilter, cancelFeedRequests, reducedMotion, chipLift, feedOpacity, feedSort]);
   const changeFeedSort = (next: FeedSort) => {
     if (next === feedSort) return;
     cancelFeedRequests();
@@ -566,9 +580,8 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
       const code = getCommunityActionError(error);
       if (code) showActionError(code);
       else Alert.alert(t.chat.startErrorTitle, t.chat.startErrorBody);
-    } finally {
-      setJoining(false);
     }
+    setJoining(false);
   };
 
   const stillUploading = useCallback(() => {
@@ -644,9 +657,13 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     handledWrite.current = writeRequest;
     queueMicrotask(() => openWriter(writeRequest.place));
   }, [writeRequest, openWriter]);
+  // openWriter changes with every draft keystroke; the feed list and write button call it through this ref so typing does not rebuild the list.
+  const openWriterLatest = useRef(openWriter);
+  useEffect(() => { openWriterLatest.current = openWriter; }, [openWriter]);
 
   const pickDraftImage = async (source: 'camera' | 'library') => {
-    try {
+    // try bodies here stay plain calls: the React Compiler skips this whole screen on ?:, && or ?. inside try.
+    const pick = async () => {
       if (source === 'camera') {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
         if (!permission.granted) {
@@ -684,13 +701,16 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
       if (prepared.length === 0) return;
       setDraftImages((current) => [...current, ...prepared].slice(0, MAX_POST_IMAGES));
       setAiDraftReady(false);
+    };
+    try {
+      await pick();
     } catch {
       Alert.alert(t.write.photoErrorTitle, t.write.photoErrorBody);
     }
   };
 
   const pickCheckPhoto = async () => {
-    try {
+    const pick = async () => {
       if (Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
         Alert.alert(t.write.photoPermissionTitle, t.write.photoPermissionBody);
         return;
@@ -701,6 +721,9 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
       if (!asset?.uri) return;
       if (!isSupportedImage(asset.mimeType ?? 'image/jpeg')) { Alert.alert(t.write.photoErrorTitle, t.write.photoUnsupported); return; }
       setCheckPhoto(await preparePostImage(asset));
+    };
+    try {
+      await pick();
     } catch (cause) {
       Alert.alert(t.write.photoErrorTitle, cause instanceof Error && cause.message === 'IMAGE_TOO_LARGE' ? t.write.photoTooLarge : t.write.photoErrorBody);
     }
@@ -714,7 +737,8 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     if ((draftImages.length === 0 && !titleHint && !bodyHint) || creatingDraft) return;
     setCreatingDraft(true);
     setAiNote(null);
-    try {
+    // No try/finally, throw-inside-try or ??= in this component: the React Compiler skips the whole screen on them, and then every compose keystroke re-renders the feed.
+    const applyDraft = async () => {
       const { data, error } = await supabase.functions.invoke('draft-post', {
         body: {
           cityName: draftCity.name,
@@ -727,7 +751,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
       });
       if (error) throw error;
       const draft = parseAiDraftResponse(data);
-      aiUndo.current ??= { title, body, tag, hashtagInput, postKind, priceInput };
+      if (aiUndo.current == null) aiUndo.current = { title, body, tag, hashtagInput, postKind, priceInput };
       const nextTag = TAGS.find(({ slug }) => slug === draft.categorySlug && (isAdmin || slug !== 'business')) ?? tag;
       setTag(nextTag);
       // AI가 맛집 같은 일반 카테고리로 옮기면 금액 칸·글 수 안내도 같이 내린다(QA B10-1). 구해요·팔아요로 옮길 때는 지금처럼 가격이 있는 중고만 바꾼다.
@@ -744,15 +768,17 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
       setBody(withPostMap(withPostAttachments(draft.body, attached.urls), mapped.url ?? '', mapped.label));
       setHashtagInput(current => parseHashtags(`${hasAdLabel(parseHashtags(current)) ? 'AD ' : ''}${draft.hashtags.join(' ')}`).map(hashtag => `#${hashtag}`).join(' '));
       setAiDraftReady(true);
+    };
+    try {
+      await applyDraft();
     } catch (cause) {
       const code = await (cause as { context?: Response })?.context?.json?.().then((value: { error?: { code?: string } }) => value?.error?.code).catch(() => null);
       play('warning');
       setAiNote({ tone: 'warn', text: code === 'DAILY_LIMIT_REACHED'
         ? tr("오늘 AI 초안 5번을 다 썼어요. 내일 다시 쓸 수 있어요. 적어 둔 메모와 사진은 그대로 있어요.")
         : tr("초안을 만들지 못했어요. 횟수는 줄지 않았고, 적어 둔 메모와 사진은 그대로 있어요.") });
-    } finally {
-      setCreatingDraft(false);
     }
+    setCreatingDraft(false);
   };
 
   const undoAiDraft = () => {
@@ -783,20 +809,21 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
       return;
     }
     let poll: PollDraft | undefined;
-    try { poll = postKind === 'story' && pollDraft ? normalizePoll(pollDraft) : undefined; }
+    if (postKind === 'story' && pollDraft) try { poll = normalizePoll(pollDraft); }
     catch {
       play('warning');
       Alert.alert(tr("투표를 확인해 주세요"), tr("질문과 보기를 모두 적어 주세요. 같은 보기는 넣을 수 없어요."));
       return;
     }
     let postBody: string;
-    try {
+    const buildBody = () => {
       const area = writerListingResult && findNeighborhood(draftCity.id, writerListingResult.details.area);
       // Listings carry only the neighborhood centre, never a typed or tapped point.
-      postBody = writerListingResult
+      return writerListingResult
         ? withPostMap(withListingLead(writerListingResult.details.lead!, postMapBody(withDraftFields(body, aiFields)).body), area ? googlePinUrl(area) : '', area ? neighborhoodName(area, language) : undefined)
         : withPostMap(withDraftFields(body, aiFields), '');
-    }
+    };
+    try { postBody = buildBody(); }
     catch (error) {
       play('warning');
       Alert.alert(t.write.validationTitle, error instanceof Error && error.message === 'INVALID_MAP_LINK' ? t.write.mapInvalid : t.write.bodyTooLong);
@@ -889,6 +916,15 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     setWriting(false);
   };
 
+  // The rows get one fixed set of handlers that call the latest ones, so a new render here does not count as a new prop for every card.
+  const rowHandlers = useRef({ pressCard, onJoin, openSearch, openAuthor });
+  useLayoutEffect(() => { rowHandlers.current = { pressCard, onJoin, openSearch, openAuthor }; });
+  const [rowActions] = useState<FeedRowActions>(() => ({
+    press: post => rowHandlers.current.pressCard(post),
+    join: post => void rowHandlers.current.onJoin(post),
+    hashtag: tag => rowHandlers.current.openSearch(tag),
+    author: post => rowHandlers.current.openAuthor(post),
+  }));
   const loadMorePosts = async () => {
     if (feedRequest.current || feedLoading || loadingMoreRef.current === feedRevision.current || !hasMore || searching) return;
     const last = feedCursorPost.current;
@@ -905,17 +941,17 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
         { createdAt: last.createdAt, id: last.id, sortAt: last.sortAt, popularityScore: last.popularityScore, rankingAsOf: last.rankingAsOf },
         { viewerScope, sort: activeSort },
       );
-      if (revision !== feedRevision.current) return;
-      feedCursorPost.current = next.at(-1);
-      setPosts((current) => appendUniquePosts(current, next));
-      setHasMore(next.length === 30);
+      if (revision === feedRevision.current) {
+        feedCursorPost.current = next.at(-1);
+        setPosts((current) => appendUniquePosts(current, next));
+        setHasMore(next.length === 30);
+      }
     } catch {
       if (revision === feedRevision.current) Alert.alert(tr("글을 더 불러오지 못했어요"), tr("잠시 후 다시 시도해 주세요."));
-    } finally {
-      if (loadingMoreRef.current === revision) {
-        loadingMoreRef.current = null;
-        if (revision === feedRevision.current) setLoadingMore(false);
-      }
+    }
+    if (loadingMoreRef.current === revision) {
+      loadingMoreRef.current = null;
+      if (revision === feedRevision.current) setLoadingMore(false);
     }
   };
 
@@ -944,7 +980,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
         <View style={styles.soon}>
           <ThemedText accessibilityRole="header" style={styles.soonTitle}>{meetupsOnly ? t.feed.meetupEmptyTitle : activeSort === 'popular' ? tr("최근 7일 글이 아직 없어요") : t.feed.emptyTitle}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary" style={styles.soonBody}>{meetupsOnly ? t.feed.meetupEmptyBody : activeSort === 'popular' ? tr("최신순에서 다른 이야기도 둘러보세요.") : t.feed.emptyBody}</ThemedText>
-          <Pressable analyticsId="components_feed-screen.pressable.6" onPress={() => openWriter()} accessibilityRole="button" style={({ pressed }) => [styles.soonCta, !clay && Depth.control, clay && styles.clayCta, { backgroundColor: clay ? 'transparent' : theme.accent, borderBottomColor: theme.accentDepth, }]}>
+          <Pressable analyticsId="components_feed-screen.pressable.6" onPress={() => openWriterLatest.current()} accessibilityRole="button" style={({ pressed }) => [styles.soonCta, !clay && Depth.control, clay && styles.clayCta, { backgroundColor: clay ? 'transparent' : theme.accent, borderBottomColor: theme.accentDepth, }]}>
             {clay && <ClayPillFill kind="cta" />}
             <ThemedText type="smallBold" style={{ color: theme.accentInk }}>{t.feed.write}</ThemedText>
           </Pressable>
@@ -1051,6 +1087,8 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
           }}
           onEndReached={() => void loadMorePosts()}
           onEndReachedThreshold={0.4}
+          // Cards mount a few at a time and the list keeps fewer screens around: ten 3D cards built in one batch stalled the scroll.
+          initialNumToRender={6} maxToRenderPerBatch={4} windowSize={9}
           refreshing={refreshing}
           onRefresh={() => {
             setRefreshing(true);
@@ -1150,20 +1188,10 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
                 {item.posts.map(post => <View key={post.id} style={styles.areaTile}>{zoomCard(post, <ListingCard variant="tile" post={post as DetailedPost} onPress={() => pressCard(post)} />)}</View>)}
               </ScrollView>}
             </Animated.View> :
-            <Reanimated.View entering={reducedMotion ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: feedOpacity }}>{zoomCard(item, listingCategory && item.listingDetails ? <ListingCard
-              variant={usedBig ? 'big' : 'row'} post={item as DetailedPost} onPress={() => pressCard(item)} /> : businessCategory ? <BusinessNewsCard
-              post={item} onPress={() => pressCard(item)} onAuthor={() => openAuthor(item)}
-              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} /> : <PostCard
-              flat
-              feed={!meetupsOnly}
-              post={item}
-              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing}
-              onPress={() => pressCard(item)}
-              onJoin={() => void onJoin(item)}
-              joinStatus={myRequests[item.id]}
-              onHashtag={openSearch}
-              onAuthor={() => openAuthor(item)}
-            />)}{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} />}
+            // Only the first screen of cards slides in; rows mounted while scrolling appear at once instead of animating under the finger.
+            <Reanimated.View entering={reducedMotion || index > firstRow + 5 ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: feedOpacity }}><FeedPostRow
+              post={item} kind={listingCategory && item.listingDetails ? 'listing' : businessCategory ? 'business' : 'post'} big={usedBig} feed={!meetupsOnly}
+              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} joinStatus={myRequests[item.id]} zoom={isAuthed} actions={rowActions} />{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} />}
               {todayRows(index - firstRow)}</Animated.View></Reanimated.View>
           )}
         />
@@ -1174,7 +1202,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
           <GlingLoader color={theme.accent} accessibilityLabel={loadingCover === 'page' ? tr("{0} 소식 불러오는 중", tr(city.name)) : tr("글 불러오는 중")} />
         </Reanimated.View>}</View>
         {writeFab && (touring || (!writeFabAside && !writeFabAway)) && <Reanimated.View entering={reducedMotion ? undefined : FadeIn.duration(ControlMotion.settleMs)} exiting={reducedMotion ? undefined : FadeOut.duration(ControlMotion.pressMs)}
-          style={[styles.writeFabDock, { bottom: (Platform.OS === 'ios' ? insets.bottom : 0) + Spacing.three }]}><Pressable ref={writeTarget} analyticsId="feed.write" accessibilityRole="button" accessibilityLabel={t.tabs.write} onPress={() => openWriter()}
+          style={[styles.writeFabDock, { bottom: (Platform.OS === 'ios' ? insets.bottom : 0) + Spacing.three }]}><Pressable ref={writeTarget} analyticsId="feed.write" accessibilityRole="button" accessibilityLabel={t.tabs.write} onPress={() => openWriterLatest.current()}
           style={({ pressed }) => [ControlStyles.pill, styles.writeFab, controlPresentation(theme, { tone: 'primary', clay, pressed, reducedMotion }).container]}>
           {/* A pill's two end caps meet in a lemon with a seam on a square button (QA new-fab-shape): 3D draws the round coin and + of the meetups tab's 만들기 instead. */}
           {clay && <ClayCoinFill me />}

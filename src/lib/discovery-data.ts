@@ -26,12 +26,13 @@ export async function loadDiscoveryPosts(client: SupabaseClient, cityId: string,
 }
 
 // 부동산·중고거래 often carry only a 지역 field, not a map line, so the map-link read above misses them.
-// Read them like the category map does (the plain feed) and pin them by area. shortcut: first 2 pages (60) per category, page further if a city outgrows it.
+// Read them like the category map does (the plain feed), every page, and pin them by area.
+// shortcut: stops at 50 pages (1,500) per category, move to a viewport query if a city outgrows that.
 export async function loadDiscoveryListings(client: SupabaseClient, cityId: string, query: string, viewerScope: string, signal: AbortSignal) {
   const read = async (tagId: number) => {
     const posts = [];
     let cursor: FeedCursor | null = null;
-    for (let page = 0; page < 2; page++) {
+    for (let page = 0; page < 50; page++) {
       const batch = await loadPublicFeed(client, cityId, tagId, query.trim() || null, cursor, { viewerScope, signal });
       posts.push(...batch);
       const last = batch.at(-1);

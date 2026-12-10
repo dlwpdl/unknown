@@ -79,7 +79,7 @@ test('real map chips toggle a union and All clears category and date state', () 
     styles: {}, theme: { accent: '#CBB9FF', line: '#ccc', backgroundSelected: '#ddd', backgroundElement: '#eee', text: '#222' },
     ScrollView: 'scroll', Pressable: 'button', SelectionChip: 'button', chipBackground: '#eee', View: 'view', ThemedText: 'text', GlingVisitedBadge: 'visited-badge', SymbolView: 'symbol', CategoryIcon: 'category-icon', IconSize, tr: value => value,
     filterRow: { scroll: {}, chip: () => undefined },
-    bump: { id: '', n: 0 }, setBump() {}, liveOn: true, meetupsOn: true, scope: 'all', scopeOpen: false, setScopeOpen() {}, scopeName: '모두', openNow: false, setOpenNow() {}, setShowUnknown() {}, setMeetupsOnly() {}, setSubcategories() {}, setEventKindPick() {}, filtersOpen: false, servicesOpen: false, setServicesOpen() {}, serviceSub: null, setServiceSub() {}, services: [], chooseServices() {}, sheet: 'closed', setSheet() {}, setSelectedId() {},
+    bump: { id: '', n: 0 }, setBump() {}, liveOn: true, meetupsOn: true, scope: 'all', scopeOpen: false, setScopeOpen() {}, scopeName: '모두', openNow: false, setOpenNow() {}, setShowUnknown() {}, setMeetupsOnly() {}, setSubcategories() {}, setEventKindPick() {}, filtersOpen: false, servicesOpen: false, setServicesOpen() {}, serviceSub: null, setServiceSub() {}, services: [], chooseServices() {}, sheet: 'closed', setSheet() {}, setSelectedId() {}, categoryListOpen: false, setCategoryListOpen() {},
     play: value => feedback.push(value), setRevealedFilter: () => {}, setSelectedFilters: update => { selected = Array.from(typeof update === 'function' ? update(selected) : update); },
     setDateFilter() {}, setDate() {}, setDateOpen() {}, setDateError() {}, setSortBy: value => { sort = typeof value === 'function' ? value(sort) : value; },
     get selectedFilters() { return selected; },
@@ -90,6 +90,8 @@ test('real map chips toggle a union and All clears category and date state', () 
   vm.runInNewContext(ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, context);
   const buttons = () => [exports.render().props.children].flat(Infinity).filter(node => node.key && node.props.analyticsId === 'discovery.filter');
   const row = [exports.render().props.children].flat(Infinity).filter(Boolean); // React skips the false left by a hidden chip, such as 생활 서비스 in a city without services
+  // ☰ 목록 opens the category list ahead of the chips (owner 2026-12-09); 보여 줄 곳 leads the chips.
+  assert.equal(row.shift().props.accessibilityLabel, '카테고리 목록 열기');
   assert.equal(row[0].props.analyticsId, 'discovery.scope', '보여 줄 곳 leads the row');
   // 지금 영업 중 moved to the filter sheet (owner 2026-12-06), so 다녀온 곳 follows 전체.
   assert.deepEqual(row.slice(0, 5).map(node => node.key), ['scope', 'bubble', 'events', 'all', 'visited']);
@@ -142,7 +144,7 @@ test('the real result pipeline applies city, hidden author, listing expiry and e
     useMemo: fn => fn(), useCallback: fn => fn, bindBusinessPlaces, sortDiscoveryItems, deliveryOnly: false, scope: 'all', registry: { links: {}, shops: [] }, sortBy: 'near', userLocation: null,
     exports, catalogItems: [], current: { items: [cafe('ordinary'), blocked, expired, { ...cafe('foreign'), cityId: 'toronto' }, event('2026-10-17'), event('2026-10-18')] },
     city: { id: cityId }, now: Date.parse('2026-10-15T12:00:00Z'), selectedFilters: ['top25', 'cafe', 'used', 'festival'], query: '', days: ['2026-10-17'],
-    hidden: (_type, _id, author) => author === 'blocked-author', discoveryEvent, discoveryEventOnDays, discoveryMatches,
+    listings: { key: '', items: [] }, listingKey: 'none', hidden: (_type, _id, author) => author === 'blocked-author', discoveryEvent, discoveryEventOnDays, discoveryMatches,
     mergeCityTop25: (items, city) => mergeCityTop25(items, city, picks.slice(0, 1)),
     PLACE_STATUS, placeStatuses, friendsScope: false, friendsResult: null, mineKey: '', PLACE_SUBCATEGORIES, discoveryRefines, eventKindMatches, eventKindOptions, eventKindPick: null, cityClock, openState, priceLevels: [], subcategories: [], region: null, openNow: false, showUnknown: false, placeSaves: null, statusFilter: null,
   };

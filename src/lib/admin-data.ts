@@ -508,7 +508,7 @@ export async function reviewAdminListingPhotoCheck(client: SupabaseClient, postI
 }
 
 // 생활 서비스 가격 제보 (20261208120000_service_price_reports.sql): the sender stays hidden; every receipt open is logged.
-// A business not on the list (20261209120000) has no serviceId, a name and place, and a photo or an evidence link.
+// A business not on the list (20261209130000) has no serviceId, a name and place, and a photo or an evidence link.
 export type AdminServicePriceReport = { id: string; cityId: string; serviceId: string | null; serviceName: string | null; sub: string; item: string; unit: string;
   price: number; tax: 'included' | 'extra'; paidOn: string; photoPath: string | null; createdAt: string; current: number | null; senderApproved: number;
   businessName: string | null; place: string | null; evidenceUrl: string | null };

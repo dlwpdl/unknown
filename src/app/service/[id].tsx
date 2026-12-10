@@ -1,6 +1,7 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect } from 'react';
+import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -14,10 +15,13 @@ import { ControlStyles, controlPresentation } from '@/constants/design-system';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth';
 import { getCityServices } from '@/lib/city-places';
 import { pricesIn, priceLabel, serviceSub, unitLabel } from '@/lib/city-services';
 import { mapAppUrl } from '@/lib/discovery';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { recordProductEvent } from '@/lib/product-analytics';
+import { supabase } from '@/lib/supabase';
 
 // 생활 서비스 비즈니스 프로필 (board 2026-12-09): prices by sub plus receipt-verified Gling reviews. Its business row is made on the first review.
 export default function ServiceProfileRoute() {
@@ -27,12 +31,19 @@ export default function ServiceProfileRoute() {
   const { tr, language } = useLanguage(), theme = useTheme(), { play } = useInteractionFeedback();
   const service = cityId ? getCityServices(cityId).find(row => row.id === id) : undefined;
   const site = service?.bookingUrl ?? service?.website;
-  const maps = service?.lat != null && service.lng != null && cityId ? mapAppUrl({ cityId, latitude: service.lat, longitude: service.lng }, 'google') : null;
+  const maps = service?.lat != null && service.lng != null && cityId ? mapAppUrl({ cityId, latitude: service.lat, longitude: service.lng, place: service.address ? { name: service.name, address: service.address } : undefined }, 'google') : null;
+  const parking = maps && cityId && service ? mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'parking', Platform.OS === 'ios') : null;
   // The sub the member came from first, then the business's other subs.
   const subs = service ? [...service.subs].sort((a, b) => Number(b === sub) - Number(a === sub)) : [];
-  const link = (label: string, url: string) => <Pressable key={label} analyticsId="service.profile.link" accessibilityRole="link"
+  // Per-business views and clicks for the admin 대상별 행동 table (20261209130000_service_business_reports.sql); members only, never blocks the tap.
+  const { isAuthed } = useAuth(), isFocused = useIsFocused(), serviceId = service?.id;
+  const track = useCallback((kind: 'business_view' | 'business_directions' | 'business_website') => {
+    if (isAuthed && cityId && serviceId) void recordProductEvent(supabase, { kind, targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
+  }, [isAuthed, cityId, serviceId]);
+  useEffect(() => { if (isFocused) track('business_view'); }, [isFocused, track]);
+  const link = (label: string, url: string, analyticsId: string, kind: 'business_directions' | 'business_website') => <Pressable key={label} analyticsId={analyticsId} accessibilityRole="link"
     style={({ pressed }) => [ControlStyles.pill, styles.link, controlPresentation(theme, { pressed }).container]}
-    onPress={() => { play('selection'); void openBrowserAsync(url).catch(() => play('warning')); }}>
+    onPress={() => { play('selection'); void openBrowserAsync(url).then(() => track(kind), () => play('warning')); }}>
     <ThemedText type="smallBold">{label}</ThemedText></Pressable>;
 
   return <KeyboardScreen><ThemedView style={styles.page}><SafeAreaView style={styles.page} edges={['left', 'right', 'bottom']}>
@@ -43,8 +54,12 @@ export default function ServiceProfileRoute() {
           <ThemedText type="subtitle">{service.name}</ThemedText>
           {!!(service.address ?? service.area) && <ThemedText type="small" themeColor="textSecondary">{service.address ?? service.area}</ThemedText>}
           {(site || maps) && <View style={styles.links}>
-            {site && link(tr('웹사이트 ↗'), site)}
-            {maps && link('Google Maps ↗', maps)}
+            {site && link(tr('웹사이트 ↗'), site, 'service.profile.website', 'business_website')}
+            {maps && link('Google Maps ↗', maps, 'service.profile.maps', 'business_directions')}
+            {parking && <Pressable analyticsId="discovery.parking" accessibilityRole="link" accessibilityLabel={tr('주변 주차장 찾기, 지도 앱 열기')}
+              style={({ pressed }) => [ControlStyles.pill, styles.link, controlPresentation(theme, { pressed }).container]}
+              onPress={() => { play('selection'); void Linking.openURL(parking).catch(() => play('warning')); }}>
+              <ThemedText type="smallBold">{tr('주변 주차')} ↗</ThemedText></Pressable>}
           </View>}
         </View>
         {subs.map(subId => {

@@ -127,7 +127,7 @@ alter table private.performance_targets drop constraint performance_targets_kind
 alter table private.performance_targets add constraint performance_targets_kind_check check(kind in ('event','place','business'));
 alter table private.product_events drop constraint product_events_kind_check;
 alter table private.product_events add constraint product_events_kind_check check(kind in ('notification_push_open','notification_inbox_open','event_view','event_website',
-  'place_view','place_directions','place_website','business_directions','business_website','business_call','client_error','photo_upload_error','map_error'));
+  'place_view','place_directions','place_website','business_view','business_directions','business_website','business_call','client_error','photo_upload_error','map_error'));
 
 -- Same as 20261014210000_admin_performance.sql plus the business branch: a catalog service (svc:<city>:<slug>), an approved
 -- new-business report (report:<uuid>) or a business profile (uuid, only while its public profile is readable).
@@ -138,7 +138,7 @@ begin
   if uid is null then raise exception 'AUTH_REQUIRED'; end if;
   perform private.assert_active_account(uid);
   if p_kind is null or p_kind not in ('notification_push_open','notification_inbox_open','event_view','event_website',
-      'place_view','place_directions','place_website','business_directions','business_website','business_call','client_error','photo_upload_error','map_error')
+      'place_view','place_directions','place_website','business_view','business_directions','business_website','business_call','client_error','photo_upload_error','map_error')
     or p_platform is null or p_platform not in ('ios','android','web') then raise exception 'INVALID_PRODUCT_EVENT'; end if;
   if exists(select 1 from auth.users u where u.id=uid and (u.email like '%@seed.gling.invalid'
     or u.raw_app_meta_data->>'role'='admin' or u.raw_app_meta_data->'review_access'='true'::jsonb
@@ -168,7 +168,7 @@ begin
     if not exists(select 1 from private.performance_targets t join public.cities c on c.id=t.city_id and c.is_open
       where t.kind='place' and t.city_id=p_city_id and t.target_id=target) then raise exception 'PLACE_NOT_FOUND'; end if;
     city:=p_city_id;
-  elsif p_kind in ('business_directions','business_website','business_call') then
+  elsif p_kind in ('business_view','business_directions','business_website','business_call') then
     if p_city_id is null or p_city_id !~ '^[a-z][a-z0-9-]{0,63}$' or length(target)>100 then raise exception 'INVALID_PRODUCT_EVENT'; end if;
     if target ~ '^svc:[a-z0-9-]{1,64}:[a-z0-9-]{1,80}$' and split_part(target,':',2)=p_city_id then
       label:=left(btrim(private.service_catalog_entry(p_city_id,target)->>'name'),200);
@@ -205,12 +205,14 @@ declare d text;
   kinds constant text:='''event_view'',''event_website'',''place_view'',''place_directions'',''place_website'')';
   directions constant text:='count(*) filter(where e.kind=''place_directions'') directions,';
   websites constant text:='count(*) filter(where e.kind in (''event_website'',''place_website'')) websites';
+  views constant text:='count(*) filter(where e.kind in (''event_view'',''place_view'')) views,';
   ordering constant text:='order by views desc,websites desc,t.name limit 25';
 begin
   d:=pg_get_functiondef('public.get_admin_performance(integer,text,text,boolean,text)'::regprocedure);
-  if array_length(string_to_array(d,kinds),1)<>3 or strpos(d,directions)=0 or strpos(d,websites)=0 or strpos(d,ordering)=0
+  if array_length(string_to_array(d,kinds),1)<>3 or strpos(d,directions)=0 or strpos(d,websites)=0 or strpos(d,views)=0 or strpos(d,ordering)=0
     then raise exception 'admin performance anchors missing'; end if;
-  d:=replace(d,kinds,'''event_view'',''event_website'',''place_view'',''place_directions'',''place_website'',''business_directions'',''business_website'',''business_call'')');
+  d:=replace(d,kinds,'''event_view'',''event_website'',''place_view'',''place_directions'',''place_website'',''business_view'',''business_directions'',''business_website'',''business_call'')');
+  d:=replace(d,views,'count(*) filter(where e.kind in (''event_view'',''place_view'',''business_view'')) views,');
   d:=replace(d,directions,'count(*) filter(where e.kind in (''place_directions'',''business_directions'')) directions,count(*) filter(where e.kind=''business_call'') calls,');
   d:=replace(d,websites,'count(*) filter(where e.kind in (''event_website'',''place_website'',''business_website'')) websites');
   d:=replace(d,ordering,'order by count(*) desc,t.name limit 25');
@@ -221,6 +223,25 @@ end $$;
 insert into private.behavior_targets(id) values
   ('service.card'),('service.website'),('service.price-source'),('service.maps'),
   ('service.map.compare'),('service.map.website'),('service.map.maps'),('service.map.close'),
-  ('service.business.open'),('service.business.sub')
+  ('service.business.open'),('service.business.sub'),('service.map.profile'),
+  -- The service profile's own buttons (one id each, so 웹사이트 and Google Maps are not one row) and the 10-point review scores.
+  ('service.profile.website'),('service.profile.maps'),
+  ('merchant.review.score.1'),('merchant.review.score.1.5'),('merchant.review.score.2'),('merchant.review.score.2.5'),('merchant.review.score.3'),
+  ('merchant.review.score.3.5'),('merchant.review.score.4'),('merchant.review.score.4.5'),('merchant.review.score.5'),('merchant.review.score.5.5'),
+  ('merchant.review.score.6'),('merchant.review.score.6.5'),('merchant.review.score.7'),('merchant.review.score.7.5'),('merchant.review.score.8'),
+  ('merchant.review.score.8.5'),('merchant.review.score.9'),('merchant.review.score.9.5'),('merchant.review.score.10')
 on conflict do nothing;
+
+-- The service profile (/service/<id>) is its own screen for visits and button events (src/lib/analytics.ts 'service-detail').
+do $$
+declare definition text;
+begin
+  definition:=pg_get_functiondef('public.record_behavior_events(text,text,jsonb)'::regprocedure);
+  if strpos(definition,'''events'',''event-detail''')=0 then raise exception 'BEHAVIOR_SCREEN_CHECK_CHANGED'; end if;
+  execute replace(definition,'''events'',''event-detail''','''events'',''event-detail'',''service-detail''');
+  definition:=pg_get_functiondef('public.record_app_visit(text,text,text)'::regprocedure);
+  if strpos(definition,'''events'',''event-detail''')=0 then raise exception 'VISIT_SCREEN_CHECK_CHANGED'; end if;
+  execute replace(definition,'''events'',''event-detail''','''events'',''event-detail'',''service-detail''');
+end;
+$$;
 notify pgrst,'reload schema';

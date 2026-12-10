@@ -67,13 +67,16 @@ test('new-business rows keep name and place, and only https links count as evide
 });
 
 test('new-business migration: members only, shared daily cap, evidence required, business analytics', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/20261209120000_service_business_reports.sql', import.meta.url), 'utf8');
+  const sql = readFileSync(new URL('../supabase/migrations/20261209130000_service_business_reports.sql', import.meta.url), 'utf8');
   const submit = sql.slice(sql.indexOf('create function public.submit_service_business_report'), sql.indexOf('create or replace function public.get_service_price_reports'));
   assert.match(submit, /auth\.uid\(\)/);
   assert.match(submit, /enforce_rate_limit\('service_price_report',5,interval '1 day'\)/);
   assert.match(sql, /grant execute on function public\.submit_service_business_report\([^)]*\) to authenticated;/);
   assert.doesNotMatch(sql, /submit_service_business_report\([^)]*\) to (anon|public)/);
   assert.match(sql, /service_price_reports_evidence/);
-  assert.match(sql, /'business_directions','business_website','business_call'/);
+  assert.match(sql, /'business_view','business_directions','business_website','business_call'/);
+  // The profile screen is a screen of its own for visits and button events, like src/lib/analytics.ts.
+  assert.equal((sql.match(/''event-detail'',''service-detail''/g) ?? []).length, 2);
+  assert.match(sql, /''business_view''\)\) views/);
   assert.match(sql, /raise exception/);
 });
