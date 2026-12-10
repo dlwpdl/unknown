@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -27,7 +27,8 @@ export default function ServiceProfileRoute() {
   const { tr, language } = useLanguage(), theme = useTheme(), { play } = useInteractionFeedback();
   const service = cityId ? getCityServices(cityId).find(row => row.id === id) : undefined;
   const site = service?.bookingUrl ?? service?.website;
-  const maps = service?.lat != null && service.lng != null && cityId ? mapAppUrl({ cityId, latitude: service.lat, longitude: service.lng }, 'google') : null;
+  const maps = service?.lat != null && service.lng != null && cityId ? mapAppUrl({ cityId, latitude: service.lat, longitude: service.lng, place: service.address ? { name: service.name, address: service.address } : undefined }, 'google') : null;
+  const parking = maps && cityId && service ? mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'parking', Platform.OS === 'ios') : null;
   // The sub the member came from first, then the business's other subs.
   const subs = service ? [...service.subs].sort((a, b) => Number(b === sub) - Number(a === sub)) : [];
   const link = (label: string, url: string) => <Pressable key={label} analyticsId="service.profile.link" accessibilityRole="link"
@@ -45,6 +46,10 @@ export default function ServiceProfileRoute() {
           {(site || maps) && <View style={styles.links}>
             {site && link(tr('웹사이트 ↗'), site)}
             {maps && link('Google Maps ↗', maps)}
+            {parking && <Pressable analyticsId="discovery.parking" accessibilityRole="link" accessibilityLabel={tr('주변 주차장 찾기, 지도 앱 열기')}
+              style={({ pressed }) => [ControlStyles.pill, styles.link, controlPresentation(theme, { pressed }).container]}
+              onPress={() => { play('selection'); void Linking.openURL(parking).catch(() => play('warning')); }}>
+              <ThemedText type="smallBold">{tr('주변 주차')} ↗</ThemedText></Pressable>}
           </View>}
         </View>
         {subs.map(subId => {

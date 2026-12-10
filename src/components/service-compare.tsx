@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -238,7 +238,9 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onPr
   const site = service.bookingUrl ?? service.website;
   // Owner 2026-12-09: open the business's own Google Maps listing, like restaurants, not a bare pin.
   const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng!, place: service.address ? { name: service.name, address: service.address } : undefined }, 'google');
-  const button = (label: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId="discovery.detail" accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
+  // Owner 2026-12-09 "주변파킹도 넣고": same map-app parking search as the place card.
+  const parking = () => void Linking.openURL(mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'parking', Platform.OS === 'ios')).catch(warn);
+  const button = (label: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link', analyticsId = 'discovery.detail') => <Pressable key={label} analyticsId={analyticsId} accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
     style={[mapCard.button, filled ? { backgroundColor: theme.accent } : { backgroundColor: theme.backgroundElement, borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth }]}>
     <ThemedText type="smallBold" style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;
   return <View style={mapCard.body}>
@@ -265,6 +267,7 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onPr
       {button(tr('가격 비교'), onCompare, true, 'button')}
       {site && button(tr('웹사이트 ↗'), () => open(site, warn))}
       {button('Google Maps ↗', () => open(maps, warn))}
+      {button(tr('주차') + ' ↗', parking, false, 'link', 'discovery.parking')}
     </View>
     {button(tr('프로필 보기'), onProfile, false, 'button')}
   </View>;
