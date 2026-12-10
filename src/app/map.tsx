@@ -663,8 +663,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const listShown = sheet === 'half' || sheet === 'full';
   // Sheet stops are its top edge inside the map area: under the floating chips when full, half way, or only its summary.
   // The price compare's full stop covers the chips and the search row too, so the cards get the whole height (owner 2026-12-09 Fold); its header carries ‹ back.
-  const compareFull = !!serviceSub && sheet === 'full';
-  const sheetStops = { full: serviceSub ? 0 : mapFiltersHeight, half: Math.max(mapFiltersHeight, Math.round(contentHeight * 0.5)), peek: Math.max(mapFiltersHeight, contentHeight - 96), closed: contentHeight };
+  // A fully raised list, places or prices, covers the search and chip rows up to the header (owner 2026-12-10: the place list rises like the price compare).
+  const compareFull = sheet === 'full';
+  const sheetStops = { full: 0, half: Math.max(mapFiltersHeight, Math.round(contentHeight * 0.5)), peek: Math.max(mapFiltersHeight, contentHeight - 96), closed: contentHeight };
   const sheetCover = sheet === 'closed' ? 0 : Math.min(Math.max(contentHeight - sheetStops[sheet], 0), 1000);
   // Without location there is no order to name yet; the list's 내 위치 사용 button says what to do instead of a 위치 사용 필요 caption (QA A-map-01).
   const sortKnown = discountOrder || savesOrder || locating || !!userLocation;
@@ -748,6 +749,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   </View> : <>
     <View style={styles.sheetSummary}>
       {/* One line like the price compare's: what is listed and how many (owner 2026-12-10 A안). */}
+      {compareFull && <Pressable analyticsId="discovery.sheet" accessibilityRole="button" accessibilityLabel={tr('지도와 칩 다시 보기')} onPress={() => { play('selection'); setSheet('half'); }} style={styles.icon}>
+        <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={IconSize.inline} tintColor={theme.text} /></Pressable>}
       <View style={styles.flex}>
         <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{`${selectedFilters.length ? selectedFilters.map(id => tr(filters.find(value => value.id === id)!.label)).join(' · ') : tr('전체')} · ${tr(limited ? '{0}곳+' : '{0}곳', items.length)}`}{region ? ` · ${tr('이 지역')}` : ''}</ThemedText>
       </View>
@@ -820,10 +823,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={serviceCard ? `svc:${serviceCard.id}` : selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
         bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} /></MapPortal>
       {/* The full price compare runs to the top; its header back button brings the chips back. */}
-      {!compareFull && <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? serviceSub ? [styles.mapFilters, styles.underSheet] : [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
+      {!compareFull && <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={styles.mapFilters}>
         {/* Map labels stop running into the chip names (owner 2026-11-06 "칩 줄 뒤에 옅은 그라데이션"); the chips themselves stay as they are.
           Back to the 11-06 light fade (owner 2026-11-13 "다시 옅게", QA C15-2·H43-2): each chip name's own line tells it from the map. */}
-        {sheet !== 'full' && <View pointerEvents="none" style={[styles.mapFiltersFade, { backgroundImage: `linear-gradient(to bottom, ${theme.background}F2 0%, ${theme.background}B3 ${refineRow ? 80 : 62}%, ${theme.background}00 100%)` }]} />}
+        <View pointerEvents="none" style={[styles.mapFiltersFade, { backgroundImage: `linear-gradient(to bottom, ${theme.background}F2 0%, ${theme.background}B3 ${refineRow ? 80 : 62}%, ${theme.background}00 100%)` }]} />
         {quickFilters}
         {refineRow}
       </View>}
@@ -984,35 +987,42 @@ function SortOption({ accessibilityLabel: label, accessibilityHint: hint, access
 // A tap unfolds hours, notes, ordering and booking; map-app buttons stay on the open map card (QA A-map-02).
 function DiscoveryRow({ item, viewerScope, onOpen, expanded, onToggle, children, translationVisible = true, externalInfo = false, distance = null, now, savedBy, saves, status: state }: { item: DiscoveryItem; distance?: number | null; viewerScope: string; onOpen: () => void; expanded: boolean; onToggle: () => void; children: ReactNode; translationVisible?: boolean; externalInfo?: boolean; now?: number; savedBy?: FriendSavedPlace | null; saves?: CityPlaceSave; status?: MapPlaceStatus }) {
   const { play } = useInteractionFeedback();
+  const theme = useTheme();
   const { tr, locale: appLocale } = useLanguage();
   const translatable = !!item.post && item.source === 'post';
   const source = item.post ? visibleTranslationSource('post', item.post.title, item.post.body, !!item.post.room) : { title: item.title, body: '' };
   const translation = useContentTranslation('post', item.post?.id ?? '', source, translatable && translationVisible);
   const displayTitle = translatable ? translation.display.title : item.title;
+  const category = DISCOVERY_CATEGORIES.find(value => value.id === item.category)!;
+  const image = item.post ? getPostImageSource(item.post, viewerScope) : item.imageUri ? { uri: item.imageUri } : undefined;
   const price = item.event ? eventPriceLabel(item.event, appLocale) : item.price === null ? '' : item.price === 0 ? tr("나눔") : `CA$${item.price.toLocaleString('en-CA')}`;
   const housing = item.source === 'post' && item.post?.kind === 'listing' && item.category === 'housing';
   const headline = housing ? price || tr('가격 미등록') : displayTitle;
   const address = housing && item.post ? postPublicAddress(item.post.body) ?? tr('상세주소 미등록') : item.label;
   const distanceLabel = distance !== null && Number.isFinite(distance) && distance >= 0 ? distance < .1 ? tr('100m 이내') : tr('약 {0}km', distance.toFixed(1)) : null;
   const discountLabel = Number.isFinite(item.webshopDiscount) && item.webshopDiscount! > 0 && item.webshopDiscount! <= 100 ? tr('확인한 대표 메뉴 최대 할인 {0}%', item.webshopDiscount) : null;
-  // The right column shows a price when there is one, else the distance, so the line under the name never repeats it.
-  const right = !housing && price ? price : distanceLabel;
-  const sub = [right === distanceLabel ? null : distanceLabel, address !== headline ? address : null].filter(Boolean).join(' · ');
+  // The right column shows the price over the distance; the line under the name is the address alone.
+  const right = !housing && price ? price : null;
+  const sub = address !== headline ? address : '';
   const status = state && !(state === 'friends' && savedBy) ? PLACE_STATUS[state] : null;
   const saved = saves?.saverCount ? tr('저장 {0}명', saves.saverCount.toLocaleString(appLocale)) : '';
   const kind = `${tr(discoveryKind(item))}${item.place?.priceLevel ? ` · ${priceSymbol(item.place.priceLevel)}` : ''}`;
   const hot = now === undefined ? null : placeHot(item.place, now);
   return <>
     <Pressable analyticsId="discovery.card" accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => { play('selection'); onToggle(); }} style={styles.rowBody}
-      accessibilityLabel={[hasAdLabel(item.post?.hashtags) ? tr("광고") : '', item.glingVisited ? tr("글링 직접 방문 장소") : '', item.top25 ? tr("TOP 50 선정 장소") : '', kind, headline, housing ? displayTitle : '', sub, right ?? '', saved, status ? tr(status.label) : '', discountLabel ?? ''].filter(Boolean).join(', ')}>
+      accessibilityLabel={[hasAdLabel(item.post?.hashtags) ? tr("광고") : '', item.glingVisited ? tr("글링 직접 방문 장소") : '', item.top25 ? tr("TOP 50 선정 장소") : '', kind, headline, housing ? displayTitle : '', sub, right ?? '', distanceLabel ?? '', saved, status ? tr(status.label) : '', discountLabel ?? ''].filter(Boolean).join(', ')}>
+      {/* The photo comes back beside the row (owner 2026-12-10: "장소는 사진이 중요"), shorter than the old card's. */}
+      <View style={[styles.rowPhoto, { backgroundColor: theme.backgroundElement }]}>{item.place && (item.place.mapPhotoUri || !item.post && item.place.photo) ? <CityPlacePhoto place={item.place} style={StyleSheet.absoluteFill} /> : image ? <Image source={image} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} /> : <SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'location_on' }} size={24} tintColor={category.color} />}</View>
+      <View style={styles.rowText}>
       <View style={styles.rowTop}>
         <View style={styles.flex}>
           <ThemedText type="smallBold" numberOfLines={2}>{headline}</ThemedText>
           {housing && <ThemedText type="caption" numberOfLines={1}>{displayTitle}</ThemedText>}
-          {!!sub && <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>{sub}</ThemedText>}
+          {!!sub && <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>{sub}</ThemedText>}
         </View>
-        {(!!right || !!saved) && <View style={styles.rowRight}>
+        {(!!right || !!distanceLabel || !!saved) && <View style={styles.rowRight}>
           {!!right && <ThemedText type="menu" themeColor="accent" numberOfLines={1}>{right}</ThemedText>}
+          {!!distanceLabel && <ThemedText type={right ? 'caption' : 'menu'} themeColor={right ? 'textSecondary' : 'accent'} numberOfLines={1}>{distanceLabel}</ThemedText>}
           {!!saved && <ThemedText type="caption" themeColor="textSecondary">{saved}</ThemedText>}
         </View>}
       </View>
@@ -1025,6 +1035,7 @@ function DiscoveryRow({ item, viewerScope, onOpen, expanded, onToggle, children,
         {!!discountLabel && <Tag label={discountLabel} />}
         {!located(item) && <Tag label={tr('위치 확인 전')} tone="quiet" />}
         {item.event && <Tag label={eventTime(item.event, appLocale)} tone="quiet" />}
+      </View>
       </View>
     </Pressable>
     {expanded && <View style={styles.rowMore}>
@@ -1093,7 +1104,6 @@ const styles = StyleSheet.create({
   search: { marginHorizontal: 16, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 4 }, input: { minHeight: 46, flex: 1, minWidth: 0, paddingHorizontal: 10, fontSize: 14 },
   mapFilters: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 12, zIndex: 1 },
   // A fully raised price compare covers the chips; its grip and close button bring them back (owner 2026-12-09).
-  underSheet: { zIndex: 0 },
   mapFiltersFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -18 },
   mapDateLabel: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
   filterRow: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, artRow: { maxHeight: 74 }, artRowItems: { alignItems: 'center' },
@@ -1110,7 +1120,7 @@ const styles = StyleSheet.create({
   listTop: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 }, sortControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, kindRow: { gap: 8, paddingVertical: 2 },
   listPill: { ...ControlStyles.pill, minHeight: 32, borderRadius: 999, borderWidth: 1, paddingHorizontal: 12 }, listPillText: { fontSize: 12, lineHeight: 16 },
   option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  rowBody: { paddingHorizontal: 12, paddingVertical: 10, gap: 6 }, rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, rowRight: { alignItems: 'flex-end', maxWidth: '45%' },
+  rowBody: { paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 }, rowPhoto: { width: 64, height: 72, borderRadius: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, rowText: { flex: 1, minWidth: 0, gap: 6 }, rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, rowRight: { alignItems: 'flex-end', maxWidth: '45%' },
   rowTags: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   rowMore: { paddingHorizontal: 12, paddingBottom: 10, gap: 8 },
   notice: { marginHorizontal: 16, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 10 },
