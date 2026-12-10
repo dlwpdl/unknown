@@ -15,7 +15,6 @@ import { ControlStyles, controlPresentation } from '@/constants/design-system';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
-import { useAuth } from '@/lib/auth';
 import { getCityServices } from '@/lib/city-places';
 import { pricesIn, priceLabel, serviceSub, unitLabel } from '@/lib/city-services';
 import { mapAppUrl } from '@/lib/discovery';
@@ -35,14 +34,14 @@ export default function ServiceProfileRoute() {
   const parking = maps && cityId && service ? mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'parking', Platform.OS === 'ios') : null;
   // The sub the member came from first, then the business's other subs.
   const subs = service ? [...service.subs].sort((a, b) => Number(b === sub) - Number(a === sub)) : [];
-  // Per-business views and clicks for the admin 대상별 행동 table (20261209130000_service_business_reports.sql); members only, never blocks the tap.
-  const { isAuthed } = useAuth(), isFocused = useIsFocused(), serviceId = service?.id;
+  // Per-business views and clicks for the admin 대상별 행동 table (20261209130000_service_business_reports.sql); guests included, never blocks the tap.
+  const isFocused = useIsFocused(), serviceId = service?.id;
   const track = (kind: 'business_view' | 'business_directions' | 'business_website') => {
-    if (isAuthed && cityId && serviceId) void recordProductEvent(supabase, { kind, targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
+    if (cityId && serviceId) void recordProductEvent(supabase, { kind, targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
   };
   useEffect(() => {
-    if (isFocused && isAuthed && cityId && serviceId) void recordProductEvent(supabase, { kind: 'business_view', targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
-  }, [isFocused, isAuthed, cityId, serviceId]);
+    if (isFocused && cityId && serviceId) void recordProductEvent(supabase, { kind: 'business_view', targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
+  }, [isFocused, cityId, serviceId]);
   const link = (label: string, url: string, analyticsId: string, kind: 'business_directions' | 'business_website') => <Pressable key={label} analyticsId={analyticsId} accessibilityRole="link"
     style={({ pressed }) => [ControlStyles.pill, styles.link, controlPresentation(theme, { pressed }).container]}
     onPress={() => { play('selection'); void openBrowserAsync(url).then(() => track(kind), () => play('warning')); }}>

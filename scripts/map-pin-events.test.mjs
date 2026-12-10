@@ -20,7 +20,7 @@ test('map pins name their kind and target; other pins record nothing', () => {
   assert.deepEqual(mapPinEvent('post:a', items), { kind: 'housing_pin', targetId: items[1].sourceId, cityId: 'toronto' });
   assert.deepEqual(mapPinEvent('post:b', items), { kind: 'used_pin', targetId: items[2].sourceId, cityId: 'toronto' });
   for (const id of ['post:c', 'event:x', 'meetup:1', 'bubble:1', 'svc:bad', 'missing']) assert.equal(mapPinEvent(id, items), null, id);
-  assert.match(map, /const pin = isAuthed \? mapPinEvent\(id, items\) : null;\n\s+if \(pin\) void recordProductEvent\(supabase, \{ \.\.\.pin, platform: Platform\.OS \}\)\.catch\(\(\) => \{\}\);/);
+  assert.match(map, /const pin = mapPinEvent\(id, items\);\n\s+if \(pin && \(isAuthed \|\| pin\.kind === 'business_pin'\)\) void recordProductEvent\(supabase, \{ \.\.\.pin, platform: Platform\.OS \}\)\.catch\(\(\) => \{\}\);/);
 });
 
 test('every map sub-chip has its own registered behavior id', () => {
