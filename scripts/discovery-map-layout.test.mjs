@@ -71,7 +71,7 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
     '@/lib/discovery': discovery, '@/lib/discovery-sort': discoverySort, '@/lib/post-maps': postMaps, '@/lib/city-places': { getCityDiscoveryPlaces: () => places, getCityServices: () => services }, '@/components/service-compare': { ADMISSION_SUB: 'christmas_market', isAdmission: sub => sub === 'christmas_market', ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: list => list[0]?.subs[0] ?? null, serviceMidOf: () => null }, '@/lib/city-top25': { cityTop25Recommendations: () => [] }, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 }, '@/lib/discovery-data': { loadDiscoveryListings: async () => [], loadDiscoveryPosts: async () => ({ items: [], cursor: null, hasMore: false }) }, '@/lib/feed-data': {},
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play }) }, '@/lib/location': location, '@/lib/product-analytics': { recordProductEvent: async () => true }, '@/lib/supabase': { supabase: {} },
     '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [], hasMore: false }) }, '@/lib/public-web': { loadPublicFestivals: async () => ({ events: [] }) }, '@/components/post-ad-label': {}, '@/lib/hashtags': { hasAdLabel: () => false },
-    '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-category-list': { MapCategoryList: 'MapCategoryList' }, '@/lib/city-services': { SERVICE_MIDS: [], serviceCounts: () => new Map() }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' },
+    '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-category-list': { MapCategoryList: 'MapCategoryList' }, '@/lib/city-services': { SERVICE_MIDS: [], serviceCounts: () => new Map() }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' }, '@/components/list-card': { Tag: 'Tag' }, '@/components/raised-action-button': { RaisedActionButton: 'RaisedActionButton' },
     '@/components/reservation-button': { ReservationButton: 'ReservationButton' }, '@/components/place-badges': { GlingVisitedBadge: 'GlingVisitedBadge', Top50Badge: 'Top50Badge' }, '@/components/business-webshop': { WebshopComparisonSheet: 'WebshopComparisonSheet', WebshopOrderButton: 'WebshopOrderButton' }, '@/lib/opening-hours': openingHours,
     '@/hooks/use-place-compose': { usePlaceCompose: () => null },
     '@/lib/listing-details': { inBounds: (b, p) => p.latitude >= b.south && p.latitude <= b.north && p.longitude >= b.west && p.longitude <= b.east },
@@ -400,11 +400,11 @@ test('map categories float over the map and list categories keep normal flow', (
     const controls = nodes(tree).find(node => children(node).includes(location));
     assert.equal(controls.props.style.at(-1).top, 80);
     control(tree, '리스트 보기').props.onPress(); tree = view.render();
-    const above = nodes(tree).find(node => node.props?.testID === 'map-filter-overlay');
-    assert.ok(above, 'categories stay above the full list so they can still be switched');
-    assert.equal(Object.assign({}, ...above.props.style).backgroundColor, light ? '#fff' : '#0B0B12');
-    assert.ok(!nodes(above).some(node => Object.assign({}, ...[node.props?.style ?? {}].flat()).backgroundImage), 'over the full list the row is solid, no fade');
-    assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.positions.full, 68, 'the full list stops under the chips');
+    // Owner 2026-12-10: the full place list rises over the chips like the price compare; its back arrow brings the chips back.
+    assert.ok(!nodes(tree).some(node => node.props?.testID === 'map-filter-overlay'), 'the full list covers the chip rows');
+    assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.positions.full, 0, 'the full list rises to the header');
+    control(tree, '지도와 칩 다시 보기').props.onPress(); tree = view.render();
+    assert.ok(nodes(tree).some(node => node.props?.testID === 'map-filter-overlay'), 'the back arrow shows the chips again');
   }
 });
 
@@ -748,7 +748,7 @@ test('보여 줄 곳 keeps only the saved places inside the other filters, names
   assert.deepEqual(listOf(tree), ['Dinner', 'Cafe']);
   assert.deepEqual(pinsOf(tree), ['Dinner', 'Cafe']);
   const list = nodes(tree).find(node => node.type === 'FlatList');
-  const card = nodes(list.props.renderItem({ item: list.props.data[1], index: 1 })).find(node => node.type?.name === 'DiscoveryCard');
+  const card = nodes(list.props.renderItem({ item: list.props.data[1], index: 1 })).find(node => node.type?.name === 'DiscoveryRow');
   assert.equal(card.props.savedBy, answer.places.get('osm:node:3'), 'each card carries who saved it');
   control(tree, '카페').props.onPress(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Cafe'], 'categories still narrow inside the saved scope');
@@ -817,23 +817,24 @@ test('M3: 저장 많은 순 orders the list by the server total and every place 
   assert.deepEqual(reads, ['vancouver'], 'a signed-out visitor reads the totals too');
   const list = () => nodes(tree).find(node => node.type === 'FlatList');
   const card = title => list().props.renderItem({ item: list().props.data.find(item => item.title === title), index: 0 });
-  const saves = title => nodes(card(title)).find(node => node.type?.name === 'DiscoveryCard').props.saves;
+  const saves = title => nodes(card(title)).find(node => node.type?.name === 'DiscoveryRow').props.saves;
   assert.deepEqual(listOf(tree), ['Place 3', 'Place 2', 'Place 1'], 'without a location 가까운 순 cannot sort, so the most saved lead (QA H42-3)');
-  assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '가까운 순').props.selected, false, 'Nearest is not shown as chosen while it cannot apply');
+  assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '가까운 순').props.accessibilityState.selected, false, 'Nearest is not shown as chosen while it cannot apply');
   control(tree, '내 위치로 지도 이동').props.onPress(); await new Promise(setImmediate); tree = view.render();
   assert.deepEqual(listOf(tree), ['Place 1', 'Place 2', 'Place 3'], 'nearest first once the location is known, until someone asks');
   assert.equal(saves('Place 3').saverCount, 40);
   assert.equal(saves('Place 1'), undefined, 'a place nobody saved shows no number');
   const chip = nodes(tree).find(node => node.props?.accessibilityLabel === '저장 많은 순');
-  assert.equal(chip.props.analyticsId, 'discovery.current', 'a registered target, so old servers keep the analytics batch');
-  assert.equal(chip.props.accessibilityRole, 'button');
+  const option = chip.type(chip.props);
+  assert.equal(option.props.analyticsId, 'discovery.current', 'a registered target, so old servers keep the analytics batch');
+  assert.equal(option.props.accessibilityRole, 'radio', 'the order is one choice in the 정렬 sheet (owner 2026-12-10 A안)');
   chip.props.onPress(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Place 3', 'Place 2', 'Place 1']);
-  assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '저장 많은 순').props.selected, true);
+  assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '저장 많은 순').props.accessibilityState.selected, true);
   assert.ok(view.feedback.includes('selection'));
   assert.ok(text(tree).includes('저장 많은 순'), 'the summary and the list pill name the order');
   control(tree, '레스토랑').props.onPress(); tree = view.render();
-  assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '저장 많은 순').props.selected, true, 'picking a category keeps the order');
+  assert.equal(nodes(tree).find(node => node.props?.accessibilityLabel === '저장 많은 순').props.accessibilityState.selected, true, 'picking a category keeps the order');
   const line = view.renderCard({ ...list().props.data[0], source: 'place' }, null, { saverCount: 1234 });
   assert.ok(text(line).includes('저장 1,234명'));
   assert.ok(!text(view.renderCard({ ...list().props.data[0], source: 'place' }, null, { saverCount: 0 })).includes('저장 0명'));
@@ -851,7 +852,7 @@ test('M3: an older server, a failed read or an empty city hides the totals and l
     assert.ok(text(tree).includes('가까운 순'));
     assert.deepEqual(listOf(tree), ['Place 1', 'Place 2']);
     const list = nodes(tree).find(node => node.type === 'FlatList');
-    assert.equal(nodes(list.props.renderItem({ item: list.props.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryCard').props.saves, undefined);
+    assert.equal(nodes(list.props.renderItem({ item: list.props.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryRow').props.saves, undefined);
   }
   let answer = new Map([['osm:node:2', { saverCount: 5 }]]);
   const view = mount({ places, loadSaves: async () => { if (!answer) throw new Error('offline'); return answer; } });
@@ -901,7 +902,7 @@ test('M1: 뜨는 중·인기 show on the pin and the card and filter the list; a
   assert.deepEqual(listOf(tree), ['Place 3'], 'one state at a time');
   const card = view.renderCard(nodes(tree).find(node => node.type === 'FlatList').props.data[0], null, { saverCount: 12, status: 'popular' }, 'popular');
   const listed = nodes(tree).find(node => node.type === 'FlatList').props;
-  assert.equal(nodes(listed.renderItem({ item: listed.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryCard').props.status, 'trending', 'the list hands each card its state');
+  assert.equal(nodes(listed.renderItem({ item: listed.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryRow').props.status, 'trending', 'the list hands each card its state');
   const line = nodes(card).find(node => node.props?.accessibilityLabel === '인기 · 저장 12명');
   assert.ok(line, 'the word and the total read as one line');
   assert.equal(nodes(line).find(node => node.type === 'View' && node !== line).props.style.flat().at(-1).backgroundColor, discovery.PLACE_STATUS.popular.color, 'the same colour as the pin');
@@ -981,7 +982,7 @@ test('새로 생김·친구가 저장·요즘 뜨는 곳 (owner 2026-11-13): ope
   chip('친구가 저장').props.onPress(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Place 5']);
   const listed = nodes(tree).find(node => node.type === 'FlatList').props;
-  const friendCard = nodes(listed.renderItem({ item: listed.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryCard').props;
+  const friendCard = nodes(listed.renderItem({ item: listed.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryRow').props;
   assert.equal(friendCard.status, 'friends');
   assert.equal(friendCard.savedBy, friend, 'the card names the friend');
   assert.ok(!text(view.renderCard(listed.data[0], null, undefined, 'friends', friend)).includes('친구가 저장 ·'), 'the friend line already says it, so the state word is not repeated');
@@ -1064,4 +1065,19 @@ test('QA A-map-02: a list card names a place once and leaves map-app buttons to 
   const row = nodes(list.props.renderItem({ item, index: 0 }));
   assert.ok(!row.some(node => ['discovery.google', 'discovery.waze'].includes(node.props?.analyticsId)));
   assert.ok(row.some(node => node.type === 'ReservationButton'), 'a booking link still shows when the place has one');
+});
+
+test('owner 2026-12-10 A안: every map chip opens the same list, and its kind row counts and narrows only what that chip shows', () => {
+  const view = mount({ places: [fixturePlace(1), fixturePlace(2), fixturePlace(3, { category: 'cafe' })] });
+  let tree = view.render();
+  const pill = label => nodes(tree).find(node => node.props?.accessibilityLabel === label);
+  assert.ok(pill('전체, 3개') && pill('카페, 1개'), 'the row counts the list it sits on');
+  pill('카페, 1개').props.onPress(); tree = view.render();
+  assert.deepEqual(listOf(tree), ['Place 3']);
+  assert.equal(pill('카페, 1개').props.selected, true);
+  assert.ok(view.feedback.includes('selection'));
+  control(tree, '카페').props.onPress(); tree = view.render();
+  assert.deepEqual(listOf(tree), ['Place 3'], 'a map chip still filters the one list');
+  assert.equal(nodes(tree).filter(node => node.type === 'FlatList').length, 1);
+  assert.ok(!pill('전체, 1개'), 'one kind left, so the row hides');
 });

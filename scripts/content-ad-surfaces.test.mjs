@@ -209,7 +209,7 @@ test('embedded discovery opens validated public place info above chat without hi
   }, {}, { onClose: () => closes++ });
   await view.settle();
   nodes(view.tree).find(node => node.props?.analyticsId === 'discovery.mode').props.onPress(); await view.settle();
-  const card = () => { const list = nodes(view.tree).find(node => node.props?.analyticsId === 'discovery.list').props; return nodes(list.renderItem({ item: list.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryCard'); };
+  const card = () => { const list = nodes(view.tree).find(node => node.props?.analyticsId === 'discovery.list').props; return nodes(list.renderItem({ item: list.data[0], index: 0 })).find(node => node.type?.name === 'DiscoveryRow'); };
   assert.equal(card().props.externalInfo, true);
   card().props.onOpen(); await view.settle();
   assert.deepEqual(opened, [place.sourceUrl]); assert.equal(closes, 0);
