@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as admin from '../src/lib/admin.ts';
 import * as labels from '../src/lib/admin-labels.ts';
+import * as behaviorLabels from '../src/lib/behavior-labels.ts';
 import { filterReportRows } from '../src/components/admin/admin-report-filter.ts';
 
 function view(file, name, extra = '', extraImports = {}) {
@@ -15,7 +16,7 @@ function view(file, name, extra = '', extraImports = {}) {
     'react/jsx-runtime': { Fragment: 'Fragment', jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) },
     'react-native': { View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', TextInput: 'TextInput', Platform: { OS: 'web' }, StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 1200 }) },
     '@/components/themed-text': { ThemedText: 'Text' }, '@/constants/theme': { Colors: { admin: {} }, Spacing: {} },
-    '@/lib/admin': admin, '@/lib/admin-labels': labels, '@/lib/admin-layout': { isCompactAdminWidth: () => false },
+    '@/lib/admin': admin, '@/lib/admin-labels': labels, '@/lib/behavior-labels': behaviorLabels, '@/lib/admin-layout': { isCompactAdminWidth: () => false },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
     '@/components/admin/admin-trust-review-content': { isTrustTarget: () => false },
     './admin-report-filter': { filterReportRows },

@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Colors, Spacing } from '@/constants/theme';
 import { adminOptionKeys } from '@/lib/admin';
 import { loadAdminAnalytics, type AdminAnalytics, type AnalyticsFilters, type Breakdown } from '@/lib/admin-analytics';
+import { behaviorScreenLabel, behaviorTargetLabel, describeBehavior } from '@/lib/behavior-labels';
 import { CITIES } from '@/lib/mock';
 import { supabase } from '@/lib/supabase';
 import { AdminPerformanceView, type PerformanceView } from './admin-performance';
@@ -47,7 +48,7 @@ export function AdminAnalyticsView({ localPreview, onUser, refreshSignal = 0 }: 
       <View style={styles.headingRow}>
         <View style={styles.titleRow}>
           <ThemedText accessibilityRole="header" style={styles.title}>분석</ThemedText>
-          <AdminInfo text={['회원·활동·결제 흐름을 봐요. 날짜와 시각은 세계 표준시 기준이라 밴쿠버보다 7~8시간 빨라요.', ...(data ? [`기본 집계 ${date(data.periodStart)} 이후 · 갱신 ${date(data.generatedAt)}`] : [])]} />
+          <AdminInfo text={['회원·활동·결제 흐름을 봐요. 날짜와 시각은 밴쿠버 시간 기준이에요.', ...(data ? [`기본 집계 ${date(data.periodStart)} 이후 · 갱신 ${date(data.generatedAt)}`] : [])]} />
         </View>
         <AdminButton label="새로고침" accessibilityLabel="분석 새로고침" disabled={loading || localPreview} onPress={() => setRetry((value) => value + 1)} />
       </View>
@@ -123,15 +124,37 @@ function Traffic({ data, onUser }: { data: AdminAnalytics | null; onUser: (id: s
   </Card>;
 }
 
+const DEVICES: Record<string, string> = { ios: '아이폰', android: '안드로이드', web: '웹' };
+type RecentRow = NonNullable<AdminAnalytics['behavior']>['recent'][number];
+// Recent rows grouped by visit, oldest step first, newest visit first.
+function flows(recent: RecentRow[]) {
+  const groups = new Map<string, RecentRow[]>();
+  for (const row of recent) groups.set(row.sessionId, [...(groups.get(row.sessionId) ?? []), row]);
+  return [...groups.entries()].map(([id, steps]) => {
+    steps.sort((a, b) => a.seq - b.seq);
+    return { id, steps, platform: steps[0].platform, anonymous: steps[0].anonymous, startedAt: steps[0].createdAt };
+  }).sort((a, b) => b.steps[b.steps.length - 1].createdAt.localeCompare(a.steps[a.steps.length - 1].createdAt));
+}
+
 function Behavior({ data }: { data: AdminAnalytics | null }) {
   const rows = data?.behavior;
   const stepNames: Record<string, string> = { signup_complete: '회원가입 완료', consent_complete: '필수 동의 완료', meetup_request_complete: '모임 신청 완료', 'post.poll.vote': '투표 참여', 'ticketmaster.meetup.created': '행사 모임 등록' };
   return <>
     <Card title="화면별 활동" icon="▤" tone="navy" info={['어느 화면·버튼인지만 기록해요. 입력한 글이나 대화 내용은 모으지 않아요.', '로그인 안 한 방문은 앱을 한 번 연 것을 방문 한 번으로 세요. 도시나 등급을 고르면 이런 방문은 빠져요. 예전 앱 버전에서 모으지 않은 기록은 되살릴 수 없어요.', '머문 시간은 앱이나 웹 화면을 실제로 보고 있던 시간의 합이에요. 앱을 강제로 끄거나 인터넷이 끊기면 일부 빠질 수 있어요.']}>
-      <DataTable headers={['기기 / 화면', '본 횟수', '방문 수', '머문 시간 (분)', '버튼 누름', '끝까지 내림']} rows={(rows?.screens ?? []).map((r) => ({ key: `${r.platform}:${r.screen}`, cells: [`${r.platform} / ${r.screen}`, number(r.views), number(r.sessions), (r.dwellMs / 60000).toFixed(1), number(r.presses), number(r.bottoms)] }))} />
+      <DataTable headers={['화면 · 기기', '본 횟수', '방문 수', '머문 시간 (분)', '버튼 누름', '끝까지 내림']} rows={(rows?.screens ?? []).map((r) => ({ key: `${r.platform}:${r.screen}`, cells: [`${behaviorScreenLabel(r.screen)} · ${DEVICES[r.platform] ?? r.platform}`, number(r.views), number(r.sessions), (r.dwellMs / 60000).toFixed(1), number(r.presses), number(r.bottoms)] }))} />
     </Card>
     <Card title="완료한 작업" icon="✓" tone="success" info={['실제로 끝까지 성공한 작업을 앱이 알려 온 횟수예요. 버튼을 누른 횟수와는 달라요. 결제나 회원 수의 공식 기록으로 쓰면 안 돼요.', '단계마다 따로 센 숫자라, 앞 단계에서 다음 단계로 몇 퍼센트가 넘어갔는지는 아니에요.']}>
-      <DataTable headers={['작업', '기기', '횟수', '방문 수']} rows={(rows?.steps ?? []).map((r) => ({ key: `${r.platform}:${r.screen}:${r.target}`, cells: [stepNames[r.target] ?? '기타 완료 기록', r.platform, number(r.count), number(r.sessions)] }))} />
+      <DataTable headers={['작업', '기기', '횟수', '방문 수']} rows={(rows?.steps ?? []).map((r) => ({ key: `${r.platform}:${r.screen}:${r.target}`, cells: [stepNames[r.target] ?? behaviorTargetLabel(r.target) ?? '기타 완료 기록', DEVICES[r.platform] ?? r.platform, number(r.count), number(r.sessions)] }))} />
+    </Card>
+    <Card title="많이 누른 버튼" icon="◉" tone="navy" info={['어떤 화면에서 무엇을 눌렀는지 많은 순으로 30개예요. 이름 없는 버튼은 아래 원본 기록에서 이름표로 찾을 수 있어요.', '지도 필터는 종류와 상관없이 한 줄로 세요. 어떤 필터를 골랐는지는 아직 기록하지 않아요.']}>
+      <DataTable headers={['누른 것', '기기', '횟수', '방문 수']} rows={(rows?.actions ?? []).filter((r) => r.kind === 'press').slice(0, 30).map((r) => ({ key: `${r.platform}:${r.screen}:${r.target}`, cells: [behaviorTargetLabel(r.target) ?? '이름 없는 버튼', DEVICES[r.platform] ?? r.platform, number(r.count), number(r.sessions)] }))} />
+    </Card>
+    <Card title="최근 사용 흐름" icon="→" tone="navy" info={['최근 기록 100개를 방문별로 묶어 순서대로 보여 줘요. 예: 지도 화면을 열고 → 가격 비교를 누름.', '회원 이름은 보이지 않아요. 시각은 서버가 기록을 받은 밴쿠버 시간이에요.']}>
+      {flows(rows?.recent ?? []).map((flow) => <View key={flow.id} style={styles.flow}>
+        <ThemedText type="small" style={styles.muted}>{`${date(flow.startedAt)} · ${DEVICES[flow.platform] ?? flow.platform}${flow.anonymous ? ' · 로그인 안 함' : ''}`}</ThemedText>
+        {flow.steps.map((step, index) => <ThemedText key={step.seq} type="small">{`${index + 1}. ${describeBehavior(step)}`}</ThemedText>)}
+      </View>)}
+      {rows && !rows.recent.length ? <Notice title="최근 기록이 없어요" text="고른 기간·조건에 맞는 행동 기록이 아직 없어요." /> : null}
     </Card>
     <RawData>
       <SectionTitle title="완료한 작업 원본 기록" />
@@ -233,7 +256,7 @@ function Action({ label, onPress, disabled = false, expanded }: { label: string;
 }
 
 const numberFormatter = new Intl.NumberFormat('ko-KR');
-const dateFormatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
+const dateFormatter = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Vancouver' });
 function number(value: number) { return numberFormatter.format(value); }
 function date(value: string | null) { return value ? dateFormatter.format(new Date(value)) : '기록 없음'; }
 function tierLabel(key: string) { return TIERS[key as keyof typeof TIERS] ?? key; }
@@ -252,6 +275,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 17, lineHeight: 24, fontWeight: 600 },
   accent: { color: Colors.admin.accent },
   muted: { color: Colors.admin.textSecondary },
+  flow: { gap: Spacing.one, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.admin.line },
   filters: { padding: Spacing.three, gap: Spacing.three, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', borderWidth: 1, borderColor: Colors.admin.line, borderRadius: 10, backgroundColor: Colors.admin.card },
   choiceGroup: { gap: Spacing.two, maxWidth: '100%' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one },
