@@ -400,11 +400,11 @@ test('map categories float over the map and list categories keep normal flow', (
     const controls = nodes(tree).find(node => children(node).includes(location));
     assert.equal(controls.props.style.at(-1).top, 80);
     control(tree, '리스트 보기').props.onPress(); tree = view.render();
-    const above = nodes(tree).find(node => node.props?.testID === 'map-filter-overlay');
-    assert.ok(above, 'categories stay above the full list so they can still be switched');
-    assert.equal(Object.assign({}, ...above.props.style).backgroundColor, light ? '#fff' : '#0B0B12');
-    assert.ok(!nodes(above).some(node => Object.assign({}, ...[node.props?.style ?? {}].flat()).backgroundImage), 'over the full list the row is solid, no fade');
-    assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.positions.full, 68, 'the full list stops under the chips');
+    // Owner 2026-12-10: the full place list rises over the chips like the price compare; its back arrow brings the chips back.
+    assert.ok(!nodes(tree).some(node => node.props?.testID === 'map-filter-overlay'), 'the full list covers the chip rows');
+    assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.positions.full, 0, 'the full list rises to the header');
+    control(tree, '지도와 칩 다시 보기').props.onPress(); tree = view.render();
+    assert.ok(nodes(tree).some(node => node.props?.testID === 'map-filter-overlay'), 'the back arrow shows the chips again');
   }
 });
 
