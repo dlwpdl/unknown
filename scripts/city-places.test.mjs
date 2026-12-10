@@ -110,7 +110,7 @@ test('invalid regional facts and photos cannot change the last valid catalog', (
     city => { city.regionalPlaces[0].sourceUrl = 'https://example.org/forged'; },
     city => { city.regionalPlaces[0].latitude = NaN; },
     city => { city.regionalPlaces.push({ ...city.regionalPlaces[0] }); },
-    city => { city.regionalPlaces = Array.from({ length: 201 }, (_, index) => ({ ...city.regionalPlaces[0], id: `osm:node:${999990000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999990000000 + index}` })); },
+    city => { city.regionalPlaces = Array.from({ length: 4501 }, (_, index) => ({ ...city.regionalPlaces[0], id: `osm:node:${999990000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999990000000 + index}` })); },
     city => { city.regionalPhotos[0].placeId = 'osm:node:987654321111'; },
     city => { city.regionalPhotos[0].license = 'Unknown'; },
     city => { city.regionalPhotos[0].uri = 'https://example.org/unsigned.jpg'; },

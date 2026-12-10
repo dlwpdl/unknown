@@ -63,7 +63,7 @@ function createRefresh(key: string): Refresh {
 }
 const refreshers = new Map<string, Refresh>();
 
-/** One state per saved copy: the whole catalog (`key` left out, the public web pages) or one city's slice (the app, one key per city). */
+/** One state per saved copy: the whole catalog (`key` left out) or one city's slice (the app and public web pages, one key per city). */
 export function refreshCityPlaces(storage: CatalogStorage, fetchCatalog: () => Promise<unknown>, applyCatalog: (value: unknown) => boolean | void, now = Date.now(), key = CACHE_KEY): Promise<void> {
   let refresh = refreshers.get(key);
   if (!refresh) refreshers.set(key, refresh = createRefresh(key));
