@@ -32,6 +32,8 @@ type Props = {
   preview?: boolean;
   /** Keep this page when the city changes and move it to the new city instead of loading a new one (the map tab: a new page took 4.7–6.6s). */
   keepPage?: boolean;
+  /** Failure text for screens that have no list to fall back on (the compose place picker). */
+  errorText?: string;
 };
 
 export function DiscoveryMap(props: Props) {
@@ -39,7 +41,7 @@ export function DiscoveryMap(props: Props) {
 }
 
 const NO_CITIES: DiscoveryCity[] = [];
-function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, center = null, userLocation = null, compass = false, topInset = 0, bottomInset = 0, zoom, active = true, loading = false, preview = false, onSelect, onMoved, onCity }: Props) {
+function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, center = null, userLocation = null, compass = false, topInset = 0, bottomInset = 0, zoom, active = true, loading = false, preview = false, errorText, onSelect, onMoved, onCity }: Props) {
   const { language, tr } = useLanguage();
   const theme = useTheme(), clay = useClay(), dark = useDark() ? theme : undefined, { play } = useInteractionFeedback();
   const native = useRef<WebView<unknown>>(null), web = useRef<HTMLIFrameElement>(null), id = useId();
@@ -145,7 +147,7 @@ function Canvas({ markers, cityName, cities = NO_CITIES, selectedId = null, cent
       <GlingLoader accessibilityLabel={ready ? '지도 결과 불러오는 중' : '지도 불러오는 중'} />
     </View>}
     {broken && <View style={[styles.error, { backgroundColor: theme.card }]} accessibilityLiveRegion="polite">
-      <ThemedText type="small">{tr("지도를 불러오지 못했어요. 목록에서 계속 둘러볼 수 있어요.")}</ThemedText>
+      <ThemedText type="small">{tr(errorText ?? "지도를 불러오지 못했어요. 목록에서 계속 둘러볼 수 있어요.")}</ThemedText>
       <Pressable analyticsId="discovery.map.retry" accessibilityRole="button" accessibilityLabel={tr("지도 다시 불러오기")}
         onPress={() => { play('selection'); setFailed(false); setRetry(value => value + 1); }} style={styles.retry}>
         <ThemedText themeColor="accent">{tr("다시 시도")}</ThemedText>

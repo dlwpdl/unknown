@@ -245,7 +245,8 @@ const styles = StyleSheet.create({
   clayPad: { overflow: 'visible', paddingHorizontal: 18 },
   clayWide: { overflow: 'visible', paddingHorizontal: 24 },
   details: { minHeight: 88, maxHeight: 160, padding: Spacing.three, textAlignVertical: 'top', borderWidth: 1, borderRadius: 8 },
-  blockRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  checkbox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 6 },
+  // 체크칸은 설명 가운데가 아니라 제목 줄(19pt)에 맞춘다(QA dz-report-check).
+  blockRow: { minHeight: 52, flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three, paddingVertical: Spacing.two },
+  checkbox: { width: 24, height: 24, marginTop: -2.5, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 6 },
   submit: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
 });

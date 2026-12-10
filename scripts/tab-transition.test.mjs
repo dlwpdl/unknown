@@ -19,9 +19,11 @@ test('tab transitions finish on interruption and respect system reduced motion a
       if (name === 'expo-router') return { useFocusEffect: fn => { focus = fn; }, useNavigation: () => ({ getState: () => ({ index: 0, routes: [{ key: shown }] }) }) };
       if (name === '@/components/tab-bar-fade') return { TabBarFade: 'TabBarFade' };
       if (name === '@/hooks/use-theme') return { useTheme: () => ({ background: '#fff' }) };
+      if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ bottom: 34 }) };
+      if (name === '@/constants/theme') return { TabBarHeight: 49 };
       if (name === 'react-native-reanimated') return { useReducedMotion: () => reducedMotion };
       if (name === 'react-native') return {
-        Platform: { OS: os }, Easing: { out: value => value, quad: 'quad' },
+        Platform: { OS: os }, View: 'View', Easing: { out: value => value, quad: 'quad' },
         Animated: { View: 'View', Value: class {
           setValue(value) { values.push(value); }
           interpolate(value) { return value; }

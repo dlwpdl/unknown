@@ -15,7 +15,24 @@ export const DEFAULT_HASHTAGS: Record<TagSlug, readonly string[]> = {
   used: ['중고거래', '판매', '나눔'],
 };
 
+// Suggestions for the English app (QA hashtag-suggest-ko); tags typed by members stay as they wrote them.
+const DEFAULT_HASHTAGS_EN: Record<TagSlug, readonly string[]> = {
+  life: ['daily', 'question', 'info'],
+  festival: ['festival', 'concert', 'companion'],
+  food: ['foodie', 'cafe', 'budgeteats'],
+  travel: ['travel', 'daytrip', 'companion'],
+  shopping: ['deals', 'secondhand', 'shopping'],
+  settlement: ['immigration', 'study', 'workingholiday'],
+  housing: ['commercial', 'residential', 'rent', 'roommate', 'forsale'],
+  education: ['school', 'academy', 'language'],
+  business: ['businessintro', 'startup', 'bizinfo'],
+  meetup: ['meetup', 'hobby', 'sports'],
+  jobs: ['hiring', 'jobseeking', 'recruiting'],
+  used: ['secondhand', 'forsale', 'free'],
+};
+
 const DEFAULT_TRENDING = ['일상', '맛집', '여행', '핫딜', '워홀', '교통', '렌트', '어학', '모임'];
+const DEFAULT_TRENDING_EN = ['daily', 'foodie', 'travel', 'deals', 'workingholiday', 'transit', 'rent', 'language', 'meetup'];
 
 export const MAX_HASHTAGS = 5;
 
@@ -64,6 +81,7 @@ export function getSuggestedHashtags(
   category?: Pick<Tag, 'id' | 'slug'> | null,
   limit = 10,
   trendingTags: readonly string[] = [],
+  english = false,
 ) {
   const counts = new Map<string, { value: string; count: number; order: number }>();
   let order = 0;
@@ -82,9 +100,10 @@ export function getSuggestedHashtags(
   const popular = trendingTags.length ? trendingTags : [...counts.values()]
     .sort((a, b) => b.count - a.count || a.order - b.order)
     .map(({ value }) => value);
-  const defaults = trendingTags.length ? [] : category ? DEFAULT_HASHTAGS[category.slug] : DEFAULT_TRENDING;
+  const defaultTags = english ? DEFAULT_HASHTAGS_EN : DEFAULT_HASHTAGS;
+  const defaults = trendingTags.length ? [] : category ? defaultTags[category.slug] : english ? DEFAULT_TRENDING_EN : DEFAULT_TRENDING;
 
-  const propertyTypes = category?.slug === 'housing' ? DEFAULT_HASHTAGS.housing.slice(0, 2) : [];
+  const propertyTypes = category?.slug === 'housing' ? defaultTags.housing.slice(0, 2) : [];
   return [...new Map([...propertyTypes, ...popular, ...defaults].map((value) => [value.toLocaleLowerCase(), value])).values()].slice(0, limit);
 }
 
