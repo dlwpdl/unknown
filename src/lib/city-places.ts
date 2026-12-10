@@ -98,19 +98,22 @@ function photosForCity(cityId: string): PlacePhoto[] {
 export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): boolean {
   const next = value as PlaceCatalog;
   const text = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
-  const https = (v: unknown) => {
-    if (!text(v, 2500)) return false;
-    try { const u = new URL(v as string); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; }
-  };
   const invalid = () => { throw new Error('INVALID_PLACE_CATALOG'); };
+  // Parsing a URL is most of this check's time on the phone, so a photo's three links are parsed once and the parsed URL is reused.
+  const httpsUrl = (v: unknown) => {
+    if (!text(v, 2500)) return null;
+    try { const u = new URL(v as string); return u.protocol === 'https:' && !u.username && !u.password ? u : null; } catch { return null; }
+  };
+  const https = (v: unknown) => httpsUrl(v) !== null;
+  const photoUrls = (photo: PlacePhoto) => [httpsUrl(photo.uri) ?? invalid(), httpsUrl(photo.sourceUrl) ?? invalid(), httpsUrl(photo.licenseUrl) ?? invalid()] as const;
   const day = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
   const cited = (v: unknown, dateKey: 'on' | 'since', extra: readonly string[]) => !!v && typeof v === 'object' && !Array.isArray(v) && day((v as Record<string, unknown>)[dateKey])
     && https((v as Record<string, unknown>).sourceUrl) && Object.keys(v).every(key => [dateKey, 'sourceUrl', ...extra].includes(key));
   const validateFlickrPhoto = (photo: PlacePhoto, cityId: string, ids: Set<string>, discoveredVia: 'Openverse' | 'Flickr') => {
     if (!photo || photo.cityId !== cityId || !ids.has(photo.placeId)
       || !text(photo.artist, 1000) || !text(photo.title, 1000) || photo.discoveredVia !== discoveredVia
-      || !/^[a-f0-9]{64}$/.test(photo.imageSha256) || !https(photo.uri) || !https(photo.sourceUrl) || !https(photo.licenseUrl)) invalid();
-    const image = new URL(photo.uri), source = new URL(photo.sourceUrl), license = new URL(photo.licenseUrl);
+      || !/^[a-f0-9]{64}$/.test(photo.imageSha256)) invalid();
+    const [image, source, license] = photoUrls(photo);
     const imageId = /^\/\d+\/([1-9]\d*)_[a-f0-9]+(?:_[a-z0-9]+)?\.(?:jpe?g|png)$/i.exec(image.pathname)?.[1];
     const sourceId = /^\/photos\/[^/]+\/([1-9]\d*)\/?$/.exec(source.pathname)?.[1];
     const cc = /^CC BY(-SA)? ([234]\.0|2\.5)$/.exec(photo.license);
@@ -174,8 +177,8 @@ export function replaceCityPlacesCatalog(value: unknown, now = Date.now()): bool
           seenPhotos.add(photo.placeId); continue;
         }
         if (!photo || photo.cityId !== city.id || !photoIds.has(photo.placeId) || seenPhotos.has(photo.placeId)
-          || typeof photo.artist !== 'string' || !photo.artist.trim() || photo.artist.length > 1000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(photo.artist) || !/^[a-f0-9]{64}$/.test(photo.imageSha256) || !https(photo.uri) || !https(photo.sourceUrl) || !https(photo.licenseUrl)) invalid();
-        const image = new URL(photo.uri), source = new URL(photo.sourceUrl), license = new URL(photo.licenseUrl);
+          || typeof photo.artist !== 'string' || !photo.artist.trim() || photo.artist.length > 1000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(photo.artist) || !/^[a-f0-9]{64}$/.test(photo.imageSha256)) invalid();
+        const [image, source, license] = photoUrls(photo);
         if (photo.discoveredVia === 'Business site') {
           // Venue-provided photo: the business page is both image credit and licence reference.
           if (photo.license !== 'Business-provided photo' || photo.licenseUrl !== photo.sourceUrl) invalid();
