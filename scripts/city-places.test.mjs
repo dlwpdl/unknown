@@ -201,6 +201,24 @@ test('invalid more places cannot change the last valid catalog', () => {
   assert.equal(data().replaceCityPlacesCatalog(seed, fixtureNow), true);
 });
 
+test('a full 5,000-place city with a photo each still rejects every bad photo link after parsing each link once', () => {
+  const full = () => {
+    const { seed, city } = moreFixture(), photo = photos().cities.vancouver[0];
+    city.morePlaces = Array.from({ length: 4500 }, (_, index) => ({ ...city.morePlaces[0], id: `osm:node:${999970000000 + index}`, sourceUrl: `https://www.openstreetmap.org/node/${999970000000 + index}` }));
+    city.moreRecommendations = []; city.morePhotos = city.morePlaces.map(place => ({ ...photo, placeId: place.id }));
+    return { seed, last: city.morePhotos[4499] };
+  };
+  const { seed } = full();
+  assert.equal(data().replaceCityPlacesCatalog(seed, fixtureNow), true);
+  for (const [field, value] of [['uri', 'http://upload.wikimedia.org/wikipedia/commons/a.jpg'], ['uri', 'https://evil.example/wikipedia/commons/a.jpg'],
+    ['sourceUrl', 'https://user:pw@commons.wikimedia.org/wiki/File:a.jpg'], ['licenseUrl', 'not a url'], ['licenseUrl', 'https://creativecommons.org.evil.example/licenses/by/4.0/']]) {
+    const { seed, last } = full(), api = data(), before = api.cityPlacesRevision();
+    last[field] = value;
+    assert.throws(() => api.replaceCityPlacesCatalog(seed, fixtureNow), /INVALID_PLACE_CATALOG/, `${field}: ${value}`);
+    assert.equal(api.cityPlacesRevision(), before);
+  }
+});
+
 test('installed 1.5.1 apps accept a catalog with more places and simply leave them out', () => {
   // The released 1.5.1 validator, byte for byte (git show v1.5.1:src/lib/city-places.ts); 1.4.4-1.5.0 read cities the same way.
   const released = () => module('scripts/fixtures/city-places-v1.5.1.ts.txt', { '@/lib/mock': { CITIES: cities }, './place-external-ratings': externalRatings() });
