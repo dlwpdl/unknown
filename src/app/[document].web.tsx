@@ -4,11 +4,13 @@ import './legal.web.css';
 import { useLocalSearchParams } from 'expo-router';
 import Head from 'expo-router/head';
 import { Asset } from 'expo-asset';
-import type { CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Colors } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
+import { translateUi, uiEnglishPending } from '@/i18n';
 
 import { LEGAL_DOCUMENTS, type LegalDocument, type LegalDocumentSlug } from '@/lib/legal-documents';
+import { LEGAL_DOCUMENTS_EN } from '@/lib/legal-documents-en';
 
 const LEGAL_LINKS = [
   { slug: 'terms', label: '이용약관' },
@@ -23,10 +25,17 @@ export function generateStaticParams() {
 }
 
 export default function LegalDocumentPage() {
-  const { document } = useLocalSearchParams<{ document: string }>();
-  const { tr } = useLanguage();
+  const { document, lang } = useLocalSearchParams<{ document: string; lang?: string }>();
+  // The app opens these pages in the phone's browser, so it passes its own language as ?lang=; otherwise follow the visitor's language.
+  const { language } = useLanguage();
+  const english = lang === 'en' || (lang !== 'ko' && language === 'en');
+  // ?lang=en can differ from the visitor's language, so fetch the English labels here too; the document itself switches at once.
+  const [, setUiEnglishLoaded] = useState(false);
+  useEffect(() => { if (english) void uiEnglishPending()?.then(() => setUiEnglishLoaded(true)); }, [english]);
+  const tr = (text: string, ...values: unknown[]) => translateUi(english ? 'en' : 'ko', text, ...values);
   const slug = document as LegalDocumentSlug;
-  const page = LEGAL_DOCUMENTS[slug] as LegalDocument | undefined;
+  const page = (english ? LEGAL_DOCUMENTS_EN : LEGAL_DOCUMENTS)[slug] as LegalDocument | undefined;
+  const query = lang === 'en' || lang === 'ko' ? `?lang=${lang}` : '';
 
   if (!page) {
     return (
@@ -38,7 +47,7 @@ export default function LegalDocumentPage() {
   }
 
   return (
-    <div className="site-page legal-page" style={{
+    <div className="site-page legal-page" lang={english ? 'en' : 'ko'} style={{
       // Same light palette as the app, so opening terms from Settings doesn't flip to a dark page.
       '--bg': Colors.light.background,
       '--panel': Colors.light.card,
@@ -64,7 +73,7 @@ export default function LegalDocumentPage() {
           </a>
           <nav aria-label={tr('법적 문서')}>
             {LEGAL_LINKS.map((link) => (
-              <a key={link.slug} href={`./${link.slug}`} aria-current={link.slug === slug ? 'page' : undefined}>
+              <a key={link.slug} href={`./${link.slug}${query}`} aria-current={link.slug === slug ? 'page' : undefined}>
                 {tr(link.label)}
               </a>
             ))}
