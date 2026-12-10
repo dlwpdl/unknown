@@ -11,7 +11,7 @@ assert.ok(existsSync(join(directory, 'company.html')), 'Public company route is 
 assert.ok(existsSync(join(directory, 'meetups.html')), 'Public meetup discovery route is missing');
 assert.equal(readFileSync(join(directory, 'ads.txt'), 'utf8').trim(), 'google.com, pub-2361293253164911, DIRECT, f08c47fec0942fa0', 'Public web seller declaration is missing');
 const home = readFileSync(join(directory, 'index.html'), 'utf8');
-assert.ok(home.includes('gling-3d-wordmark-dark.') && home.includes('--accent:#9283AC') && home.includes('#746486'), 'index lost the cinematic night brand');
+assert.ok(home.includes('gling-3d-wordmark-dark') && home.includes('--accent:#9283AC') && home.includes('#746486'), 'index lost the cinematic night brand');
 assert.ok(home.includes('city-hero-heading'), 'Approved City Stories home is missing');
 // Owner 2026-12-09 (screen review dz-web-nav): legal pages opened from the app follow its light theme.
 for (const page of ['terms', 'privacy', 'account-deletion', 'child-safety']) {
