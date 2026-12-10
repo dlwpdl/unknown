@@ -110,6 +110,20 @@ export type DiscoveryItem = {
   webshopDiscount?: number;
 };
 
+/** The member's tap on a map pin for the admin numbers (20261209150000_map_pin_events.sql): a catalog place, a 생활 서비스 business
+ * (pin id svc:<service id>) or a home/used listing, with its kind and id. Other pins (events, meetups, bubbles) return null. */
+export function mapPinEvent(id: string, items: readonly Pick<DiscoveryItem, 'id' | 'source' | 'sourceId' | 'cityId' | 'category' | 'place'>[]) {
+  type Pin = { kind: 'place_pin' | 'business_pin' | 'housing_pin' | 'used_pin'; targetId: string; cityId: string };
+  if (id.startsWith('svc:')) {
+    const targetId = id.slice('svc:'.length), cityId = /^svc:([a-z0-9-]{1,64}):[a-z0-9-]{1,80}$/.exec(targetId)?.[1];
+    return cityId ? { kind: 'business_pin', targetId, cityId } satisfies Pin : null;
+  }
+  const item = items.find(value => value.id === id);
+  if (item?.source === 'place' && item.place) return { kind: 'place_pin', targetId: item.place.id, cityId: item.place.cityId } satisfies Pin;
+  if (item?.source === 'post' && (item.category === 'housing' || item.category === 'used')) return { kind: `${item.category}_pin`, targetId: item.sourceId, cityId: item.cityId } satisfies Pin;
+  return null;
+}
+
 let placeMapRequestId = 0;
 export function placeMapRoute(place: Pick<CityPlace, 'id' | 'cityId' | 'glingVisited'>) {
   return { pathname: '/map' as const, params: { cityId: place.cityId, placeId: place.id, category: place.glingVisited ? 'visited' : 'top25',
