@@ -34,6 +34,8 @@ function describe(error: unknown): { message: string; stack: string | null } {
 
 export function reportError(error: unknown, screen?: string) {
   try {
+    // Development bundles (Metro, simulators) would fill the real crash list with half-edited code.
+    if (__DEV__) return;
     const { message, stack } = describe(error);
     if (!message) return;
     const key = `${message}|${stack?.split('\n')[1] ?? ''}`;

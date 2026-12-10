@@ -13,6 +13,7 @@ function loadModule(calls, platform = 'ios', options = {}) {
   const productCalls = [];
   const box = { exports: {} };
   const sandbox = {
+    __DEV__: options.dev ?? false,
     exports: box.exports, module: box, globalThis: {
       ErrorUtils: {
         getGlobalHandler: () => handlers.previous,
@@ -48,6 +49,14 @@ test('오류를 앱 버전과 화면과 함께 보낸다', () => {
   assert.equal(args.p_screen, 'feed');
   assert.equal(args.p_platform, 'ios');
   assert.equal(args.p_app_version, '1.2.2(64)');
+});
+
+test('개발용 번들의 오류는 실제 오류 목록에 보내지 않는다', () => {
+  const calls = [];
+  const { module, productCalls } = loadModule(calls, 'ios', { dev: true });
+  module.reportError(new Error('half-edited screen'), 'feed');
+  assert.equal(calls.length, 0);
+  assert.equal(productCalls.length, 0);
 });
 
 test('같은 오류가 반복돼도 한 번만 보낸다', () => {
