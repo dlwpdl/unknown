@@ -36,7 +36,7 @@ export function AdminMeetupsView({ refreshSignal, onUser, localPreview = false }
     const generation = ++revision.current;
     const request = localPreview ? Promise.resolve({ rows: [], profiles: [], total: 0 }) : loadAdminMeetups(supabase, filters);
     void request.then(page => { if (generation === revision.current) setResponse({ key, page, error: null }); })
-      .catch(() => { if (generation === revision.current) setResponse({ key, page: null, error: '모임을 불러오지 못했습니다. 관리자 권한과 연결을 확인해주세요.' }); })
+      .catch(() => { if (generation === revision.current) setResponse({ key, page: null, error: '모임을 불러오지 못했어요. 관리자 권한과 연결을 확인해 주세요.' }); })
       .finally(() => { if (generation === revision.current) setMoreBusy(false); });
     return () => { revision.current = generation + 1; };
   }, [filters, refreshSignal, retry, key, localPreview]);

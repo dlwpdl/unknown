@@ -7,6 +7,7 @@ import { toQR } from 'toqr';
 import { MeetupInvite } from './meetup-invite';
 import { SharedPostArticle } from './shared-post-article';
 import { useReaderAnalytics } from './analytics';
+import { appStoreUrl } from './app-store-choices';
 import { ControlMetrics, Typography } from '@/constants/design-system';
 import { Spacing } from '@/constants/theme';
 import { useContentVisibility } from '@/hooks/use-content-visibility';
@@ -26,8 +27,8 @@ import { supabase } from '@/lib/supabase';
 import type { Post } from '@/lib/types';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-// The Play referrer names this landing; App Store campaign links need a provider token we don't have yet.
-const stores = { ios: 'https://apps.apple.com/ca/app/id6809273242', android: 'https://play.google.com/store/apps/details?id=com.dlwpdl.gling&referrer=utm_source%3Dweb%26utm_campaign%3Dshared-post' };
+// Visitors here came through a shared post, so both stores count the install as 'share', a source the app already knows.
+const stores = { ios: appStoreUrl('share'), android: 'https://play.google.com/store/apps/details?id=com.dlwpdl.gling&referrer=utm_source%3Dshare%26utm_campaign%3Dshared-post' };
 type Status = 'loading' | 'ready' | 'error' | 'unavailable';
 function subscribeLocation(onChange: () => void) {
   window.addEventListener('popstate', onChange);
@@ -139,7 +140,7 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
   }
   const meetupInvitation = invite && ready && (preview?.kind === 'meetup' || !!post?.room);
   const description = meetupInvitation
-    ? ko ? '로그인하거나 가입해 모임을 살펴보세요. 모임 참여는 앱에서 이어가요.' : 'Sign in or sign up to explore this meetup. Continue in the app to join.'
+    ? ko ? '로그인하거나 가입하면 모임을 자세히 볼 수 있어요. 참여는 앱에서 해요.' : 'Sign in or sign up to explore this meetup. Continue in the app to join.'
     : ko ? '로그인하거나 가입하면 웹에서 전체 글을 읽을 수 있어요.' : 'Sign in or sign up to read the full post on the web.';
   const title = authenticated ? post?.title : preview?.title;
   const cityId = CITIES.find(item => item.name === preview?.city)?.id ?? null;
@@ -185,15 +186,15 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
             <h1>{status === 'loading' ? ko ? '공유한 글을 확인하고 있어요' : 'Loading the shared preview' : !id ? ko ? '공유 링크를 확인해 주세요' : 'Check the shared link'
               : status === 'error' ? ko ? '글을 불러오지 못했어요' : 'Couldn’t load the post' : ko ? '지금은 이 글을 볼 수 없어요' : 'This post is unavailable'}</h1>
             <p>{status === 'loading' ? ko ? '잠시만 기다려 주세요.' : 'Just a moment.' : !id ? ko ? '글 주소가 올바르지 않아요. 공유받은 링크를 다시 열어 주세요.' : 'This link doesn’t look right. Open the original shared link again.'
-              : authenticated ? ko ? '삭제되었거나 열람할 수 없는 글이에요.' : 'This post was removed or isn’t available to you.' : ko ? '삭제되었거나 열람할 수 없는 글일 수 있어요. 로그인한 뒤 확인해 주세요.' : 'Sign in to check access. Removed or inaccessible posts stay unavailable.'}</p>
+              : authenticated ? ko ? '삭제됐거나 볼 수 없는 글이에요.' : 'This post was removed or isn’t available to you.' : ko ? '삭제됐거나 볼 수 없는 글일 수 있어요. 로그인한 뒤 확인해 주세요.' : 'Sign in to check access. Removed or inaccessible posts stay unavailable.'}</p>
             {status === 'error' && <button type="button" data-analytics="shared.web.retry" className="shared-secondary" onClick={() => { play('selection'); onRetry(); }}>{ko ? '다시 시도' : 'Try again'}</button>}
           </section>}
-        {id && !authenticated && <section className="shared-login"><h2>{meetupInvitation ? ko ? '이 모임에 함께하고 싶나요?' : 'Want to join this meetup?' : ko ? '이어서 읽어보세요' : 'Keep reading'}</h2><p>{description}</p>
+        {id && !authenticated && <section className="shared-login"><h2>{meetupInvitation ? ko ? '이 모임, 같이 갈래요?' : 'Want to join this meetup?' : ko ? '이어서 읽어보세요' : 'Keep reading'}</h2><p>{description}</p>
           <button type="button" data-analytics="shared.web.login" className="shared-primary" disabled={authPending} onClick={onLogin}>{authPending ? ko ? '로그인 정보를 확인하고 있어요…' : 'Checking sign-in…' : meetupInvitation ? ko ? '로그인·가입하고 이어가기' : 'Sign in or sign up to continue' : ko ? '로그인·가입하고 읽기' : 'Sign in or sign up to read'}</button>
           {!!loginError && <p role="alert">{loginError}</p>}</section>}
       </div>
       {id && <aside className="shared-handoff" aria-label={ko ? '앱에서 대화하기' : 'Chat in the app'}>
-        <h2>{ko ? '앱에서 대화하기' : 'Chat in the Gling app'}</h2><p>{ko ? '대화, 댓글 작성과 모임 참여는 글링 앱에서 이용해 주세요.' : 'Use the Gling app for conversations, comments and joining meetups.'}</p>
+        <h2>{ko ? '앱에서 대화하기' : 'Chat in the Gling app'}</h2><p>{ko ? '대화, 댓글, 모임 참여는 글링 앱에서 할 수 있어요.' : 'Use the Gling app for conversations, comments and joining meetups.'}</p>
         <a className="shared-secondary shared-open-app" data-analytics="shared.web.open_app" href={appUrl!} onClick={() => play('selection')}>{ko ? '앱에서 이 글 열기' : 'Open this post in the app'} <span aria-hidden="true">↗</span></a>
         <p className="shared-support">{ko ? '앱이 설치되어 있어야 열 수 있어요. 카카오톡·Threads 안에서 열리지 않으면 Safari 또는 Chrome으로 이 링크를 열어 주세요.' : 'You’ll need the Gling app. If this in-app browser won’t open it, open the link in Safari or Chrome.'}</p>
         <div className="shared-install"><h2>{ko ? '아직 앱이 없나요?' : 'Need the app?'}</h2><p>{ko ? '휴대폰의 스토어를 선택해 주세요.' : 'Choose your phone’s store.'}</p>

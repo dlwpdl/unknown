@@ -113,7 +113,7 @@ export function ConversationThread({ detail, loading, error, loadingMessages, na
   const back = narrow ? <View style={{ padding: 12 }}><ConversationButton testID="conversation-back" label="대화 목록으로 돌아가기" onPress={onBack} /></View> : null;
   if (loading) return <View style={styles.thread}>{back}<ConversationState testID="conversation-thread-loading" loading title="대화를 불러오는 중이에요." /></View>;
   if (!detail) return <View style={styles.thread}>{back}<ConversationState title={error ? '대화를 열 수 없어요.' : '대화를 선택해 주세요.'}
-    body={error || '참여자와 위험 신호를 보고 목록에서 대화를 선택하세요.'} action={error ? '대화 다시 불러오기' : undefined} onAction={onRetry} /></View>;
+    body={error || '참여자와 위험 신호를 보고 목록에서 대화를 골라 주세요.'} action={error ? '대화 다시 불러오기' : undefined} onAction={onRetry} /></View>;
   const room = detail.conversation;
   const participant = new Map(room.participants.map((person) => [person.id, person]));
   // First listed signal per message names the red line; reversed so the earliest entry wins.

@@ -21,13 +21,14 @@ export function PersonalInfoFields({ value, onChange, disabled = false, showCons
   const theme = useTheme(), clay = useClay();
   const { play } = useInteractionFeedback();
   const [touched, setTouched] = useState(false);
+  const [choseNone, setChoseNone] = useState(false);
   const error = validatePersonalInfo(value.fullName, value.dateOfBirth, value.gender);
   const age = !error && value.dateOfBirth ? ageOnDate(value.dateOfBirth) : null;
   const toggleConsent = () => { if (!disabled) { play('selection'); onChange({ ...value, accepted: !value.accepted }); } };
   return <View style={styles.section}>
     <ThemedText type="smallBold" accessibilityRole="header" aria-level={2}>{tr("비공개 계정 정보 · 선택")}</ThemedText>
     {/* The consent notice below says the same and more, so the short version shows only without it (QA A-set-08). */}
-    {!showConsent && <ThemedText type="small" themeColor="textSecondary">{tr("생년월일은 모임의 권장 연령대 안내에 사용해요. 이름은 비공개 계정 확인용이에요. 입력하지 않아도 가입하거나 모임에 신청할 수 있어요.")}</ThemedText>}
+    {!showConsent && <ThemedText type="small" themeColor="textSecondary">{tr("생년월일은 모임마다 권장 나이대를 알려 드릴 때 써요. 이름은 계정 확인에 쓰고 공개하지 않아요. 안 적어도 가입하고 모임에 신청할 수 있어요.")}</ThemedText>}
     <View style={styles.field}>
       <ThemedText type="smallBold">{tr("이름")}</ThemedText>
       <TextInput value={value.fullName} onChangeText={(fullName) => onChange({ ...value, fullName })} onBlur={() => setTouched(true)}
@@ -41,16 +42,17 @@ export function PersonalInfoFields({ value, onChange, disabled = false, showCons
         editable={!disabled} accessibilityLabel={tr("비공개 생년월일, 연도 네 자리-월 두 자리-일 두 자리")} placeholder="YYYY-MM-DD" placeholderTextColor={theme.textSecondary}
         keyboardType="number-pad" autoComplete="off" autoCorrect={false} autoCapitalize="none" maxLength={10}
         style={[styles.input, { color: theme.text, backgroundColor: theme.card, borderColor: theme.line }]} />
-      {age != null && <ThemedText type="small" themeColor="textSecondary">{tr('만 {0}세 · 본인 입력 · 미인증', age)}</ThemedText>}
+      {age != null && <ThemedText type="small" themeColor="textSecondary">{tr('만 {0}세 · 직접 입력 · 확인 안 됨', age)}</ThemedText>}
     </View>
     {touched && error && <ThemedText type="small" accessibilityRole="alert" style={{ color: theme.danger }}>{tr(error)}</ThemedText>}
     <View style={styles.field}>
       <ThemedText type="smallBold">{tr("성별 · 선택")}</ThemedText>
       <View accessibilityRole="radiogroup" accessibilityLabel={tr("성별")} style={styles.genderRow}>
         {GENDER_OPTIONS.map((option) => {
-          const selected = value.gender === option.value;
+          // 빈 값은 '안 고름'과 '선택 안 함'이 같은 값이라, '선택 안 함'은 이번에 직접 눌렀을 때만 채운다(QA dz-gender-chip).
+          const selected = option.value ? value.gender === option.value : choseNone && !value.gender;
           return <Pressable lens key={option.value || 'none'} analyticsId={`components_personal-info-fields.pressable.gender-${option.value || 'none'}`}
-            disabled={disabled} onPress={() => { play('selection'); onChange({ ...value, gender: option.value }); }} accessibilityRole="radio" aria-checked={selected}
+            disabled={disabled} onPress={() => { play('selection'); setChoseNone(!option.value); onChange({ ...value, gender: option.value }); }} accessibilityRole="radio" aria-checked={selected}
             accessibilityState={{ checked: selected, disabled }}
             style={({ pressed }) => [styles.genderOption, clay ? styles.genderClay : { borderColor: selected ? theme.accent : theme.line, backgroundColor: theme.card }, { opacity: disabled ? 0.55 : pressed ? 0.7 : 1 }]}>
             {clay && <ClayPillFill kind={selected ? 'on' : 'white'} />}

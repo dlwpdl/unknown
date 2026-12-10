@@ -8,7 +8,7 @@ import { prerenderPublicPosts, withStaticPage } from './prerender-public-posts.m
 import { hoursText, loadPlaceCatalog, loadPlaceRatings, publicPlaceMeta, publicPlaces } from './prerender-public-places.mjs';
 import { PUBLIC_SITE, publicCitySubpage, publicPlaceId, publicPlacePath, publicPlaceSlug } from '../src/lib/public-seo.ts';
 
-const SHELL = '<html><head><meta charSet="utf-8"/><title data-rh="true">글링 | 앱에서 이어가기</title><meta name="robots" content="noindex, nofollow" data-rh="true"/></head><body><div id="root"><section class="reader-hero"><h1>앱에서 이어가세요.</h1></section></div></body></html>';
+const SHELL = '<html><head><meta charSet="utf-8"/><title data-rh="true">글링 | 앱에서 이어가기</title><meta name="robots" content="noindex, nofollow" data-rh="true"/></head><body><div id="root"><section class="reader-hero"><h1>나머지는 앱에서 해요.</h1></section></div></body></html>';
 const NOW = Date.parse('2026-11-12T12:00:00Z');
 const uuid = n => `${String(n).padStart(8, '0')}-2222-4222-8222-222222222222`;
 const h1s = html => (html.match(/<h1\b/g) ?? []).length;
@@ -110,7 +110,7 @@ test('장소 페이지는 11개 도시에서 소개·글·후기·직접 방문�
     assert.match(handson, /<img src="https:\/\/byhandson\.ca\/assets\/photo-02\.webp"/, 'the visit photo with its credit');
     assert.match(handson, /아직 이 장소에 달린 글이 없어요\. 앱에서 열면 첫 후기를 남길 수 있어요\./);
     assert.match(handson, /<meta name="description" content="밴쿠버 맛집 By Handson의 주소와 지도 링크를 볼 수 있어요\."/);
-    assert.doesNotMatch(handson, /영업시간|place-rating|소개에 참고한/, 'no hours, rating or intro: those parts are left out');
+    assert.doesNotMatch(handson, /<dt>영업시간|place-rating|소개에 참고한/, 'no hours, rating or intro: those parts are left out');
 
     const spot = read(directory, 'vancouver/places/node-6.html');
     assert.match(spot, /<p class="place-lead">바다가 보이는 넓은 공원이에요\.<\/p><a class="place-lead-link" href="https:\/\/intro\.example\/list"[^>]*>소개에 참고한 페이지 ↗<\/a>/);

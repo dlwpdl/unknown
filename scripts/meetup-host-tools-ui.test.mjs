@@ -112,7 +112,7 @@ test('template preview is explicit and question-only apply preserves title/body'
   button(ui, '질문 모음').props.onPress(); await ui.flush();
   assert.equal(applied.length, 0);
   assert.match(text(ui.tree), /적용 전 미리보기/);
-  button(ui, '이 초안 적용').props.onPress(); await ui.flush();
+  button(ui, '이 템플릿 적용').props.onPress(); await ui.flush();
   assert.deepEqual(applied, [{ ...draft, applicationQuestion: '처음 오시나요?' }]);
   assert.equal(ui.calls.filter(([name]) => name === 'get_meetup_templates').length, 2, 'apply rechecks current server entitlement');
   assert.ok(ui.feedback.includes('success'));
@@ -123,7 +123,7 @@ test('template application rechecks expiry and preserves edits made during that 
   await ui.flush(); button(ui, '질문 모음').props.onPress(); await ui.flush();
   let resolve;
   ui.ctx.rpc = async () => new Promise(done => { resolve = done; });
-  button(ui, '이 초안 적용').props.onPress();
+  button(ui, '이 템플릿 적용').props.onPress();
   ui.update({ draft: { ...draft, body: '기다리는 동안 수정했어요' } }); await ui.flush();
   resolve({ data: { canUse: true, templates: [template] } }); await ui.flush();
   assert.equal(applied.length, 0);
@@ -144,7 +144,7 @@ test('template deletion requires explicit destructive confirmation', async () =>
 test('parent rejection keeps template preview open and never reports an applied draft', async () => {
   const ui = mount('meetup-template-picker', 'MeetupTemplatePicker', { draft, onApply: () => false });
   await ui.flush(); button(ui, '질문 모음').props.onPress(); await ui.flush();
-  button(ui, '이 초안 적용').props.onPress(); await ui.flush();
+  button(ui, '이 템플릿 적용').props.onPress(); await ui.flush();
   assert.doesNotMatch(text(ui.tree), /초안에 적용했어요/);
   assert.match(text(ui.tree), /적용 전 미리보기/);
   assert.equal(ui.feedback.includes('success'), false);
@@ -239,7 +239,7 @@ test('owner names come only from scoped roster and metric failures never show in
       : { error: { message: 'PREMIUM_REQUIRED' } } });
   await ui.flush();
   assert.match(text(ui.tree), /모임 전용 이름 초대/);
-  assert.match(text(ui.tree), /수치를 추정하지 않아요/);
+  assert.match(text(ui.tree), /짐작한 숫자는 보여 주지 않아요/);
   assert.doesNotMatch(text(ui.tree), /신청(?:자|한 사람) 0명/);
   assert.doesNotMatch(text(ui.tree), /상태를 확인하지 못했어요/, 'a metric failure shows only its own message');
   assert.equal(ui.calls.some(([name]) => /application|public_user/.test(name)), false);

@@ -214,7 +214,7 @@ test('답글 UI는 좋아요·신고·초안·페이지를 보존하고 계정 �
   const settle = async () => { await new Promise(resolve => setImmediate(resolve)); render(); };
 
   render(); await settle();
-  const share = byLabel('게시물 링크 공유');
+  const share = byLabel('글 링크 공유');
   assert.ok(share, 'sharing is visible in the fixed detail header before scrolling');
   share.props.onPress(); render();
   const sheet = nodes(tree).find(node => node.type === 'PostShareSheet');

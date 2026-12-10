@@ -6,14 +6,16 @@ export type ServiceMid = Label & { subs: Label[] };
 export type ServicePriceType = 'fixed' | 'from' | 'range' | 'hourly';
 export type ServicePrice = {
   item: string; itemKo?: string; sub?: string; price: number; max?: number; type: ServicePriceType; unit: string;
-  tax?: 'included' | 'extra'; source?: 'post'; sourceUrl: string; observedAt: string;
+  tax?: 'included' | 'extra'; source?: 'post' | 'receipt'; sourceUrl: string; observedAt: string;
+  // A receipt price: the page price it replaced, shown beside it.
+  was?: { price: number; observedAt: string };
   /** The business only lists a two-week rate: `price` is that rate × 26 ÷ 12 so it compares per month (owner 2026-12-08). */
   biweekly?: number;
   /** The year of a seasonal price (a Christmas market's 2026 ticket), kept next year so the screen can show last year's value. */
   season?: number;
 };
 export type CityService = {
-  id: string; name: string; mid: string; subs: string[]; address?: string; area?: string; website?: string; bookingUrl?: string;
+  id: string; name: string; mid: string; subs: string[]; address?: string; lat?: number; lng?: number; area?: string; website?: string; bookingUrl?: string;
   korean?: true; chain?: true; quoteOnly?: true; checkedAt: string; prices: ServicePrice[];
   /** Admission rows only (owner 2026-12-09): the market's run, its opening hours and the times it is free. */
   dates?: { from: string; until: string }; hours?: string; freeTimes?: string;
@@ -99,7 +101,7 @@ export function readCityServices(value: unknown): CityService[] {
     seen.add(s.id);
     result.push({
       id: s.id, name: s.name, mid: s.mid as string, subs, checkedAt: s.checkedAt, prices,
-      ...(text(s.address, 300) ? { address: s.address } : {}), ...(text(s.area, 300) ? { area: s.area } : {}),
+      ...(text(s.address, 300) ? { address: s.address } : {}), ...(Number.isFinite(s.lat) && Number.isFinite(s.lng) ? { lat: s.lat as number, lng: s.lng as number } : {}), ...(text(s.area, 300) ? { area: s.area } : {}),
       ...(link(s.website) ? { website: s.website } : {}), ...(link(s.bookingUrl) ? { bookingUrl: s.bookingUrl } : {}),
       ...(free && dates && day(dates.from) && day(dates.until) ? { dates: { from: dates.from as string, until: dates.until as string } } : {}),
       ...(free && text(s.hours, 600) ? { hours: s.hours as string } : {}), ...(free && text(s.freeTimes, 600) ? { freeTimes: s.freeTimes as string } : {}),
@@ -115,7 +117,7 @@ export const isStale = (price: ServicePrice, now: number) => now - Date.parse(pr
 /** A price compares only with the same item in the same unit (never 1회 with 시간당). */
 export const itemKey = (price: ServicePrice) => `${price.itemKo ?? price.item}\u0000${price.unit}`;
 // shortcut: a business in several subs whose prices carry no `sub` shows all of them under each; tag `sub` at collection when that gets noisy.
-const pricesIn = (service: CityService, sub: string) => service.prices.filter(price => !price.sub || price.sub === sub);
+export const pricesIn = (service: CityService, sub: string) => service.prices.filter(price => !price.sub || price.sub === sub);
 /** The cheapest of an item's prices from the newest season (a kept last-year price never stands in for this year's). */
 export const bestPrice = (prices: ServicePrice[]) => [...prices].sort((a, b) => (b.season ?? 0) - (a.season ?? 0) || a.price - b.price)[0];
 /** The same item's price one season earlier, when the business has it; a new season shows last year's value under the price. */
@@ -146,11 +148,11 @@ export function serviceItems(services: CityService[], sub: string): ServiceItem[
   return [...items.values()].sort((a, b) => b.shops - a.shops || a.label.localeCompare(b.label)).map(({ ids: _ids, ...item }) => item);
 }
 
-export type ServiceSort = 'price' | 'recommended';
+export type ServiceSort = 'price' | 'recommended' | 'near';
 export type ServiceRow = { service: CityService; price: ServicePrice; stale: boolean };
 export type ServiceComparison = { priced: ServiceRow[]; quotes: CityService[]; none: CityService[]; low?: number; median?: number; high?: number };
 /** One item's prices across the businesses of a sub, plus those that ask for a quote or do not list this item. */
-export function compareServices(services: CityService[], sub: string, key: string | null, sort: ServiceSort, now: number): ServiceComparison {
+export function compareServices(services: CityService[], sub: string, key: string | null, sort: ServiceSort, now: number, km?: (service: CityService) => number | null): ServiceComparison {
   const priced: ServiceRow[] = [], quotes: CityService[] = [], none: CityService[] = [];
   for (const service of servicesIn(services, sub)) {
     const match = key ? bestPrice(pricesIn(service, sub).filter(price => itemKey(price) === key)) : undefined;
@@ -164,7 +166,10 @@ export function compareServices(services: CityService[], sub: string, key: strin
   // 추천순: cheaper, a fixed price and a recent check count; no business can pay for a place (owner 2026-12-07 "광고 없음").
   const score = (row: ServiceRow) => 0.6 * (high && low !== undefined && high > low ? (high - row.price.price) / (high - low) : 1)
     + 0.25 * Number(row.price.type === 'fixed') + 0.15 * Math.max(0, 1 - (now - Date.parse(row.price.observedAt)) / (STALE_DAYS * 86_400_000));
-  priced.sort((a, b) => Number(a.stale) - Number(b.stale) || (sort === 'price' ? byPrice(a, b) : score(b) - score(a) || byPrice(a, b)));
+  // 가까운 순: nearest first, a business without coordinates (visit-only) last; the old order breaks ties.
+  const far = (service: CityService) => km?.(service) ?? Infinity;
+  priced.sort((a, b) => Number(a.stale) - Number(b.stale) || (sort === 'near' ? far(a.service) - far(b.service) || byPrice(a, b) : sort === 'price' ? byPrice(a, b) : score(b) - score(a) || byPrice(a, b)));
+  if (sort === 'near') { quotes.sort((a, b) => far(a) - far(b)); none.sort((a, b) => far(a) - far(b)); }
   const median = fresh.length ? (fresh.length % 2 ? fresh[(fresh.length - 1) / 2] : (fresh[fresh.length / 2 - 1] + fresh[fresh.length / 2]) / 2) : undefined;
   return { priced, quotes, none, low, median, high };
 }
@@ -189,4 +194,34 @@ export function priceLabel(price: ServicePrice, free = '무료') {
   if (price.price === 0) return free;
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
   return (price.biweekly ? '≈' : '') + dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
+}
+
+/** A member's receipt price (20261208120000_service_price_reports.sql). Only `approved` ones reach the compare. */
+export type ServiceReceipt = {
+  id: string; serviceId: string; sub: string; item: string; unit: string; price: number; tax: 'included' | 'extra'; paidOn: string;
+  status: 'pending' | 'approved' | 'rejected'; mine: boolean; note?: string;
+};
+/** Approved receipts replace the same item's older page price of that business; a page price checked after the receipt date wins. */
+export function withReceiptPrices(services: CityService[], receipts: ServiceReceipt[]): CityService[] {
+  const approved = receipts.filter(r => r.status === 'approved').sort((a, b) => b.paidOn.localeCompare(a.paidOn));
+  if (!approved.length) return services;
+  return services.map(service => {
+    let prices = service.prices;
+    const done = new Set<string>();
+    for (const r of approved) {
+      const key = `${r.item}\u0000${r.unit}`;
+      if (r.serviceId !== service.id || !service.subs.includes(r.sub) || done.has(r.sub + key)) continue;
+      done.add(r.sub + key);
+      const same = (price: ServicePrice) => itemKey(price) === key && (!price.sub || price.sub === r.sub);
+      const page = prices.filter(same).sort((a, b) => a.price - b.price);
+      if (page.some(price => price.source !== 'receipt' && price.observedAt.slice(0, 10) > r.paidOn)) continue;
+      const was = page.find(price => price.source !== 'receipt');
+      prices = [...prices.filter(price => !same(price)), {
+        item: was?.item ?? r.item, ...(was?.itemKo ? { itemKo: was.itemKo } : {}), ...(was ? was.sub ? { sub: was.sub } : {} : { sub: r.sub }),
+        price: r.price, type: 'fixed', unit: r.unit, tax: r.tax, source: 'receipt', sourceUrl: '', observedAt: r.paidOn,
+        ...(was ? { was: { price: was.price, observedAt: was.observedAt } } : {}),
+      }];
+    }
+    return prices === service.prices ? service : { ...service, prices };
+  });
 }

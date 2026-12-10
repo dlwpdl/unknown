@@ -111,7 +111,7 @@ export function AdminScreen() {
     const ids = [...new Set(Array.isArray(reportId) ? reportId : [reportId])];
     if (!ids.length) return [];
     const labels = { dismissed: '기각', warned: '경고', blocked: '계정 정지', hidden: '콘텐츠 전체 숨김' };
-    const message = action === 'hidden' ? '콘텐츠의 일반 사용자 노출을 중단합니다. 원본과 운영 기록은 보존합니다.' : action === 'blocked' ? '즉시 새 활동이 제한되고 신고별로 사용자에게 알림이 전송됩니다.' : action === 'warned' ? '신고별로 대상 계정에 경고 알림이 전송됩니다.' : '처리 결과는 운영 기록에 남습니다.';
+    const message = action === 'hidden' ? '다른 회원에게는 보이지 않게 해요. 원본과 운영 기록은 보존해요.' : action === 'blocked' ? '바로 새 활동이 막히고, 신고마다 그 회원에게 알림이 가요.' : action === 'warned' ? '신고마다 대상 계정에 경고 알림이 가요.' : '처리 결과는 운영 기록에 남습니다.';
     resolvingRef.current = true;
     setResolving(true);
     try {
@@ -195,7 +195,7 @@ export function AdminScreen() {
 
   if (isAuthLoading && isAuthed) return <CenteredState title="관리자 세션을 확인하는 중입니다." />;
   if (!isAuthed && !localPreview) {
-    return <LoginPanel reason="관리자 계정으로 로그인해주세요." onGoogle={signInGoogle} onAdminLogin={signInAdmin} loading={isAuthLoading} error={authError} />;
+    return <LoginPanel reason="관리자 계정으로 로그인해 주세요." onGoogle={signInGoogle} onAdminLogin={signInAdmin} loading={isAuthLoading} error={authError} />;
   }
   if (!isAdmin && !localPreview) {
     return <CenteredState title="관리자 권한이 없습니다." body="현재 계정에는 admin 역할이 지정되지 않았습니다." action="다른 계정으로 로그인" onAction={() => void signOut()} />;

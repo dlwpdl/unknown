@@ -12,6 +12,17 @@ export function discoveryDistanceKm(item: Pick<DiscoveryItem, 'latitude' | 'long
   return 6371*2*Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
+/**
+ * The zoom that shows `origin` with its `count` nearest points around it, within 150pt of the middle on a 512px-tile map (12–16).
+ * Without a located point the city zoom (11) stays.
+ */
+export function nearbyZoom(origin: PostPin, points: readonly PostPin[], count = 3) {
+  const far = points.map(point => discoveryDistanceKm(point, origin)).filter((km): km is number => km !== null).sort((a, b) => a - b).slice(0, count).at(-1);
+  if (far === undefined) return 11;
+  const zoom = Math.log2(78271.517 * Math.cos(origin.latitude * Math.PI / 180) * 150 / Math.max(far * 1000, 1));
+  return Math.min(16, Math.max(12, Math.floor(zoom * 2) / 2));
+}
+
 export function sortDiscoveryItems(items: readonly DiscoveryItem[], origin: PostPin | null, order: 'near' | 'discount' | 'saves', saverCount: (item: DiscoveryItem) => number = () => 0) {
   return items.map(item => ({ item, distance: discoveryDistanceKm(item, origin) ?? Infinity, saves: order === 'saves' ? saverCount(item) : 0,
     discount: Number.isFinite(item.webshopDiscount) && item.webshopDiscount! > 0 && item.webshopDiscount! <= 100 ? item.webshopDiscount! : -Infinity }))

@@ -11,11 +11,10 @@ import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { FestivalVideo } from '@/components/festival-video';
 import { GlassSurface } from '@/components/glass-surface';
 import { RaisedActionButton } from '@/components/raised-action-button';
-import { ClayBoxFill, ClayPillFill, useClay, useClayBox } from '@/components/clay';
+import { ClayBoxFill, useClayBox } from '@/components/clay';
 import { ThemedText } from '@/components/themed-text';
 import { StateCard } from '@/components/state-card';
 import { ControlMotion } from '@/constants/design-system';
-import { Depth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { eventIntro, eventPhoto, eventVideo } from '@/lib/event-videos';
@@ -29,7 +28,7 @@ import { eventNotice, eventPriceLabel, eventTime, loadTicketmasterEvent, meetupA
 export default function EventDetailScreen() {
   const { tr, locale: appLocale } = useLanguage();
   const { id, cityId } = useLocalSearchParams<{ id: string; cityId: string }>();
-  const theme = useTheme(), clay = useClay(), clayBox = useClayBox(), router = useRouter();
+  const theme = useTheme(), clayBox = useClayBox(), router = useRouter();
   const { isAuthed, me, promptLogin } = useAuth();
   const userId = isAuthed ? me.id : null;
   const identity = useRef(userId);
@@ -104,14 +103,15 @@ export default function EventDetailScreen() {
         {/* The feed caps the introduction at 280 characters, so it shows whole instead of cut at 3 lines with no way to open it (QA I-event-04). No introduction, no section. */}
         {!!intro && <View style={styles.description}><ThemedText type="smallBold" accessibilityRole="header">{tr("행사 소개")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{intro}</ThemedText></View>}
         {/* A started, cancelled or unconfirmed event can't take a meetup: the notice above says why, and one way on replaces two greyed-out buttons. */}
-        {meetupAllowed(event) ? <><Pressable analyticsId="ticketmaster.meetup.find" accessibilityRole="button" onPress={findMeetups} style={[styles.button, clay ? styles.clayButton : [Depth.control, { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card }]]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold">{tr("함께 갈 모임 찾기")}</ThemedText></Pressable>
-        <RaisedActionButton analyticsId="ticketmaster.meetup.create" label={tr("함께 갈 모임 만들기")} onPress={create} />
+        {meetupAllowed(event) ? <><RaisedActionButton analyticsId="ticketmaster.meetup.create" label={tr("함께 갈 모임 만들기")} onPress={create} />
+        {/* 큰 버튼은 만들기 하나만. 찾기·티켓은 글자 버튼으로 낮춘다(QA dz-event-buttons). */}
+        <Pressable analyticsId="ticketmaster.meetup.find" accessibilityRole="button" onPress={findMeetups} style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor="accent">{tr("함께 갈 모임 찾기")}</ThemedText></Pressable>
         <MeetupWaiting kind="event" refId={event.id} cityId={cityId} /></>
           : <RaisedActionButton analyticsId="ticketmaster.discover" tone="secondary" label={tr("다른 행사 보기")} onPress={() => { play('selection'); router.dismissTo('/events'); }} />}
-        <Pressable analyticsId="ticketmaster.purchase" accessibilityRole="link" accessibilityState={{ disabled: !event.ticketUrl }} disabled={!event.ticketUrl} onPress={openTicket} style={({ pressed }) => [styles.button, clay ? styles.clayButton : [Depth.control, { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.card }], { opacity: !event.ticketUrl ? 0.4 : 1, }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold">{tr("티켓 확인하기")}</ThemedText></Pressable>
+        <Pressable analyticsId="ticketmaster.purchase" accessibilityRole="link" accessibilityState={{ disabled: !event.ticketUrl }} disabled={!event.ticketUrl} onPress={openTicket} style={({ pressed }) => [styles.textButton, { opacity: !event.ticketUrl ? 0.4 : pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor="accent">{tr("티켓 확인하기")}</ThemedText></Pressable>
         {!!linkError && <ThemedText accessibilityRole="alert" themeColor="accent">{tr(linkError)}</ThemedText>}
       </>}
     </ScrollView>
   </SafeAreaView></Link.AppleZoomTarget>;
 }
-const styles = StyleSheet.create({ clayCard: { backgroundColor: 'transparent', overflow: 'visible' }, root: { flex: 1 }, header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }, back: { width: 44, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600' }, scroll: { flex: 1 }, content: { padding: 22, gap: 20 }, loadingContent: { flexGrow: 1, justifyContent: 'center' }, hero: { width: '100%', aspectRatio: 16 / 9, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, heroImage: { ...StyleSheet.absoluteFill }, playVideo: { minHeight: 48, borderRadius: 24 }, videoTouch: { minHeight: 48, minWidth: 48, flexDirection: 'row', gap: 8, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' }, closeVideo: { position: 'absolute', zIndex: 2, top: 8, right: 8, width: 48, height: 48, borderRadius: 24 }, closeTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, playVideoText: { color: '#F6F3F0', fontSize: 15, fontWeight: '700' }, facts: { padding: 18, borderRadius: 16, gap: 8 }, description: { gap: 8 }, clayButton: { overflow: 'visible', paddingHorizontal: 24 }, button: { minHeight: 52, borderRadius: 16, padding: 14, alignItems: 'center', justifyContent: 'center' } });
+const styles = StyleSheet.create({ clayCard: { backgroundColor: 'transparent', overflow: 'visible' }, root: { flex: 1 }, header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }, back: { width: 44, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, lineHeight: 22, fontWeight: '600' }, scroll: { flex: 1 }, content: { padding: 22, gap: 20 }, loadingContent: { flexGrow: 1, justifyContent: 'center' }, hero: { width: '100%', aspectRatio: 16 / 9, borderRadius: 20, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, heroImage: { ...StyleSheet.absoluteFill }, playVideo: { minHeight: 48, borderRadius: 24 }, videoTouch: { minHeight: 48, minWidth: 48, flexDirection: 'row', gap: 8, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' }, closeVideo: { position: 'absolute', zIndex: 2, top: 8, right: 8, width: 48, height: 48, borderRadius: 24 }, closeTouch: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, playVideoText: { color: '#F6F3F0', fontSize: 15, fontWeight: '700' }, facts: { padding: 18, borderRadius: 16, gap: 8 }, description: { gap: 8 }, textButton: { minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' } });

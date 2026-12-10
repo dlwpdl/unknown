@@ -102,7 +102,7 @@ export function ListingFilterBar({ category, cityId, filters, onChange }: {
       : filters.minWage != null ? tr('시급 {0} 이상', formatMoney(filters.minWage)) : filters.maxWage != null ? tr('시급 {0} 이하', formatMoney(filters.maxWage)) : null,
     area: picked.length > 1 ? tr('{0} 외 {1}', picked[0], picked.length - 1) : picked[0] ?? null,
   };
-  const names: Record<FilterKey, string> = { market: tr('렌트·매매'), rooms: tr('방 구성'), price: tr('가격'), moveIn: tr('입주일'), deal: tr('팝니다·삽니다'), condition: tr('상태'),
+  const names: Record<FilterKey, string> = { market: tr('렌트·매매'), rooms: tr('방 구성'), price: tr('가격'), moveIn: tr('입주일'), deal: tr('팔아요·구해요'), condition: tr('상태'),
     jobDeal: tr('구인·구직'), jobTypes: tr('근무 형태'), wage: tr('시급'), area: tr('근무 동네') };
   const option = (key: string, label: string, selected: boolean, onPress: () => void, multi = false, spoken = label) => <SelectionChip key={key} analyticsId="listing.filter.option" selected={selected} baseColor={clay ? 'transparent' : theme.card}
     accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={spoken} accessibilityState={{ selected, checked: selected }}

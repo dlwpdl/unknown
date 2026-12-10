@@ -101,7 +101,7 @@ export function AdminSectionView({ section, data, onUser, onLoadMore, loadingMor
       {row.trustId && row.trustTarget && <AdminTrustReviewContent targetType={row.trustTarget} targetId={row.trustId} localPreview={localPreview} onUser={onUser} />}
       {!!row.userId && <Pressable accessibilityRole="button" accessibilityLabel={`${row.title} 사용자 상세 보기`}
         onPress={() => { play('selection'); onUser(row.userId!); }} style={styles.action}>
-        <ThemedText type="smallBold" style={styles.accent}>사용자 상세 보기</ThemedText>
+        <ThemedText type="smallBold" style={styles.accent}>회원 상세 보기</ThemedText>
       </Pressable>}
     </View>)}
     {section !== 'overview' && !noMore && <Pressable accessibilityRole="button" accessibilityState={{ disabled: loadingMore }}
@@ -138,7 +138,7 @@ function Errors({ localPreview }: { localPreview: boolean }) {
   };
   return <View style={styles.section}>
     <ThemedText type="title" accessibilityRole="header">앱 오류</ThemedText>
-    <ThemedText type="small" style={styles.muted}>사용자 폰에서 보고된 자바스크립트 오류입니다. 버전별 발생 횟수를 확인하세요.</ThemedText>
+    <ThemedText type="small" style={styles.muted}>사용자 폰에서 올라온 자바스크립트 오류예요. 버전별로 몇 번 났는지 확인해 주세요.</ThemedText>
     {localPreview ? <ThemedText>로컬 미리보기에는 운영 오류가 표시되지 않습니다.</ThemedText> : null}
     {!localPreview && !rows && !failed && <ActivityIndicator color={Colors.admin.accent} accessibilityLabel="오류 불러오는 중" />}
     {failed && <Pressable accessibilityRole="button" onPress={() => { play('selection'); setFailed(false); setRetry((value) => value + 1); }} style={styles.action}>

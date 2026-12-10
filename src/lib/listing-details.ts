@@ -46,7 +46,7 @@ export type ListingDetails = HousingDetails | JobsDetails | UsedDetails;
 
 // Korean source strings; English comes from ui-en through translateUi.
 export const LISTING_LABELS = {
-  housing: { rent_offer: '렌트 내놓음', rent_wanted: '렌트 구함', sale: '매매 판매', buy: '매매 구매' } satisfies Record<HousingDeal, string>,
+  housing: { rent_offer: '렌트 내놓음', rent_wanted: '렌트 구함', sale: '매매 내놓음', buy: '매매 구함' } satisfies Record<HousingDeal, string>,
   jobs: { hiring: '구인', seeking: '구직' } satisfies Record<JobDeal, string>,
   used: { sell: '팝니다', buy: '삽니다' } satisfies Record<UsedDeal, string>,
   rooms: { room: '방 한 칸', studio: '스튜디오', '1b': '1베드', '1b_den': '1+덴', '2b': '2베드', '2b2b': '2베드 2배스', '3b': '3베드 이상', basement: '베이스먼트' } satisfies Record<Room, string>,
@@ -54,7 +54,7 @@ export const LISTING_LABELS = {
   payUnit: { hour: '시급', month: '월급', year: '연봉', negotiable: '협의' } satisfies Record<PayUnit, string>,
   jobTypes: { full: '풀타임', part: '파트타임', weekend: '주말만', contract: '계약직' } satisfies Record<JobType, string>,
   apply: { chat: '글링 대화', email: '이메일', phone: '전화', visit: '직접 방문' } satisfies Record<ApplyWay, string>,
-  condition: { new: '새 것', like_new: '거의 새 것', used: '사용감 있음', parts: '고장·부품용' } satisfies Record<Condition, string>,
+  condition: { new: '새것', like_new: '거의 새것', used: '사용감 있음', parts: '고장·부품용' } satisfies Record<Condition, string>,
 };
 
 export const dealLabel = (details: Pick<ListingDetails, 'type' | 'deal'>, language: AppLanguage) =>

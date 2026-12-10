@@ -116,7 +116,7 @@ export function SavedEntryButton({ entry, kind, analyticsId, onBeen }: { entry: 
         icon: { ios: 'bookmark', android: 'bookmark_border', web: 'bookmark_border' }, onPress: () => { void entry.choose('want'); } },
       { key: 'been', analyticsId: 'save.place.been', label: ko ? '가 봤어요' : 'Been here', hint: been ? ko ? '지금 이걸로 저장돼 있어요' : 'Saved this way now' : ko ? '저장하고 바로 후기를 남겨요' : 'Save it and leave a review',
         icon: { ios: 'checkmark.circle', android: 'check_circle', web: 'check_circle' }, onPress: () => { void entry.choose('been').then(done => { if (done) onBeen?.(); }); } },
-      ...(saved ? [{ key: 'remove', analyticsId: 'save.place.remove', label: ko ? '저장 해제' : 'Unsave', danger: true,
+      ...(saved ? [{ key: 'remove', analyticsId: 'save.place.remove', label: ko ? '저장 취소' : 'Unsave', danger: true,
         icon: { ios: 'bookmark.slash', android: 'bookmark_remove', web: 'bookmark_remove' } as const, onPress: () => { void entry.choose(null); } }] : []),
     ]} />}
   </>;

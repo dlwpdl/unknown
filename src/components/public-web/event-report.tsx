@@ -27,7 +27,7 @@ type Report = {
 // owner "이거 좋다" 2026-11-03) unless marked "new"; the supervisor reviews the new ones.
 const COPY = {
   page: '크리에이터 캠페인 결과',
-  live: '실시간 동기화 · 마지막 ',
+  live: '자동으로 갱신돼요 · 마지막 ',
   // new (owner 2026-11-03 "마지막 릴스 뒤"): the report is fixed after the last visiting team's reel, not on day 30, and the fix
   // keeps the numbers of the day it is pressed, so no wording here says "day 30".
   fixed: '숫자 확정 · ',
@@ -38,7 +38,7 @@ const COPY = {
   // the panel's '영상' when every link is a reel; new: the kind otherwise (a photo or carousel post is not a video)
   summary: (guests: string, perGuest: string, posts: number, views: string, kind: string) =>
     `온 손님 ${guests}명, 손님 1명당 ${perGuest} 들었어요. ${kind === '릴스' ? '영상' : kind} ${posts}개가 ${views}번 조회됐어요.`,
-  ok: '확인값', settled: '확정', est: '추정',
+  ok: '확인한 숫자', settled: '확정', est: '추정',
   guestsQ: '몇 명 왔어요?', moneyQ: '얼마 벌었어요?', viewsQ: '몇 명이 봤어요?', whoQ: '누가 뭘 했어요?', leftQ: '뭐가 남았어요?',
   guests: '온 손님', people: (count: string) => `${count}명`, guestsHow: '가게 링크로 확인한 손님 수', guestsWait: '가게 링크가 켜지면 저절로 쌓여요',
   none: '아직 없음', storeLink: '가게 링크',
@@ -66,7 +66,7 @@ const COPY = {
   // new: names of what a business reports (private.partnership_metrics store rows)
   store: { google_searches: '구글 검색', google_directions: '구글 길찾기', google_calls: '구글 전화', ig_profile_visits: '인스타 프로필 방문',
     ig_follows: '인스타 새 팔로우', customers: '전체 손님 수', sales_cents: '전체 매출' } as Record<string, string>,
-  legend: [['ok', '확인값', '실제로 센 숫자'], ['ok', '확정', '확정한 날 숫자, 더 바뀌지 않아요'], ['est', '추정', '다른 이유도 섞일 수 있는 숫자']] as const,
+  legend: [['ok', '확인한 숫자', '실제로 센 숫자'], ['ok', '확정', '확정한 날 숫자, 더 바뀌지 않아요'], ['est', '추정', '다른 이유도 섞일 수 있는 숫자']] as const,
 };
 
 const lightWordmark = Asset.fromModule(require('../../../assets/brand/gling-night-wordmark-light.png')).uri;

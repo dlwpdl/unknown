@@ -7,7 +7,7 @@ import { Image } from 'expo-image';
 import { ClayPhoto } from '@/components/clay';
 import { SymbolView } from '@/components/symbol-view';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Alert, Animated, AppState, DeviceEventEmitter, Keyboard, LayoutAnimation, Modal, Platform, StyleSheet, UIManager, View } from 'react-native';
+import { Alert, Animated, AppState, DeviceEventEmitter, Keyboard, LayoutAnimation, Modal, Platform, ScrollView, StyleSheet, UIManager, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
@@ -288,7 +288,7 @@ export default function ChatScreen() {
       play('warning');
       const code = getCommunityActionError(failure);
       const message = code ? t.actionErrors[code] : null;
-      const title = code === 'MEETUP_JOIN_RESTRICTED' ? tr("신청자의 새 모임 참여가 제한 중이에요") : message?.title ?? t.chat.requestError, body = meetupRestrictionError(failure, appLocale) ?? getChillingError(failure);
+      const title = code === 'MEETUP_JOIN_RESTRICTED' ? tr("신청자는 지금 새 모임에 참여할 수 없어요") : message?.title ?? t.chat.requestError, body = meetupRestrictionError(failure, appLocale) ?? getChillingError(failure);
       // react-native-web's Alert.alert is a no-op.
       if (Platform.OS === 'web') globalThis.alert(`${title}\n${body}`); else Alert.alert(title, body);
       await refresh();
@@ -322,11 +322,12 @@ export default function ChatScreen() {
       ListHeaderComponent={<View style={styles.header}>
         {!asBusinessId && <ListCard><ListRow leading={<SymbolView name={{ ios: 'shield', android: 'shield', web: 'shield' }} size={IconSize.toolbar} tintColor={theme.accent} />} title={t.safety.meetTitle} detail={t.safety.meetBody} /></ListCard>}
         {/* 자리(슬롯)는 상태라 칩 안의 숫자와 한 줄 안내로만 보여준다. 큰 카드는 대화 목록을 밀어냈다. */}
-        <View style={styles.filters}>{([['all', t.chat.all],
+        {/* One scrolling line, so a longer English label never drops alone onto a second row. */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.filterLine} contentContainerStyle={styles.filters}>{([['all', t.chat.all],
           // 관리자에게는 자리 한도가 적용되지 않으므로 숫자 대신 제한 없음을 알린다.
           ['group', auth.isAdmin ? tr("{0} 제한 없음", (t.chat.groups)) : meetupSlots ? tr('모임 {0}/{1}', String(meetupSlots.active), String(meetupSlots.limit)) : t.chat.groups],
           ['direct', t.chat.direct],
-          ['requests', `${t.chat.requestTab} ${pendingCount}${moreRequests ? '+' : ''}`]] as const).filter(([key]) => !asBusinessId || key === 'all' || key === 'direct').map(([key, label]) => <SelectionChip analyticsId="app_tabs_chat.pressable.2" key={key} label={label} selected={filter === key} onPress={() => { play('selection'); if (key !== filter) { animateList(); setLoading(true); setFilter(key); } }} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} />)}</View>
+          ['requests', `${t.chat.requestTab} ${pendingCount}${moreRequests ? '+' : ''}`]] as const).filter(([key]) => !asBusinessId || key === 'all' || key === 'direct').map(([key, label]) => <SelectionChip analyticsId="app_tabs_chat.pressable.2" key={key} label={label} selected={filter === key} onPress={() => { play('selection'); if (key !== filter) { animateList(); setLoading(true); setFilter(key); } }} accessibilityRole="tab" accessibilityState={{ selected: filter === key }} />)}</ScrollView>
         {filter === 'requests' && <>
           {requests.length > 0 && <View><SectionLabel>{t.chat.requestsTitle}</SectionLabel><ListCard>{requests.map((request) => {
             const name = request.requester?.nickname || t.chat.member, summary = [request.post?.title, tr("승인 대기")].filter(Boolean).join(' · ');
@@ -341,7 +342,7 @@ export default function ChatScreen() {
               <View style={styles.requestBody}>
                 <ThemedText type="small" themeColor="textSecondary">{request.message || t.chat.requestMessageEmpty}</ThemedText>
                 {languageCounts}
-                {approving && <><ThemedText type="small" themeColor="textSecondary">{tr("승인하면 신청자의 모임 자리 1개를 사용하고 모임 대화에 참여해요. 기존 멤버의 자리는 추가로 사용하지 않아요.")}</ThemedText>
+                {approving && <><ThemedText type="small" themeColor="textSecondary">{tr("승인하면 신청자가 모임 자리 1개를 쓰고 모임 대화에 들어와요. 기존 멤버 자리는 더 쓰지 않아요.")}</ThemedText>
                   <MeetupHistoryChoice value={shareHistory} onChange={setShareHistory} disabled={requestBusy !== null} /></>}
                 <View style={styles.requestActions}>
                   <RaisedActionButton compact tone="secondary" analyticsId="app_tabs_chat.pressable.5" onPress={() => confirmReject(request)} disabled={requestBusy !== null} label={t.chat.reject} />
@@ -422,7 +423,7 @@ const styles = StyleSheet.create({
   heading: { flex: 1, fontSize: 22, lineHeight: 30, fontWeight: 700, paddingVertical: Spacing.two },
   refreshAction: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   refreshGlass: { borderRadius: 22 },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  filterLine: { marginHorizontal: -Spacing.three }, filters: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
   requestBody: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.three, gap: Spacing.two },
   requestActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: Spacing.two },
   room: { minHeight: 76, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: Spacing.two, paddingHorizontal: Spacing.one, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: Spacing.three },

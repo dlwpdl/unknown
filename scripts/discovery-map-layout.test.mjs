@@ -79,10 +79,10 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
   const exports = {};
   const code = ts.transpileModule(source + '\nexports.CityMap = CityMap; exports.DiscoveryCard = DiscoveryCard; exports.GlingVisitedBadge = GlingVisitedBadge;', { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   vm.runInNewContext(code, { exports, Date, AbortController, setTimeout, clearTimeout, require: name => { if (name.startsWith('@/assets/')) return name; assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } });
-  return { render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
+  return { render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose, slot: { set() {} } }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
 }
 
-test('생활 서비스 opens price comparison in the sheet, hides pins and turns off with 전체', () => {
+test('생활 서비스 opens its kinds with none picked, then a service brings prices and turns off with 전체', () => {
   const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['hair'], prices: [] };
   const view = mount({ services: [service] }); let tree = view.render();
   const chip = () => control(tree, '생활 서비스');
@@ -91,9 +91,14 @@ test('생활 서비스 opens price comparison in the sheet, hides pins and turns
   chip().props.onPress(); tree = view.render();
   assert.equal(chip().props.accessibilityState.selected, true);
   assert.equal(control(tree, '전체').props.accessibilityState.selected, false);
+  // Owner 2026-12-09: nothing is picked for the member; the kinds come first and no pins show yet.
+  const refine = () => nodes(tree).find(node => node.type === 'ServiceRefineChips');
+  assert.equal(refine().props.sub, null);
+  assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
+  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 0);
+  refine().props.onSub('hair'); tree = view.render();
+  assert.equal(refine().props.sub, 'hair');
   assert.ok(nodes(tree).some(node => node.type === 'ServiceCompare'));
-  assert.ok(nodes(tree).some(node => node.type === 'ServiceRefineChips'));
-  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 0, 'pins step aside while prices are compared');
   control(tree, '전체').props.onPress(); tree = view.render();
   assert.equal(chip().props.accessibilityState.selected, false);
   assert.ok(!nodes(tree).some(node => node.type === 'ServiceCompare'));
@@ -277,7 +282,7 @@ test('QA C18-1: on a short map the open card stops so its toggle row clears the 
   const place = { id: 'osm:node:100', cityId: 'vancouver', name: 'Fixture place', category: 'cafe', address: 'Fixture address', latitude: 49.29, longitude: -123.13, sourceUrl: 'https://www.openstreetmap.org/node/100' };
   const view = mount({ places: [place] });
   let tree = view.render();
-  const content = nodes(tree).find(node => children(node).includes(nodes(tree).find(item => item.type === 'DiscoveryMap')));
+  const portal = nodes(tree).find(node => children(node).includes(nodes(tree).find(item => item.type === 'DiscoveryMap'))), content = nodes(tree).find(node => children(node).includes(portal));
   content.props.onLayout({ nativeEvent: { layout: { height: 433 } } });
   nodes(tree).find(node => node.props?.testID === 'map-filter-overlay').props.onLayout({ nativeEvent: { layout: { height: 75 } } }); tree = view.render();
   const map = nodes(tree).find(node => node.type === 'DiscoveryMap');
@@ -348,7 +353,8 @@ test('map categories float over the map and list categories keep normal flow', (
     assert.equal(overlay.props.pointerEvents, 'box-none');
     assert.equal(overlay.props.style.position, 'absolute');
     assert.equal(overlay.props.style.backgroundColor, undefined);
-    assert.ok(nodes(tree).some(node => children(node).includes(map) && children(node).includes(overlay)));
+    const portal = nodes(tree).find(node => children(node).includes(map));
+    assert.ok(nodes(tree).some(node => children(node).includes(portal) && children(node).includes(overlay)));
     const fade = children(overlay)[0];
     assert.equal(fade.props.pointerEvents, 'none', 'the fade behind the chips never takes a tap');
     assert.match(Object.assign({}, ...fade.props.style).backgroundImage, /^linear-gradient\(to bottom, .*00 100%\)$/, 'it fades out toward the map');

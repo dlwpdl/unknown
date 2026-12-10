@@ -155,6 +155,8 @@ function readerMarkup(path, { mounted = false, search = '', directPost = false, 
     '@/lib/contact': { CONTACT_EMAIL },
     './static-slot': { adoptStatic: () => () => {}, revealStatic() {} }, './metadata': { publicHomeSchema: { '@type': 'WebSite' } },
     '@/lib/public-web-client': { publicWebClient: {} },
+    '@/lib/hashtags': { hasAdLabel: () => false },
+    './city-stories-credits.json': JSON.parse(readFileSync(new URL('../src/components/public-web/city-stories-credits.json', import.meta.url), 'utf8')),
     './analytics': { useReaderAnalytics() {} },
   };
   function load(file) {
@@ -169,16 +171,17 @@ function readerMarkup(path, { mounted = false, search = '', directPost = false, 
   modules['./shared-post-article'] = article;
   modules['./public-header'] = load('../src/components/public-web/public-header.tsx');
   modules['./meetup-list'] = load('../src/components/public-web/meetup-list.tsx');
+  modules['./app-store-choices'] = load('../src/components/public-web/app-store-choices.tsx');
   const landing = load('../src/components/public-web/shared-post-landing.tsx');
   modules['./shared-post-landing'] = { __esModule: true, default: landing.default };
-  modules['./app-store-choices'] = load('../src/components/public-web/app-store-choices.tsx');
+  modules['./city-stories-home'] = { __esModule: true, default: load('../src/components/public-web/city-stories-home.tsx').default };
   const component = articlePost ? article.SharedPostArticle : directPost ? landing.default : load('../src/components/public-web/reader.tsx').default;
   return renderToStaticMarkup(React.createElement(component, articlePost ? { post: articlePost } : undefined));
 }
 
 test('legacy static 404 and initial client render agree before the exact post handoff mounts', () => {
   const fallback = readerMarkup('/+not-found');
-  assert.match(fallback, /앱에서 이어가세요/);
+  assert.match(fallback, /나머지는 앱에서 해요/);
   for (const path of [`/share/${id}`, `/post/${id}`]) {
     const initialClient = readerMarkup(path);
     assert.ok(initialClient === fallback, `${path} must hydrate the static 404 markup before selecting its shared landing`);
@@ -205,7 +208,7 @@ test('canonical post document retains its direct landing SSR and mounted post de
   assert.equal(readerMarkup('/post', options), readerMarkup('/post', { ...options, directPost: true }));
   assert.match(readerMarkup('/post', options), /class="shared-post-landing"/);
   assert.ok(readerMarkup('/post', { ...options, mounted: true }).includes(`href="gling://post/${id}"`));
-  assert.match(readerMarkup('/'), /<h1 id="stories">캐나다 한인 커뮤니티 글링<\/h1>/);
+  assert.match(readerMarkup('/'), /<h1 id="city-hero-heading"><span class="hero-kicker">캐나다 한인 커뮤니티 글링<\/span> 이 도시가/);
 });
 
 
@@ -247,10 +250,13 @@ test('home opens with the Today feed and visible account entry while meetup disc
     assert.doesNotMatch(markup, /reader-showcase|public-meetups-list|public-meetups-heading/);
     assert.match(markup, /class="reader-header-account" href="\/merchant\/"/);
     assert.match(markup, language === 'ko' ? />비즈니스 로그인<\/a>/ : />Business sign-in<\/a>/);
-    assert.match(markup, /<div class="reader-intro"><p>[^<]+<\/p><div class="reader-intro-action"><a data-analytics="web.install.desktop" class="reader-primary" href="#app">/);
+    if (language === 'ko') {
+      assert.match(markup, /<div class="hero-install"><a data-analytics="web.install.desktop" class="pill arrow-link" href="#app">/);
+      assert.match(markup, /<div class="city-app-card" id="app">/);
+    } else assert.match(markup, /<div class="reader-intro"><p>[^<]+<\/p><div class="reader-intro-action"><a data-analytics="web.install.desktop" class="reader-primary" href="#app">/);
     assert.match(markup, /<a href="\/business">/);
     assert.match(markup, /href="\/meetups\?city=vancouver"/);
-    assert.match(markup, language === 'ko' ? /<h1 id="stories">캐나다 한인 커뮤니티 글링<\/h1>/ : /<h1 id="stories">Gling, the Korean community in Canada<\/h1>/);
+    assert.match(markup, language === 'ko' ? /<h1 id="city-hero-heading"><span class="hero-kicker">캐나다 한인 커뮤니티 글링<\/span> 이 도시가/ : /<h1 id="stories">Gling, the Korean community in Canada<\/h1>/);
   }
 });
 
@@ -258,7 +264,7 @@ test('footer shows the contact mail and Gling channels, and the install button c
   const markup = readerMarkup('/', { rating: '5.0:3' });
   assert.match(markup, /<nav aria-label="글링 연락처와 SNS"><a href="mailto:gling@ej-entertainment.com">gling@ej-entertainment.com<\/a>/);
   for (const url of ['https://www.instagram.com/gling.app/', 'https://www.threads.com/@gling.app', 'https://blog.naver.com/glingapp']) assert.ok(markup.includes(`href="${url}" rel="me noopener"`), url);
-  assert.match(markup, /class="reader-intro-action"><a [^>]+>[^<]+<\/a><p class="public-app-rating"><span aria-hidden="true">★<\/span> App Store 평점 5.0 · 평가 3개<\/p>/);
+  assert.match(markup, /class="(?:reader-intro-action|hero-install)"><a [^>]+>[^<]+<\/a><p class="public-app-rating"><span aria-hidden="true">★<\/span> App Store 평점 5.0 · 평가 3개<\/p>/);
   assert.match(readerMarkup('/', { rating: '5.0:3', language: 'en' }), /App Store rating 5.0 · 3 ratings/);
   // Empty (lookup failed) or malformed values never render a score.
   for (const rating of ['', '9.9:3', '5.0:0', 'abc']) assert.doesNotMatch(readerMarkup('/', { rating }), /public-app-rating/, rating);

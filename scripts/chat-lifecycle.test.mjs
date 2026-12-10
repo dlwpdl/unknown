@@ -749,7 +749,7 @@ test('web location search explains the native geocoder limit and preserves manua
   harness.nodes().find(node => node.type === 'TextInput').props.onChangeText('주소'); await harness.settle();
   harness.nodes().find(node => node.props?.label === '검색').props.onPress(); await harness.settle();
   const alert = harness.nodes().find(node => node.props?.accessibilityRole === 'alert');
-  assert.match(alert.props.children, /주소 검색은 앱에서 지원/);
+  assert.match(alert.props.children, /주소 검색은 앱에서만 돼요/);
   assert.equal(map().props.pin.label, '직접 고른 곳');
 });
 
@@ -1363,7 +1363,7 @@ test('an ended meetup room is read-only for the host and members with no write o
     context.after(() => harness.cleanup()); await harness.settle();
     assert.equal(harness.messages().length, 1, 'past messages stay readable');
     assert.equal(harness.nodes().some(node => node.type === 'TextInput'), false, 'no composer that would only fail on send');
-    assert.ok(harness.nodes().some(node => node.props?.children === '모임이 종료되어 지난 대화만 볼 수 있어요.'));
+    assert.ok(harness.nodes().some(node => node.props?.children === '모임이 끝나서 지난 대화만 볼 수 있어요.'));
     const summary = harness.nodes().find(node => node.type === 'MeetupRoomSummary');
     assert.ok(summary, 'the meetup summary still identifies the room');
     assert.equal(summary.props.onManage, undefined, 'no manage sheet with location sharing or recruiting');
@@ -1495,7 +1495,7 @@ test('empty recurring schedules stay empty while the existing host scheduling ac
       loadMeetupSessions: async () => ({ member: true, isHost, kind: 'group', sessions: [] }),
     }), overviewProps);
     context.after(() => harness.cleanup()); await harness.settle();
-    assert.ok(hasText(harness, '등록된 예정 일정이 없어요.'));
+    assert.ok(hasText(harness, '아직 잡힌 일정이 없어요.'));
     assert.equal(harness.nodes().filter(node => node.props?.testID === 'meetup-upcoming-session').length, 0);
     assert.ok(harness.nodes().some(node => node.props?.accessibilityLabel === (isHost ? '일정·참석 관리' : '참석 확인')));
     assert.equal(harness.nodes().some(node => node.props?.children === '0명 참가 예정'), false);
@@ -1544,7 +1544,7 @@ test('a missing upcoming read shows a retry without inventing an empty schedule 
   }), overviewProps);
   context.after(() => harness.cleanup()); await harness.settle();
   assert.ok(hasText(harness, '일정을 불러오지 못했어요.'));
-  assert.equal(hasText(harness, '등록된 예정 일정이 없어요.'), false);
+  assert.equal(hasText(harness, '아직 잡힌 일정이 없어요.'), false);
   assert.equal(harness.nodes().some(node => node.props?.accessibilityLabel === '참석 확인' || node.props?.accessibilityLabel === '일정·참석 관리'), false);
   const intro = harness.nodes().find(node => node.props?.accessibilityLabel === '모임 소개');
   assert.ok(intro, 'existing authorized post projection is independent from the new schedule read');
@@ -1610,7 +1610,7 @@ test('a one-time meetup uses its original real schedule without inventing attend
   context.after(() => harness.cleanup()); await harness.settle();
   assert.ok(harness.nodes().some(node => node.props?.testID === 'meetup-once-schedule'));
   assert.equal(harness.nodes().some(node => node.props?.testID === 'meetup-upcoming-session'), false);
-  assert.equal(hasText(harness, '등록된 예정 일정이 없어요.'), false);
+  assert.equal(hasText(harness, '아직 잡힌 일정이 없어요.'), false);
   const room = { eventKind: 'once', startsAt: '2026-10-24T14:00:00Z', endsAt: '2026-10-24T16:00:00Z', timezone: 'America/Vancouver' };
   assert.ok(hasText(harness, chillingSchedule(room, 'ko-KR')), 'meetup-zone 24h schedule with an end time only');
   assert.ok(hasText(harness, `${chillingTimezoneLabel(room, 'ko-KR')} 기준`));
@@ -1630,7 +1630,7 @@ test('overview and location recovery copy follow Korean or English without trans
     const harness = mount('../src/components/meetup-chat-overview.tsx', 'MeetupChatOverview', overviewData({ language }), overviewProps);
     context.after(() => harness.cleanup()); await harness.settle();
     assert.ok(hasText(harness, overviewPost.title));
-    assert.ok(hasText(harness, language === 'en' ? 'No upcoming sessions yet.' : '등록된 예정 일정이 없어요.'));
+    assert.ok(hasText(harness, language === 'en' ? 'No upcoming sessions yet.' : '아직 잡힌 일정이 없어요.'));
     harness.nodes().find(node => node.props?.accessibilityLabel === (language === 'en' ? 'About the meetup' : '모임 소개')).props.onPress(); await harness.settle();
     assert.ok(harness.nodes().some(node => node.type === 'PostBody' && node.props.body === overviewPost.body));
   }
@@ -1641,7 +1641,7 @@ test('null or malformed schedule responses remain unavailable rather than fabric
     const harness = mount('../src/components/meetup-chat-overview.tsx', 'MeetupChatOverview', overviewData({ loadMeetupSessions: async () => response }), overviewProps);
     context.after(() => harness.cleanup()); await harness.settle();
     assert.ok(hasText(harness, '일정을 불러오지 못했어요.'));
-    assert.equal(hasText(harness, '등록된 예정 일정이 없어요.'), false);
+    assert.equal(hasText(harness, '아직 잡힌 일정이 없어요.'), false);
   }
 });
 

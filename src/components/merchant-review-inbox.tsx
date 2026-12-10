@@ -63,8 +63,8 @@ function ScopedInbox({ merchantId, onDirty, bare = false }: InboxProps) {
     } catch (failure) {
       if (mounted.current) {
         const message = failure instanceof Error ? failure.message : '';
-        setReplyError(message.includes('CHANGED') && !message.includes('ACCOUNT') ? '다른 담당자가 답변을 바꿨어요. 작성한 내용은 남아 있어요. 취소 후 최근 답변을 확인해 주세요.'
-          : message.includes('ACCOUNT_CHANGED') ? '계정이 바뀌었어요. 작성한 답변을 복사한 뒤 현재 계정으로 다시 열어주세요.' : '답변 저장을 확인하지 못했어요. 작성한 내용은 남아 있으니 다시 시도해 주세요.');
+        setReplyError(message.includes('CHANGED') && !message.includes('ACCOUNT') ? '다른 담당자가 답변을 바꿨어요. 쓴 내용은 남아 있어요. 취소하고 바뀐 답변을 먼저 확인해 주세요.'
+          : message.includes('ACCOUNT_CHANGED') ? '계정이 바뀌었어요. 작성한 답변을 복사한 뒤 현재 계정으로 다시 열어주세요.' : '답변이 저장됐는지 확인하지 못했어요. 쓴 내용은 남아 있으니 다시 시도해 주세요.');
         play('warning');
       }
     } finally { replying.current = false; if (mounted.current) setReplyBusy(false); }
@@ -78,14 +78,14 @@ function ScopedInbox({ merchantId, onDirty, bare = false }: InboxProps) {
   return <View style={styles.page}>
     {visible.length > 0 && <MerchantStats>
       <MerchantStat label={hasMore ? tr("불러온 후기") : tr("후기")} value={tr("{0}개", visible.length)} />
-      <MerchantStat label={tr("답글 필요")} value={tr("{0}개", waiting)} accent={waiting > 0} />
+      <MerchantStat label={tr("답변 필요")} value={tr("{0}개", waiting)} accent={waiting > 0} />
       {usageScores.length > 0 && <MerchantStat label={hasMore ? tr("불러온 후기 평균") : tr("평균")}
         value={`${(usageScores.reduce((sum, score) => sum + score, 0) / usageScores.length).toFixed(1)} / 10`} />}
     </MerchantStats>}
     <View style={[styles.section, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
     <View style={styles.header}>
       {!bare && <ThemedText type="subtitle">{tr("받은 후기")}</ThemedText>}
-      {visible.length > 0 && <MerchantSegments items={[{ key: 'needs', label: tr("답글 필요") }, { key: 'all', label: tr("전체") }]} value={filter} onChange={setPicked} />}
+      {visible.length > 0 && <MerchantSegments items={[{ key: 'needs', label: tr("답변 필요") }, { key: 'all', label: tr("전체") }]} value={filter} onChange={setPicked} />}
       <Pressable analyticsId="merchant.reviews.refresh" accessibilityRole="button" disabled={loading || dirty || replyBusy} accessibilityState={{ disabled: loading || dirty || replyBusy }}
         style={[styles.button, styles.trailing]} onPress={() => { play('selection'); refresh(); }}><ThemedText type="smallBold" themeColor="accent">{tr("새로 확인")}</ThemedText></Pressable>
     </View>
@@ -96,7 +96,7 @@ function ScopedInbox({ merchantId, onDirty, bare = false }: InboxProps) {
         <TextInput accessibilityLabel={tr("이용 후기 비즈니스 답변, 최대 300자")} value={draft.body} editable={!replyBusy} multiline maxLength={300}
           placeholder={tr("이용 후기에 답변해 주세요.")} placeholderTextColor={theme.textSecondary} onFocus={() => play('selection')}
           onChangeText={body => { setDraft({ ...draft, body }); setReplyError(''); }} style={[styles.input, { color: theme.text, borderColor: theme.line }]} />
-        <ThemedText type="small" themeColor="textSecondary">{draft.body.length}{tr("/300 · 후기 공개 범위에 따라 답변도 표시돼요.")}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{draft.body.length}{tr("/300 · 답변은 후기와 같은 범위로 공개돼요.")}</ThemedText>
         {!!replyError && <ThemedText type="small" accessibilityRole="alert">{tr(replyError)}</ThemedText>}
         <View style={styles.actions}>
           <Pressable analyticsId="merchant.reply.save" accessibilityRole="button" disabled={replyBusy || !draft.body.trim()} accessibilityState={{ disabled: replyBusy || !draft.body.trim(), busy: replyBusy }}
@@ -111,7 +111,7 @@ function ScopedInbox({ merchantId, onDirty, bare = false }: InboxProps) {
     </View>)}
     {loading && <ThemedText type="small" accessibilityLiveRegion="polite">{tr("후기를 불러오는 중…")}</ThemedText>}
     {!loading && !rows.length && !error && <ThemedText type="small" themeColor="textSecondary">{tr("아직 받은 후기가 없어요.")}</ThemedText>}
-    {!loading && !error && visible.length > 0 && !shown.length && <ThemedText type="small" themeColor="textSecondary">{tr("답글이 필요한 후기가 없어요.")}</ThemedText>}
+    {!loading && !error && visible.length > 0 && !shown.length && <ThemedText type="small" themeColor="textSecondary">{tr("답변이 필요한 후기가 없어요.")}</ThemedText>}
     {!!error && <ThemedText type="small" accessibilityRole="alert">{tr(error)}</ThemedText>}
     {hasMore && !error && <Pressable analyticsId="merchant.reviews.more" accessibilityRole="button" disabled={loading || dirty || replyBusy} accessibilityState={{ disabled: loading || dirty || replyBusy }}
       style={styles.button} onPress={() => { play('selection'); if (pending.current || dirty || replying.current) return; pending.current = true; setLoading(true); setOffset((value) => value + 20); }}>
@@ -119,7 +119,7 @@ function ScopedInbox({ merchantId, onDirty, bare = false }: InboxProps) {
     </Pressable>}
     {report && <ReportSheet visible targetType="merchant_review" targetId={report.id} reportedUserId={report.author_id} reportedNickname={report.nickname}
       onClose={() => { setReport(null); if (!dirty && !replying.current) refresh(); }} />}
-    <MerchantHelp items={[tr("이용 리뷰는 미인증 의견도 확인할 수 있어요."), tr("근무 리뷰는 근무 증빙 인증 후에만 보이며, 증빙 원본은 비즈니스에 공개되지 않아요."), tr("공개 평균은 종류별 인증 후기만 따로 계산해요.")]} />
+    <MerchantHelp items={[tr("이용 후기는 인증 안 된 것도 볼 수 있어요."), tr("근무 후기는 근무 증빙이 인증된 뒤에만 보여요. 증빙 원본은 비즈니스에 보여 주지 않아요."), tr("공개 평균은 인증 후기만 모아 종류별로 따로 내요.")]} />
     </View>
   </View>;
 }

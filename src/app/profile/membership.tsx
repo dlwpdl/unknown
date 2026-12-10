@@ -75,7 +75,7 @@ export default function MembershipScreen() {
       setMerchants({ userId: auth.me.id, values });
       setMerchantId((previous) => values.some((item) => item.id === previous) ? previous : values.find((item) => item.id === membership?.businessSubscription?.merchantId)?.id ?? values.find((item) => item.role === 'owner')?.id ?? values[0]?.id ?? null);
       setBusinessError(values.length ? null : '연결된 비즈니스가 없어요. 비즈니스 소유 확인 후 구독할 수 있어요.');
-    }).catch(() => { if (active) setBusinessError('비즈니스 연결과 소유 확인이 필요해요. 결제는 진행되지 않아요.'); });
+    }).catch(() => { if (active) setBusinessError('비즈니스 연결과 소유 확인이 필요해요. 이 단계에서는 결제되지 않아요.'); });
     return () => { active = false; };
   }, [auth.isAuthed, auth.me.id, kind, membership?.businessSubscription?.merchantId]);
   useEffect(() => {
@@ -126,7 +126,7 @@ export default function MembershipScreen() {
   const otherBusiness = kind === 'business' && !!membership?.businessSubscription?.merchantId && membership.businessSubscription.merchantId !== merchantId;
   // A business plan needs a verified business; say why on tap instead of leaving a dead button (App Review 2.1(b)).
   const businessBlockedReason = kind !== 'business' ? null
-    : otherBusiness ? '결제 연결은 다른 비즈니스에 묶여 있어요. 해당 비즈니스를 선택해 주세요.'
+    : otherBusiness ? '이 구독은 다른 비즈니스에 연결돼 있어요. 그 비즈니스를 골라 주세요.'
     : business?.canPurchase ? null : businessError ?? (business ? '확인된 비즈니스 소유자만 구독을 연결할 수 있어요.' : null);
   const purchaseDisabled = busy || loading || offersLoading || !selectedOffer || !membership || membership.billingPolicyVersion !== 2 || !!purchaseUnavailableReason || currentProduct || (kind === 'business' && !businessBlockedReason && (!business?.canPurchase || otherBusiness));
   const publicSiteUrl = (process.env.EXPO_PUBLIC_APP_URL ?? 'https://gling.ej-entertainment.com').replace(/\/$/, '');
@@ -140,9 +140,9 @@ export default function MembershipScreen() {
   };
   const confirmStoreCancellation = () => {
     play('selection');
-    Alert.alert(tr("대기 구매가 취소·거절됐나요?"), tr("결제한 스토어에서 이전 요청의 취소 또는 거절 완료 안내를 확인한 경우에만 계속해 주세요. 빈 구독 목록만으로는 확인할 수 없어요. 승인 대기가 남아 있으면 다시 구매할 때 중복 청구될 수 있어요."), [
+    Alert.alert(tr("기다리던 구매가 취소·거절됐나요?"), tr("결제한 스토어에서 이전 구매가 취소되거나 거절됐다는 안내를 받았을 때만 계속해 주세요. 구독 목록이 비어 있는 것만으로는 취소됐는지 알 수 없어요. 승인 대기가 남아 있으면 다시 살 때 두 번 결제될 수 있어요."), [
       { text: tr("아직 확인 못 했어요"), style: 'cancel', onPress: () => play('selection') },
-      { text: tr("취소·거절 확인 완료"), onPress: () => { play('selection'); void confirmPendingCancellation(); } },
+      { text: tr("취소·거절 확인했어요"), onPress: () => { play('selection'); void confirmPendingCancellation(); } },
     ]);
   };
 
@@ -164,7 +164,7 @@ export default function MembershipScreen() {
       { label: tr("다음 끌올"), value: !bumpsLeft ? tr("다음 달") : nextBump == null ? tr("지금 가능") : nextBump < 86_400_000 ? tr("{0}시간 뒤", Math.ceil(nextBump / 3_600_000)) : tr("{0}일 뒤", Math.ceil(nextBump / 86_400_000)) },
     ] : [];
   const checkoutLabel = currentProduct ? tr("현재 이용 중인 구독") : selectedOffer ? tr("{0} {1} 구독하기", tr(tierNames[selectedOffer.tier]), selectedOffer.period === 'year' ? tr("연간") : tr("월간"))
-    : offersFailed ? tr("가격을 불러오지 못했어요") : tr("구독 준비 중");
+    : offersFailed ? tr("구독하기") : tr("구독 준비 중");
   const monthlyOf = (tier: MembershipOffer['tier']) => familyOffers.find((item) => item.tier === tier && item.period === 'month');
 
   return (
@@ -182,9 +182,9 @@ export default function MembershipScreen() {
               onPress={() => { play('selection'); animateLayout(); setMerchantId(company.id); setOpen((value) => ({ ...value, picker: false })); }} style={({ pressed }) => [styles.row, { borderWidth: 1, borderRadius: 12, borderColor: merchantId === company.id ? theme.accent : theme.line, opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold">{company.name}</ThemedText></Pressable>)}
             {businessError && <ThemedText type="small" accessibilityRole="alert">{tr(businessError)}</ThemedText>}
             {business && !business.canPurchase && <ThemedText type="small">{tr("확인된 비즈니스 소유자만 구독을 연결할 수 있어요.")}</ThemedText>}
-            {otherBusiness && <ThemedText type="small">{tr("결제 연결은 다른 비즈니스에 묶여 있어요. 해당 비즈니스를 선택해 주세요.")}</ThemedText>}
+            {otherBusiness && <ThemedText type="small">{tr("이 구독은 다른 비즈니스에 연결돼 있어요. 그 비즈니스를 골라 주세요.")}</ThemedText>}
             {business?.canPurchase && membership?.businessSubscription?.tier !== 'free' && membership?.businessSubscription && !membership.businessSubscription.merchantId && <Pressable analyticsId="membership.business.bind" accessibilityRole="button" disabled={busy || loading} style={styles.textButton}
-              onPress={() => { play('selection'); void supabase.rpc('bind_business_membership', { p_merchant_id: merchantId }).then(({ error }) => { if (error) { play('warning'); setBusinessError('현재 계정의 비즈니스 소유 확인을 다시 확인해 주세요.'); } else void refresh(); }); }}><ThemedText type="smallBold" themeColor="accent">{tr("기존 구독을 이 비즈니스에 연결")}</ThemedText></Pressable>}
+              onPress={() => { play('selection'); void supabase.rpc('bind_business_membership', { p_merchant_id: merchantId }).then(({ error }) => { if (error) { play('warning'); setBusinessError('이 계정으로 비즈니스 소유 확인을 받았는지 다시 봐 주세요.'); } else void refresh(); }); }}><ThemedText type="smallBold" themeColor="accent">{tr("기존 구독을 이 비즈니스에 연결")}</ThemedText></Pressable>}
           </View>}
 
           <View style={[styles.me, clayBox ? styles.clayCard : { backgroundColor: theme.card }]}>
@@ -195,7 +195,7 @@ export default function MembershipScreen() {
               {activeMembership?.tier === 'free' && <View style={[styles.badge, { backgroundColor: theme.backgroundElement }]}><ThemedText type="smallBold" themeColor="textSecondary">{tr("무료")}</ThemedText></View>}
             </View>
             {activeMembership?.expiresAt && activeMembership.tier !== 'free' && activeMembership.tier !== 'admin' && <ThemedText type="small" themeColor="textSecondary">
-              {tr(activeMembership.willRenew === true ? '{0} 갱신 예정' : activeMembership.willRenew === false ? '{0} 까지 이용 가능' : '{0} 이용 기간 종료 예정', new Date(activeMembership.expiresAt).toLocaleDateString(appLocale))}
+              {tr(activeMembership.willRenew === true ? '{0} 갱신 예정' : activeMembership.willRenew === false ? '{0}까지 이용 가능' : '{0} 이용 기간 종료 예정', new Date(activeMembership.expiresAt).toLocaleDateString(appLocale))}
             </ThemedText>}
             {activeMembership?.store === 'reward' && activeMembership.tier !== 'free' && <ThemedText type="small" themeColor="accent">{tr("초대 보상 이용권이에요. 자동으로 결제되지 않아요.")}</ThemedText>}
             {kind === 'general' && auth.isAdmin && <ThemedText type="small" themeColor="accent">{tr("관리자 계정 · 모임을 제한 없이 이용해요.")}</ThemedText>}
@@ -217,9 +217,9 @@ export default function MembershipScreen() {
             {notice && <ThemedText type="small" accessibilityLiveRegion="polite">{tr(notice)}</ThemedText>}
             <Pressable analyticsId="app_profile_membership.pressable.1" onPress={() => { play('selection'); void refresh(); }} accessibilityRole="button" disabled={busy || loading} accessibilityState={{ disabled: busy || loading }} style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor="accent">{tr("다시 확인하기")}</ThemedText></Pressable>
             {pendingApproval && <>
-              <ThemedText type="small" themeColor="textSecondary">{tr("스토어의 취소·거절 완료 안내를 확인해 주세요. 빈 구독 목록만으로는 확인할 수 없어요. 승인 대기가 계속되면 다시 구매하지 마세요.")}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">{tr("스토어에서 취소나 거절이 끝났다는 안내를 확인해 주세요. 구독 목록이 비어 있는 것만으로는 취소됐는지 알 수 없어요. 승인 대기가 계속되면 다시 사지 마세요.")}</ThemedText>
               <Pressable analyticsId="membership.pending.manage" onPress={() => { play('selection'); void manage(); }} accessibilityRole="button" disabled={busy || loading} accessibilityState={{ disabled: busy || loading }} style={styles.textButton}><ThemedText type="smallBold" themeColor="accent">{tr("스토어 구독 관리 열기")}</ThemedText></Pressable>
-              <Pressable analyticsId="membership.pending.confirm_cancellation" onPress={confirmStoreCancellation} accessibilityRole="button" accessibilityHint={tr("스토어의 취소 또는 거절을 확인한 경우에만 구매 대기를 해제해요.")} disabled={busy || loading} accessibilityState={{ disabled: busy || loading, busy }} style={styles.textButton}><ThemedText type="smallBold" themeColor="accent">{tr("스토어에서 대기 구매 취소·거절을 확인했어요")}</ThemedText></Pressable>
+              <Pressable analyticsId="membership.pending.confirm_cancellation" onPress={confirmStoreCancellation} accessibilityRole="button" accessibilityHint={tr("스토어에서 취소나 거절을 확인했을 때만 대기를 풀어요.")} disabled={busy || loading} accessibilityState={{ disabled: busy || loading, busy }} style={styles.textButton}><ThemedText type="smallBold" themeColor="accent">{tr("스토어에서 대기 구매 취소·거절을 확인했어요")}</ThemedText></Pressable>
             </>}
           </View>}
 
@@ -241,7 +241,7 @@ export default function MembershipScreen() {
             </Pressable>)}
           </View>}
 
-          {kind === 'business' && <WhoSees title={tr("비즈니스 멤버십의 핵심")} rows={[
+          {kind === 'business' && <WhoSees title={tr("비즈니스 멤버십 혜택")} rows={[
             { icon: { ios: 'arrow.up.circle', android: 'arrow_circle_up', web: 'arrow_circle_up' }, label: tr("끌올"), detail: tr("올린 글 하나를 최신 글 맨 위로 다시 올려요. 등급이 높을수록 더 자주 할 수 있어요.") },
             { icon: { ios: 'person.2', android: 'group', web: 'group' }, label: tr("공동 관리자"), detail: tr("직원이나 동업자를 초대해 같은 가게 계정을 함께 관리해요.") },
           ]} />}
@@ -311,7 +311,7 @@ export default function MembershipScreen() {
               </View>
             </View>}
             {kind === 'general' && <>
-              <Disclosure label={tr("모임 이용 규칙")} note={tr("나가기·칠링 제한")} open={open.rules} onPress={() => toggle('rules')} analyticsId="membership.rules" />
+              <Disclosure label={tr("모임 이용 규칙")} note={tr("나가기·모임 열기 제한")} open={open.rules} onPress={() => toggle('rules')} analyticsId="membership.rules" />
               {open.rules && <View style={styles.stack}>
                 <View style={styles.tiles}>
                   {([
@@ -348,6 +348,11 @@ export default function MembershipScreen() {
         {/* 구독 버튼은 화면 아래에 고정하고, 고른 등급·기간·가격을 바로 위에 보여준다. */}
         <View style={[styles.checkout, { backgroundColor: theme.background, borderTopColor: theme.line }]}>
           {purchaseUnavailableReason && <ThemedText type="small" themeColor="textSecondary" style={styles.center} accessibilityLiveRegion="polite">{purchaseUnavailableReason}</ThemedText>}
+          {/* 버튼 안에는 오류를 넣지 않고 위에 작은 줄과 다시 시도를 둔다(QA dz-price-btn). */}
+          {offersFailed && <View style={styles.checkoutNote}>
+            <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr("가격을 불러오지 못했어요")}</ThemedText>
+            <Pressable analyticsId="app_profile_membership.pressable.1" onPress={() => { play('selection'); setRestoreAsked(false); void refresh(); }} accessibilityRole="button" disabled={busy || loading} accessibilityState={{ disabled: busy || loading, busy: loading }} style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor="accent">{tr("다시 시도")}</ThemedText></Pressable>
+          </View>}
           <Pressable analyticsId="app_profile_membership.pressable.6" accessibilityRole="button" accessibilityLabel={busy ? tr("구독 처리 중") : checkoutLabel} disabled={purchaseDisabled} accessibilityState={{ disabled: purchaseDisabled, busy }}
             onPress={() => { play('selection'); setRestoreAsked(false); if (businessBlockedReason) Alert.alert(tr(businessBlockedReason)); else if (selectedOffer) void purchase(selectedOffer, kind === 'business' && merchantId ? merchantId : undefined); }}
             style={({ pressed }) => [styles.purchase, clay ? styles.clayWide : Depth.control, { backgroundColor: clay ? 'transparent' : theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: clay ? 0 : 3, opacity: purchaseDisabled ? 0.5 : pressed ? 0.85 : 1 }]}>
@@ -423,6 +428,7 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, alignItems: 'center', justifyContent: 'center' },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.two },
   center: { textAlign: 'center' },
+  checkoutNote: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
   feedback: { gap: Spacing.one },
   retry: { alignSelf: 'flex-start', marginTop: Spacing.two },
 });
