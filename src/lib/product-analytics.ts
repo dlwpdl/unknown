@@ -25,7 +25,7 @@ export function getAcquisitionSource(entryUrl: string | null): AcquisitionSource
   try {
     if (!entryUrl) return 'unknown';
     const url = new URL(entryUrl);
-    if (url.protocol !== 'gling:' && !(url.protocol === 'https:' && url.hostname === 'gling.ej-entertainment.com')) return 'unknown';
+    if (url.protocol !== 'gling:' && !(url.protocol === 'https:' && ['gling.ej-entertainment.com', 'gling.ca'].includes(url.hostname))) return 'unknown';
     return knownAcquisitionSource(url.searchParams.get('utm_source'));
   } catch { return 'unknown'; }
 }

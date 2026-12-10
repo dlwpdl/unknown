@@ -64,7 +64,7 @@ test('each public business gets its own indexable page with LocalBusiness data a
     assert.equal(bare.aggregateRating, undefined, 'no rating without verified reviews');
     assert.equal(bare.telephone, undefined);
     assert.deepEqual(bare.areaServed, { '@type': 'City', name: '토론토' });
-    assert.match(readFileSync(join(directory, 'company', `${plain}.html`), 'utf8'), /og:image" content="https:\/\/gling\.ej-entertainment\.com\/share-covers\/business\.png"/);
+    assert.match(readFileSync(join(directory, 'company', `${plain}.html`), 'utf8'), /og:image" content="https:\/\/gling\.ca\/share-covers\/business\.png"/);
 
     finishPublicWeb(directory, [], companies);
     const sitemap = readFileSync(join(directory, 'sitemap.xml'), 'utf8');

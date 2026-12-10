@@ -141,3 +141,10 @@ test('invite meetup links carry only the token and resume after web sign-in', ()
   assert.equal(sharedPostReturnPath(`/meetup-invite?token=${token}&next=https://evil.test`), `/meetup-invite?token=${token}`);
   for (const path of [`https://evil.test/meetup-invite?token=${token}`, `/meetup-invite?token=${token.toUpperCase()}`, `/meetup-invite?token=${token}&token=${token}`, '/meetup-invite?token=short']) assert.equal(sharedPostReturnPath(path), '/');
 });
+
+test('links on gling.ca open the same post and return path as the old host', () => {
+  const id = '0f5d8c8e-1b7a-4c3e-9a51-2f7c4d6e8a90';
+  assert.deepEqual(sharedLinkTarget(`https://gling.ca/post?id=${id}&invite=1`), { id, invite: true });
+  assert.equal(sharedPostReturnPath(`https://gling.ca/post?id=${id}`), `/post?id=${id}`);
+  assert.equal(sharedLinkTarget(`https://gling.ca.evil.example/post?id=${id}`), null);
+});

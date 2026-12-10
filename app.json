@@ -26,7 +26,8 @@
       "bundleIdentifier": "com.dlwpdl.gling",
       "appleTeamId": "P3X3452TDZ",
       "associatedDomains": [
-        "applinks:gling.ej-entertainment.com"
+        "applinks:gling.ej-entertainment.com",
+        "applinks:gling.ca"
       ],
       "buildNumber": "69",
       "usesAppleSignIn": true,
@@ -160,6 +161,10 @@
           "action": "VIEW",
           "autoVerify": true,
           "data": [
+            {
+              "scheme": "https",
+              "host": "gling.ca"
+            },
             {
               "scheme": "https",
               "host": "gling.ej-entertainment.com",

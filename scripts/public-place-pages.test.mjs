@@ -161,7 +161,7 @@ test('장소 페이지는 11개 도시에서 소개·글·후기·직접 방문�
     assert.ok(existsSync(join(directory, 'vancouver/places/node-6.html')));
     assert.match(sitemap, new RegExp(`<loc>${PUBLIC_SITE}/vancouver/places/way-1</loc><lastmod>2026-11-12</lastmod>`));
     assert.ok(!sitemap.includes('/toronto/places'));
-    assert.match(read(directory, 'llms.txt'), /장소 페이지\(주소·영업시간·지도 링크\): \[밴쿠버 맛집·카페·가 볼 곳\]\(https:\/\/gling\.ej-entertainment\.com\/vancouver\/places\) · \[캘거리 맛집·카페·가 볼 곳\]/);
+    assert.match(read(directory, 'llms.txt'), /장소 페이지\(주소·영업시간·지도 링크\): \[밴쿠버 맛집·카페·가 볼 곳\]\(https:\/\/gling\.ca\/vancouver\/places\) · \[캘거리 맛집·카페·가 볼 곳\]/);
   } finally { rmSync(directory, { recursive: true }); }
 });
 

@@ -54,7 +54,7 @@ Deno.serve(async (request) => {
   const requestedOrigin = request.headers.get('origin');
   // Development origins are explicit configuration, never inferred from caller input.
   const configuredOrigins = (env('NAVER_CAFE_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  const allowedOrigins = [config?.origin, 'https://gling.ej-entertainment.com', ...configuredOrigins];
+  const allowedOrigins = [config?.origin, 'https://gling.ej-entertainment.com', 'https://gling.ca', ...configuredOrigins];
   const origin = requestedOrigin && allowedOrigins.includes(requestedOrigin) ? requestedOrigin : null;
   if (requestedOrigin && !origin) return json({ error: 'ORIGIN_NOT_ALLOWED' }, 403);
   if (request.method === 'OPTIONS') return new Response('ok', { headers: headers(origin) });

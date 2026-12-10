@@ -63,12 +63,12 @@ test('association files claim only paths the app maps, for the release identitie
   assert.equal(link.target.package_name, 'com.dlwpdl.gling');
   for (const fingerprint of link.target.sha256_cert_fingerprints) assert.match(fingerprint, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   const app = JSON.parse(readFileSync(new URL('../app.json', import.meta.url), 'utf8')).expo;
-  assert.deepEqual(app.ios.associatedDomains, ['applinks:gling.ej-entertainment.com']);
+  assert.deepEqual(app.ios.associatedDomains, ['applinks:gling.ej-entertainment.com', 'applinks:gling.ca']);
   const filter = app.android.intentFilters.find(item => item.autoVerify);
-  assert.ok(filter.data.every(entry => entry.scheme === 'https' && entry.host === 'gling.ej-entertainment.com'));
-  // Native mapping must agree with the URLs both platforms claim.
-  for (const entry of filter.data) {
-    const sample = `${site}${entry.path ? `${entry.path}?id=${id}&code=ABCDEFGH&postId=${id}&token=${token}&s=${id}&c=${token.slice(0, 24)}` : `${entry.pathPrefix}${id}`}`;
+  assert.ok(filter.data.every(entry => entry.scheme === 'https' && ['gling.ej-entertainment.com', 'gling.ca'].includes(entry.host)));
+  // Native mapping must agree with the URLs both platforms claim, on both hosts (Android pairs every host with every path).
+  for (const entry of filter.data.filter(item => item.path || item.pathPrefix)) for (const host of [site, 'https://gling.ca']) {
+    const sample = `${host}${entry.path ? `${entry.path}?id=${id}&code=ABCDEFGH&postId=${id}&token=${token}&s=${id}&c=${token.slice(0, 24)}` : `${entry.pathPrefix}${id}`}`;
     assert.notEqual(appPathForLink(sample), '/', sample);
   }
 });

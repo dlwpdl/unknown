@@ -9,7 +9,7 @@
     const shared = target.searchParams.getAll('shared');
     const invites = target.searchParams.getAll('invite');
     const codes = target.searchParams.getAll('code');
-    if ((!share && !short) || target.protocol !== 'https:' || target.origin !== 'https://gling.ej-entertainment.com'
+    if ((!share && !short) || target.protocol !== 'https:' || !['https://gling.ej-entertainment.com', 'https://gling.ca'].includes(target.origin)
       || target.username || target.password || target.pathname !== '/post' || target.hash
       || ids.length !== 1 || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(ids[0])
       || shared.length !== 1 || shared[0] !== '1' || invites.length > 1 || (invites.length && invites[0] !== '1')

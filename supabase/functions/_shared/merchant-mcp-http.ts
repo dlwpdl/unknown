@@ -20,7 +20,7 @@ export async function handleMerchantMcpRequest(request: Request, config: Config,
   const workerPath = publicPath.replace(/^\/functions\/v1/, '');
   if ([publicPath, workerPath].some(base => path === `${base}/.well-known/oauth-protected-resource`) && request.method === 'GET') return json({
     resource: config.resource, resource_name: '글링 비즈니스', authorization_servers: [`${new URL(config.resource).origin}/auth/v1`],
-    scopes_supported: ['offline_access'], bearer_methods_supported: ['header'], resource_documentation: 'https://gling.ej-entertainment.com/merchant/ai',
+    scopes_supported: ['offline_access'], bearer_methods_supported: ['header'], resource_documentation: 'https://gling.ca/merchant/ai',
   });
   if (path !== publicPath && path !== workerPath) return json({ error: 'NOT_FOUND' }, 404);
   if (request.method !== 'POST') { headers.Allow = 'POST, OPTIONS'; return json({ error: 'METHOD_NOT_ALLOWED' }, 405); }

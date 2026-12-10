@@ -1,6 +1,6 @@
 import { normalizeInviteCode } from './invites.ts';
 import { publicMerchantId } from './public-web.ts';
-import { MEETUP_INVITE_TOKEN, sharedLinkTarget } from './sharing.ts';
+import { APP_ORIGINS, MEETUP_INVITE_TOKEN, sharedLinkTarget } from './sharing.ts';
 
 const SITE = 'https://gling.ej-entertainment.com';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -16,7 +16,7 @@ export function appPathForLink(input: string): string {
   let url: URL;
   try { url = new URL(input, SITE); } catch { return input; }
   // Only https links on the public site are claimed by associated domains; scheme links (gling://, OAuth) stay untouched.
-  if (url.origin !== SITE || !/^(https:\/\/|\/)/i.test(input)) return input;
+  if (!APP_ORIGINS.includes(url.origin) || !/^(https:\/\/|\/)/i.test(input)) return input;
   const post = sharedLinkTarget(url.href);
   if (post) {
     const query = [post.invite ? 'invite=1' : '', post.code ? `code=${post.code}` : ''].filter(Boolean).join('&');
