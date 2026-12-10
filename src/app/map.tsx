@@ -73,7 +73,6 @@ import { PUBLIC_SITE, publicCompanyUrl } from '@/lib/public-seo';
 import { EVENT_CITIES, eventPriceLabel, eventTime, loadTicketmasterEvents, type EventCity, type TicketmasterEvent } from '@/lib/ticketmaster';
 import { loadPublicFestivals } from '@/lib/public-web';
 
-const EVENT_KIND_ART: Record<EventKind | 'all', string> = { all: 'festival', festival: 'festival', music: 'live_music', comedy: 'theatre', theatre: 'theatre', sports: 'sports_bar', film: 'cinema', other: 'events' };
 const filters: { id: DiscoveryFilter; label: string }[] = [
   // Visited's picture already carries the gling logo (owner pick 2026-11-04), so its name, shown and read aloud, is just 다녀온 곳 / Visited (QA C15-1).
   { id: 'all', label: '전체' }, { id: 'visited', label: '다녀온 곳' },
@@ -627,10 +626,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     return artChip({ id: option.id, label: tr(option.label), selected: on, size: 32, analyticsId: 'discovery.subcategory',
       onPress: () => { play('selection'); setSubcategories(value => value.includes(option.id) ? value.filter(id => id !== option.id) : [...value, option.id]); } });
   };
-  // 페스티벌's sub-chips pick one kind at a time; 전체 clears it. Each borrows the nearest existing map picture.
+  // 페스티벌's sub-chips pick one kind at a time; 전체 clears it and keeps the 페스티벌 picture, each kind has its own ev_<kind> picture (owner 2026-12-09 "3d 세부칩").
   const eventKindChip = (id: EventKind | null, count: number) => {
     const label = tr(id ? EVENT_KINDS[id] : '전체');
-    return artChip({ id: `ev_${id ?? 'all'}`, art: EVENT_KIND_ART[id ?? 'all'], label: `${label} ${count}`, accessibilityLabel: tr('{0}, {1}개', label, count), selected: activeEventKind === id, size: 32, analyticsId: 'discovery.subcategory',
+    return artChip({ id: `ev_${id ?? 'all'}`, art: id ? undefined : 'festival', label: `${label} ${count}`, accessibilityLabel: tr('{0}, {1}개', label, count), selected: activeEventKind === id, size: 32, analyticsId: 'discovery.subcategory',
       onPress: () => { play('selection'); setEventKindPick(id); } });
   };
   // A state no place here has yet stays in the sheet, dimmed and named as empty, so the four always read the same.
