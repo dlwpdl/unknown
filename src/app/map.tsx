@@ -576,9 +576,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       ] };
     });
     const counts = serviceCounts(services), name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
-    const kinds = SERVICE_MIDS.filter(mid => counts.get(mid.id)).map(mid => ({ id: `svc:${mid.id}`, label: `${tr('생활 서비스')} · ${name(mid)}`, art: `svc_${mid.id}`,
-      rows: mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: name(value), count: counts.get(value.id), selected: servicesOpen && serviceSub === value.id, onPick: () => pickService(value.id) })) }));
-    return [...places, ...kinds];
+    // One 생활 서비스 group first, matching its place right after 전체 in the chip row (owner 2026-12-09: at the end of the list it looked missing).
+    const rows = SERVICE_MIDS.flatMap(mid => mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: `${name(mid)} · ${name(value)}`, count: counts.get(value.id), selected: servicesOpen && serviceSub === value.id, onPick: () => pickService(value.id) })));
+    return rows.length ? [{ id: 'services', label: tr('생활 서비스'), art: 'services', rows }, ...places] : places;
   }, [categoryListOpen, scopedItems, query, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !servicesOpen : selectedFilters.includes(value.id);
