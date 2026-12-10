@@ -298,10 +298,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setPendingKey(key);
     const showPosts = isAuthed && (!previous || previous.postMore);
     const showEvents = Object.hasOwn(EVENT_CITIES, city.id) && (!previous || previous.eventMore);
-    const posts = showPosts ? Promise.all([loadDiscoveryPosts(supabase, city.id, 'all', search, previous?.cursor ?? null, viewerScope, controller.signal),
-      // A failed listing read leaves the rest of the map as it was.
-      previous ? [] : loadDiscoveryListings(supabase, city.id, search, viewerScope, controller.signal).catch(() => [])])
-      .then(([value, listings]) => ({ ...value, items: [...value.items, ...listings] }))
+    const posts = showPosts ? loadDiscoveryPosts(supabase, city.id, 'all', search, previous?.cursor ?? null, viewerScope, controller.signal)
       : Promise.resolve({ items: [], cursor: previous?.cursor ?? null, hasMore: false });
     const events = showEvents ? (async () => {
       const pages: { events: TicketmasterEvent[]; hasMore: boolean }[] = [];
@@ -337,6 +334,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       setPendingKey(null);
     });
   }, [key, isAuthed, festivalOnly, city.id, search, viewerScope, daysKey]);
+  // 부동산·중고거래 read in full on their own, after the first map page, so a city with many listings neither waits nor hits the 500 cap.
+  const listingKey = `${city.id}:${viewerScope}:${search}:${attempt}`;
+  const [listings, setListings] = useState<{ key: string; items: DiscoveryItem[] }>({ key: '', items: [] });
+  useEffect(() => {
+    if (!isFocused || !isAuthed || listings.key === listingKey) return;
+    const controller = new AbortController();
+    // A failed listing read leaves the rest of the map as it was.
+    void loadDiscoveryListings(supabase, city.id, search, viewerScope, controller.signal).then(items => { if (!controller.signal.aborted) setListings({ key: listingKey, items }); }, () => {});
+    return () => controller.abort();
+  }, [isFocused, isAuthed, listingKey, listings.key, city.id, search, viewerScope]);
   useFocusEffect(useCallback(() => {
     if (!loadedRecently(loaded.current, 'page', key)) loadPage(null);
     // A next page cut off by leaving is not left spinning when the kept results come back.
@@ -373,9 +380,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setSelectedId(targetId);
     setCenter({ latitude: targetLatitude, longitude: targetLongitude, requestId: locationRevision.current });
   }, [isFocused, targetId, targetLatitude, targetLongitude, targetRecommended, targetVisited, placeRequest]);
-  const publicItems = useMemo(() => [...catalogItems, ...(current?.items ?? [])].filter(item => (item.source !== 'post' || !!item.post && item.post.kind === 'listing' && ['housing', 'used'].includes(item.category))
+  const publicItems = useMemo(() => {
+    const paged = current?.items ?? [], seen = new Set(paged.map(item => item.id));
+    const extra = listings.key === listingKey ? listings.items.filter(item => !seen.has(item.id)) : [];
+    return [...catalogItems, ...paged, ...extra].filter(item => (item.source !== 'post' || !!item.post && item.post.kind === 'listing' && ['housing', 'used'].includes(item.category))
     && (!item.post || (!hidden('post', item.post.id, item.post.author.id) && (item.post.kind !== 'listing' || (['open', 'partial'].includes(item.post.listingStatus ?? '') && Date.parse(item.post.expiresAt ?? '') > now))))
-    && (!item.event || discoveryEvent(item.event, item.cityId, now) !== null)), [catalogItems, current?.items, hidden, now]);
+    && (!item.event || discoveryEvent(item.event, item.cityId, now) !== null));
+  }, [catalogItems, current?.items, listings, listingKey, hidden, now]);
   const cityItems = useMemo(() => bindBusinessPlaces(mergeCityTop25(publicItems, city.id), registry.links, registry.shops, registry.photos), [publicItems, city.id, registry.links, registry.shops, registry.photos]);
   const top25Ready = cityItems.some(item => item.top25);
   const visitedReady = cityItems.some(item => item.glingVisited);
