@@ -216,7 +216,7 @@ export function discoveryEvent(event: TicketmasterEvent, cityId: string, now = D
     imageUri: event.image ?? undefined, startsAt: event.startsAt, endsAt: event.endsAt, localDate: event.localDate, event };
 }
 // Owner 2026-11-09: the map's and the place screen's Apple Maps/Google Maps/Waze buttons open the place first; that app's own directions button starts navigation.
-export function mapAppUrl(item: Pick<DiscoveryItem, 'cityId' | 'place'> & PostPin, app: 'apple' | 'google' | 'waze' | 'parking', ios = false) {
+export function mapAppUrl(item: Pick<DiscoveryItem, 'cityId'> & { place?: Pick<CityPlace, 'name' | 'address'> } & PostPin, app: 'apple' | 'google' | 'waze' | 'parking', ios = false) {
   const pinUrl = googlePinUrl(item); // also rejects bad coordinates
   // Owner 2026-12-08 "주변 주차": the phone's map app searches parking around this spot; Gling keeps no parking data.
   if (app === 'parking') return ios

@@ -212,7 +212,8 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onCl
   const warn = () => play('warning');
   const prices = pricesIn(service, sub).slice().sort((a, b) => a.price - b.price);
   const site = service.bookingUrl ?? service.website;
-  const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'google');
+  // Owner 2026-12-09: open the business's own Google Maps listing, like restaurants, not a bare pin.
+  const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng!, place: service.address ? { name: service.name, address: service.address } : undefined }, 'google');
   const button = (label: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId="discovery.detail" accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
     style={[mapCard.button, filled ? { backgroundColor: theme.accent } : { backgroundColor: theme.backgroundElement, borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth }]}>
     <ThemedText type="smallBold" style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;

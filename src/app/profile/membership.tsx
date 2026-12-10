@@ -164,7 +164,7 @@ export default function MembershipScreen() {
       { label: tr("다음 끌올"), value: !bumpsLeft ? tr("다음 달") : nextBump == null ? tr("지금 가능") : nextBump < 86_400_000 ? tr("{0}시간 뒤", Math.ceil(nextBump / 3_600_000)) : tr("{0}일 뒤", Math.ceil(nextBump / 86_400_000)) },
     ] : [];
   const checkoutLabel = currentProduct ? tr("현재 이용 중인 구독") : selectedOffer ? tr("{0} {1} 구독하기", tr(tierNames[selectedOffer.tier]), selectedOffer.period === 'year' ? tr("연간") : tr("월간"))
-    : offersFailed ? tr("가격을 불러오지 못했어요") : tr("구독 준비 중");
+    : offersFailed ? tr("구독하기") : tr("구독 준비 중");
   const monthlyOf = (tier: MembershipOffer['tier']) => familyOffers.find((item) => item.tier === tier && item.period === 'month');
 
   return (
@@ -348,6 +348,11 @@ export default function MembershipScreen() {
         {/* 구독 버튼은 화면 아래에 고정하고, 고른 등급·기간·가격을 바로 위에 보여준다. */}
         <View style={[styles.checkout, { backgroundColor: theme.background, borderTopColor: theme.line }]}>
           {purchaseUnavailableReason && <ThemedText type="small" themeColor="textSecondary" style={styles.center} accessibilityLiveRegion="polite">{purchaseUnavailableReason}</ThemedText>}
+          {/* 버튼 안에는 오류를 넣지 않고 위에 작은 줄과 다시 시도를 둔다(QA dz-price-btn). */}
+          {offersFailed && <View style={styles.checkoutNote}>
+            <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">{tr("가격을 불러오지 못했어요")}</ThemedText>
+            <Pressable analyticsId="app_profile_membership.pressable.1" onPress={() => { play('selection'); setRestoreAsked(false); void refresh(); }} accessibilityRole="button" disabled={busy || loading} accessibilityState={{ disabled: busy || loading, busy: loading }} style={({ pressed }) => [styles.textButton, { opacity: pressed ? 0.65 : 1 }]}><ThemedText type="smallBold" themeColor="accent">{tr("다시 시도")}</ThemedText></Pressable>
+          </View>}
           <Pressable analyticsId="app_profile_membership.pressable.6" accessibilityRole="button" accessibilityLabel={busy ? tr("구독 처리 중") : checkoutLabel} disabled={purchaseDisabled} accessibilityState={{ disabled: purchaseDisabled, busy }}
             onPress={() => { play('selection'); setRestoreAsked(false); if (businessBlockedReason) Alert.alert(tr(businessBlockedReason)); else if (selectedOffer) void purchase(selectedOffer, kind === 'business' && merchantId ? merchantId : undefined); }}
             style={({ pressed }) => [styles.purchase, clay ? styles.clayWide : Depth.control, { backgroundColor: clay ? 'transparent' : theme.accent, borderBottomColor: theme.accentDepth, borderBottomWidth: clay ? 0 : 3, opacity: purchaseDisabled ? 0.5 : pressed ? 0.85 : 1 }]}>
@@ -423,6 +428,7 @@ const styles = StyleSheet.create({
   textButton: { minHeight: 44, paddingHorizontal: Spacing.two, paddingVertical: Spacing.two, alignItems: 'center', justifyContent: 'center' },
   links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.two },
   center: { textAlign: 'center' },
+  checkoutNote: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
   feedback: { gap: Spacing.one },
   retry: { alignSelf: 'flex-start', marginTop: Spacing.two },
 });

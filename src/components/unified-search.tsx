@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'react-native-reanimated';
 import { Keyboard, ScrollView, StyleSheet, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PageHeader } from '@/components/page-header';
 import { useIsFocused, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -122,7 +123,7 @@ export function UnifiedSearch({ initialCityId, initialQuery = '', initialKind = 
     loading={!!needle && (isAuthLoading || (!current && failure !== token))} failed={failure === token} hasMore={!!current?.hasMore && kind !== 'all'}
     moreLoading={!!current?.loadingMore} moreFailed={!!current?.moreFailed} priced={!!current?.priced} prices={prices} priceDraft={priceDraft}
     onPriceDraft={value => { if (isCurrent()) setPriceDraft(value); }} onPrices={value => { if (!isCurrent()) return; setPriceLevels(value); setPriceDraft(null); }}
-    onBack={() => { if (!isCurrent()) return; play('selection'); Keyboard.dismiss(); if (router.canGoBack()) router.back(); else router.replace('/'); }}
+    onBack={() => { if (!isCurrent()) return; Keyboard.dismiss(); if (router.canGoBack()) router.back(); else router.replace('/'); }}
     onQuery={value => { if (!isCurrent()) return; setQuery(value.slice(0, 100)); if (value.trim().startsWith('#')) setKind('post'); }}
     onClear={() => { if (!isCurrent()) return; play('selection'); setQuery(''); }}
     onKind={value => { if (!isCurrent() || !kinds.includes(value)) return; play('selection'); setKind(value); }}
@@ -166,7 +167,7 @@ export function UnifiedSearchView(props: ViewProps) {
     const values = props.items.filter(item => item.kind === kind).slice(0, 3);
     return values.length ? [{ type: 'heading' as const, kind, full: values.length === 3 }, ...values.map(item => ({ type: 'item' as const, item }))] : [];
   }) : props.items.map(item => ({ type: 'item', item }));
-  const empty = props.loading ? <View style={styles.state}><GlingLoader /><ThemedText accessibilityLiveRegion="polite" themeColor="textSecondary">{ko ? '검색하고 있어요…' : 'Searching…'}</ThemedText></View>
+  const empty = props.loading ? <View style={[styles.state, styles.searching]}><GlingLoader /><ThemedText accessibilityLiveRegion="polite" themeColor="textSecondary">{ko ? '검색하고 있어요…' : 'Searching…'}</ThemedText></View>
     : props.failed ? <View style={styles.state}><StateCard kind="error" title={ko ? '검색 결과를 불러오지 못했어요' : 'Couldn’t load results'} body={ko ? '연결을 확인하고 다시 시도해 주세요.' : 'Check your connection and try again.'} actionLabel={ko ? '다시 시도' : 'Try again'} onAction={props.onRetry} /></View>
     : props.prices.length && props.query.trim() ? <View style={styles.state}><StateCard kind="empty" title={tr('이 가격대에 맞는 곳이 없어요')} body={tr('필터를 풀면 다른 곳도 보여요.')} actionLabel={tr('가격 필터 풀기')} onAction={() => props.onPrices([])} /></View>
       // No results offers the wider search as buttons, not only as advice (QA I-search-03); before typing, a search glyph and plain words (QA I-search-01).
@@ -203,10 +204,10 @@ export function UnifiedSearchView(props: ViewProps) {
             <View style={styles.resultText}><ThemedText type="menu" numberOfLines={2}>{row.item.title}</ThemedText>{!!(subtitle || row.item.priceLevel) && <ThemedText type="supporting" themeColor="textSecondary" numberOfLines={2}>{[row.item.priceLevel ? priceSymbol(row.item.priceLevel) : '', subtitle].filter(Boolean).join(' · ')}</ThemedText>}{props.cityId === null && <ThemedText type="caption" themeColor="accent">{cityName(row.item.cityId)}</ThemedText>}</View><SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={14} tintColor={theme.textSecondary} />
           </Pressable>);
   };
-  return <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={[styles.safe, { backgroundColor: theme.background }]}>
+  return <SafeAreaView edges={['bottom', 'left', 'right']} style={[styles.safe, { backgroundColor: theme.background }]}>
     <View style={styles.content}>
-      <View style={styles.header}><Pressable analyticsId="search.back" accessibilityRole="button" accessibilityLabel={ko ? '이전 화면으로' : 'Go back'} onPress={props.onBack} style={ControlStyles.icon}>
-        <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={IconSize.toolbar} tintColor={theme.text} /></Pressable><ThemedText type="sheetTitle" accessibilityRole="header" style={styles.heading}>{ko ? '통합검색' : 'Search'}</ThemedText></View>
+      {/* 앱 대부분과 같은 가운데 제목 헤더(QA dz-header-left). */}
+      <PageHeader title={ko ? '통합검색' : 'Search'} analyticsId="search.back" onBack={props.onBack} />
       <View style={[styles.field, ControlStyles.field, { borderColor: theme.line, backgroundColor: theme.backgroundElement }]}><SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={IconSize.toolbar} tintColor={theme.textSecondary} />
         <TextInput value={props.query} onChangeText={props.onQuery} onFocus={() => play('selection')} onSubmitEditing={() => { play('selection'); Keyboard.dismiss(); props.onSubmit?.(); }}
           placeholder={ko ? '비즈니스·장소·사람·이야기 검색' : 'Search businesses, places and people'} accessibilityLabel={ko ? '통합검색어' : 'Search query'} placeholderTextColor={theme.textSecondary} maxLength={100} autoFocus returnKeyType="search" autoCorrect={false} style={[styles.input, { color: theme.text }]} />
@@ -235,14 +236,13 @@ export function UnifiedSearchView(props: ViewProps) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 }, content: { flex: 1, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.four, paddingTop: Spacing.two }, heading: { flex: 1, minWidth: 0 },
   field: { flexDirection: 'row', alignItems: 'center', marginHorizontal: Spacing.four, marginTop: Spacing.three, gap: Spacing.two },
   input: { flex: 1, minWidth: 0, minHeight: 48, paddingVertical: Spacing.three, ...Typography.body },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, paddingHorizontal: Spacing.four, marginTop: Spacing.three },
   // The row clips sideways scrolling, so vertical padding keeps the clay chip shadow; the margin plus padding equals the wrapped row's gap.
   kindRow: { flexGrow: 0, flexShrink: 0, marginTop: Spacing.two }, kindChips: { gap: Spacing.two, paddingHorizontal: Spacing.four, paddingVertical: Spacing.two },
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.four },
-  results: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.six, paddingTop: Spacing.two }, state: { paddingTop: Spacing.five, gap: Spacing.three },
+  results: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.six, paddingTop: Spacing.two }, state: { paddingTop: Spacing.five, gap: Spacing.three }, searching: { alignItems: 'center' },
   group: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.three }, groupTitle: { flex: 1, minWidth: 0 }, groupMore: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, justifyContent: 'center' },
   recent: { paddingTop: Spacing.two },
   recentRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth },

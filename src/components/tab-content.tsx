@@ -3,9 +3,11 @@ import { useCallback, useRef, useState } from 'react';
 import { Animated, Easing, Platform, type ViewProps } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { TabBarFade } from '@/components/tab-bar-fade';
 import { useTheme } from '@/hooks/use-theme';
 
-export function TabContent({ style, ...props }: ViewProps) {
+/** fade: false for a screen that draws its own bottom (the map). */
+export function TabContent({ style, children, fade = true, ...props }: ViewProps & { fade?: boolean }) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(1));
@@ -37,5 +39,5 @@ export function TabContent({ style, ...props }: ViewProps) {
       opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
       transform: [{ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }],
     },
-  ]} />;
+  ]}>{children}{fade && <TabBarFade />}</Animated.View>;
 }

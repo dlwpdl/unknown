@@ -1,5 +1,6 @@
 import './reader.css';
 import './places.css';
+import CityStoriesHome from './city-stories-home';
 import SharedPostLanding from './shared-post-landing';
 import { PublicPostBody } from './shared-post-article';
 import { useReaderAnalytics } from './analytics';
@@ -180,6 +181,7 @@ function ReaderContent() {
   const meetupPage = path === '/meetups';
   const city = cityPage ?? (subCity?.state === 'open' ? subCity : undefined) ?? cities.find((item) => item.id === readyParams.city) ?? cities[0];
   const tag = TAGS.find((item) => item.slug === (path === '/meetups' ? 'meetup' : readyParams.tag));
+  const cityHome = path === '/' && ko && tag?.slug !== 'festival';
   const key = `${path}:${postId}:${merchantId}:${city.id}:${tag?.id ?? ''}`;
   const [result, setResult] = useState<{ key: string; posts: Post[]; more: boolean; failed: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -290,7 +292,12 @@ function ReaderContent() {
     <a data-analytics="web_control_4" className="reader-skip" href="#reader-main">{ko ? '본문으로 바로가기' : 'Skip to content'}</a>
     <PublicHeader cityId={city.id} placesCityId={placePage && subCity ? subCity.id : undefined}
       current={meetupPage ? 'meetups' : tag?.slug === 'festival' ? 'festival' : placePage ? 'places' : browse && !tag ? 'today' : undefined} />
-    <main id="reader-main" className={`reader-main${company ? ' reader-main-company' : ''}`} tabIndex={-1}>
+    {cityHome ? <CityStoriesHome install={<><InstallAction className="pill arrow-link" onPress={() => play('selection')} /><AppStoreRating /></>} appChoices={<AppStoreChoices />} city={city} cities={cities} tags={TAGS} tag={tag} posts={current?.posts ?? []} loading={loading} failed={!!current?.failed} more={!!current?.more} busy={busy}
+      onMore={() => { void more(); }} onRetry={() => setRetry(value => value + 1)} renderAuthor={item => <PostAuthor post={item} />}
+      excerpt={item => { const attached = splitPostAttachments(postMapBody(item.body).body); return item.room ? visibleMeetupBody(attached.body) : attached.body; }}
+      renderExtras={item => { const mapped = postMapBody(item.body); const attached = splitPostAttachments(mapped.body); return <div className="city-story-extras">{item.room && <p className="reader-meta">{chillingSchedule(item.room)} · {recommendedAgeLabel(item.room)}</p>}{attached.urls.map((link, index) => <PostAttachmentLink key={`${link}-${index}`} url={link} />)}{mapped.url && <MapAction url={mapped.url} label={mapped.label} />}</div>; }}
+      renderAd={(index, total) => contentAdPosition(index, total) ? <div className="city-feed-ad"><FeedAd /></div> : null} /> 
+      : <main id="reader-main" className={`reader-main${company ? ' reader-main-company' : ''}`} tabIndex={-1}>
       <div className="reader-content">
         {browse ? <>
           <div className="reader-intro"><p>{ko ? '밴쿠버·토론토·몬트리올 한인이 동네 정보를 묻고 모임을 찾는 무료 앱, 글링이에요.' : 'Gling is a free app where Koreans in Vancouver, Toronto and Montreal ask about their neighbourhood and find meetups.'}</p>
@@ -344,7 +351,7 @@ function ReaderContent() {
           : detail ? 'This post was deleted or isn’t public.' : tag?.slug === 'festival' ? 'Check upcoming festivals from Ticketmaster above, or browse other public stories.' : 'Try another city or topic.'}</p>{browse && tag?.slug === 'festival' && <a className="reader-secondary" href="/#stories">{ko ? '전체 이야기 보기' : 'See all stories'}</a>}</div>}
       </div>
       <aside id="app"><AppInvitation target={target} body={sub?.kind === 'place' ? '이 장소에 후기를 남기거나 같이 갈 모임을 찾으려면 앱에서 열어 주세요.' : undefined} /></aside>
-    </main>
+    </main>}
     <InstallBar />
     <PublicFooter />
   </div>;

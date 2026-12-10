@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { SymbolView } from '@/components/symbol-view';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { ClayBoxFill, ClayControlFill, ClayPillFill, useClay, useClayBox } from '@/components/clay';
@@ -137,14 +137,17 @@ export function SavedFolderSheet({ editor, folders, busy, error, onClose, onCrea
   const [ids, setIds] = useState(editor.kind === 'item' ? editor.item.folderIds : []);
   // Closing slides the sheet down first; the parent unmounts it once DragSheet reports it is gone.
   const [open, setOpen] = useState(true);
+  // The next sheet waits until this one is gone: iOS drops a Modal presented while another is still leaving (QA folder-sheet-vanish).
+  const next = useRef<(() => void) | null>(null);
+  const handOff = (go: () => void) => { next.current = go; setOpen(false); };
   const invalid = !name.trim() || name.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(name);
   const title = editor.kind === 'item' ? ko ? '폴더에 정리' : 'Organize in folders'
     : editor.kind === 'create' ? ko ? '새 폴더' : 'New folder' : editor.kind === 'rename' ? ko ? '폴더 관리' : 'Manage folder' : ko ? '폴더를 삭제할까요?' : 'Delete this folder?';
   // The shared sheet slides up and closes by drag, backdrop or back (owner 2026-11-02: no popping in). It plays the close feedback itself.
-  return <DragSheet visible={open} onClose={() => setOpen(false)} onDismissed={onClose} dismissible={!busy}>
+  return <DragSheet visible={open} onClose={() => setOpen(false)} onDismissed={() => (next.current ?? onClose)()} dismissible={!busy}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
-          <View style={styles.heading}><ThemedText type="sheetTitle" style={styles.grow}>{title}</ThemedText>
-            <SavedLibraryButton analyticsId="saved.editor.close" label={ko ? '닫기' : 'Close'} onPress={() => setOpen(false)} disabled={busy} /></View>
+          {/* 아래 완료 하나만 둔다. 닫기는 시트를 끌거나 바깥·뒤로·손잡이로(QA dz-two-close). */}
+          <View style={styles.heading}><ThemedText type="sheetTitle" accessibilityRole="header" style={styles.grow}>{title}</ThemedText></View>
           <ThemedText type="supporting" themeColor="textSecondary">{ko ? '폴더를 지워도 저장한 항목은 그대로 남아요.' : 'Deleting a folder keeps your saved items.'}</ThemedText>
           {(editor.kind === 'create' || editor.kind === 'rename') && <>
             <TextInput value={name} onChangeText={setName} maxLength={80} editable={!busy} autoFocus
@@ -178,13 +181,13 @@ export function SavedFolderSheet({ editor, folders, busy, error, onClose, onCrea
                 {folder.visibility === 'friends' && <ThemedText type="supporting" style={controlPresentation(theme, { selected: ids.includes(folder.id) }).text}>{ko ? '친구에게 보여요' : 'Friends can see it'}</ThemedText>}</View>
               <ThemedText accessible={false} style={controlPresentation(theme, { selected: ids.includes(folder.id) }).text}>{ids.includes(folder.id) ? '✓' : '○'}</ThemedText>
             </Pressable>)}
-            <SavedLibraryButton analyticsId="saved.editor.new" label={ko ? '새 폴더 만들기' : 'Create a folder'} disabled={busy} onPress={() => onCreateForItem(ids)} />
+            <SavedLibraryButton analyticsId="saved.editor.new" label={ko ? '새 폴더 만들기' : 'Create a folder'} disabled={busy} onPress={() => handOff(() => onCreateForItem(ids))} />
           </>}
           {!!error && <ThemedText accessibilityRole="alert">{error}</ThemedText>}
           <SavedLibraryButton analyticsId="saved.editor.submit" primary disabled={busy || ((editor.kind === 'create' || editor.kind === 'rename') && invalid)}
             label={busy ? ko ? '저장 중…' : 'Saving…' : editor.kind === 'delete' ? ko ? '폴더 삭제' : 'Delete folder' : ko ? '완료' : 'Done'}
             onPress={() => { if (editor.kind === 'item') onAssign(ids); else if (editor.kind === 'delete') onDelete(); else submit(); }} />
-          {editor.kind === 'rename' && <SavedLibraryButton analyticsId="saved.editor.delete" label={ko ? '폴더 삭제' : 'Delete folder'} disabled={busy} onPress={onRequestDelete} />}
+          {editor.kind === 'rename' && <SavedLibraryButton analyticsId="saved.editor.delete" label={ko ? '폴더 삭제' : 'Delete folder'} disabled={busy} onPress={() => handOff(onRequestDelete)} />}
         </ScrollView>
   </DragSheet>;
 }

@@ -5,7 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 import Head from 'expo-router/head';
 import { Asset } from 'expo-asset';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { WebNightColors } from '@/constants/theme';
+import { Colors } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { translateUi, uiEnglishPending } from '@/i18n';
 
@@ -18,7 +18,7 @@ const LEGAL_LINKS = [
   { slug: 'account-deletion', label: '계정 삭제' },
   { slug: 'child-safety', label: '아동 안전' },
 ] as const;
-const wordmark = Asset.fromModule(require('@/assets/brand/gling-night-wordmark.png')).uri;
+const wordmark = Asset.fromModule(require('@/assets/brand/gling-3d-wordmark.png')).uri;
 
 export function generateStaticParams() {
   return LEGAL_LINKS.map(({ slug }) => ({ document: slug }));
@@ -48,17 +48,18 @@ export default function LegalDocumentPage() {
 
   return (
     <div className="site-page legal-page" lang={english ? 'en' : 'ko'} style={{
-      '--bg': WebNightColors.background,
-      '--panel': WebNightColors.card,
-      '--text': WebNightColors.text,
-      '--muted': WebNightColors.textSecondary,
-      '--line': WebNightColors.line,
-      '--line-strong': WebNightColors.backgroundSelected,
-      '--accent': WebNightColors.accent,
-      '--accent-fill': WebNightColors.accentFill,
-      '--accent-ink': WebNightColors.accentInk,
-      '--accent-soft': WebNightColors.backgroundElement,
-      '--navy': WebNightColors.navy,
+      // Same light palette as the app, so opening terms from Settings doesn't flip to a dark page.
+      '--bg': Colors.light.background,
+      '--panel': Colors.light.card,
+      '--text': Colors.light.text,
+      '--muted': Colors.light.textSecondary,
+      '--line': Colors.light.line,
+      '--line-strong': Colors.light.backgroundSelected,
+      '--accent': Colors.light.accent,
+      '--accent-fill': Colors.light.accent,
+      '--accent-ink': Colors.light.accentInk,
+      '--accent-soft': Colors.light.backgroundSelected,
+      '--navy': Colors.light.navy,
     } as CSSProperties}>
       <Head>
         <title>{`${page.title} | gling`}</title>

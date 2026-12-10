@@ -2,7 +2,7 @@ import { useLanguage } from '@/hooks/use-language';
 import { useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SymbolView } from '@/components/symbol-view';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView as ChipLine, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Reanimated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 
@@ -77,14 +77,15 @@ function PlacesList({ city, nearby = false }: { city?: (typeof CITIES)[number]; 
             </Pressable>}
 
           </View>
-          <View style={styles.categories}>
+          {/* One scrolling line, so a longer English label never drops alone onto a second row. */}
+          <ChipLine horizontal showsHorizontalScrollIndicator={false} style={styles.categoryLine} contentContainerStyle={styles.categories}>
             {categories.map(item => <SelectionChip key={item.id} analyticsId={`places.category.${item.id}`} accessibilityRole="button"
               accessibilityLabel={tr("{0} 장소", (item.label))} accessibilityState={{ selected: category === item.id }} selected={category === item.id}
               onPress={() => { play('selection'); setCategory(item.id); setLimit(item.id === 'all' ? 10 : 50); }}
               style={[styles.category, { borderColor: category === item.id ? theme.accent : theme.line }]}>
               <ThemedText type="smallBold" style={{ color: category === item.id ? theme.accentInk : theme.text }}>{item.label}</ThemedText>
             </SelectionChip>)}
-          </View>
+          </ChipLine>
           <View>
             {places.slice(0, limit).map((place, index) => {
               const rating = getPlaceReviewRating(city.id, place.id, ratings[place.id]), distanceLabel = formatNearbyDistance(distances.get(place.id) ?? null, tr);
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
   search: { minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: Spacing.three, fontSize: 16 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   control: { minHeight: 44, justifyContent: 'center' },
-  categories: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  categoryLine: { marginHorizontal: -Spacing.three }, categories: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingHorizontal: Spacing.three, paddingBottom: Spacing.one },
   category: { minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1, paddingHorizontal: Spacing.three },
   place: { minHeight: 112, paddingVertical: Spacing.three, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 12 },
   photo: { width: 80, height: 80, borderRadius: 12 },

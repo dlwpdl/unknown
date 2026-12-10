@@ -90,7 +90,7 @@ export function withEnglishVersion(html, id) {
 export function shellParts(template) {
   const styles = template.match(/<link rel="stylesheet" href="\/_expo\/static\/css\/(?:global|reader)-[^"]+"\/?>/g) ?? [];
   const palette = template.match(/class="reader" style="([^"]*--accent:[^"]*)"/)?.[1];
-  const wordmark = template.match(/\/assets\/[^"]*gling-night-wordmark\.[0-9a-f]+\.png/)?.[0];
+  const wordmark = template.match(/\/assets\/[^"]*gling-3d-wordmark-dark\.[0-9a-f]+\.webp/)?.[0];
   if (styles.length !== 2 || !palette || !wordmark) throw new Error('Web shell is missing the reader stylesheet, palette or wordmark');
   return { styles: styles.join(''), palette, wordmark };
 }

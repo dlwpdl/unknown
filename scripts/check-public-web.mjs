@@ -10,9 +10,13 @@ assert.ok(existsSync(join(directory, 'index.html')), 'Public web export is missi
 assert.ok(existsSync(join(directory, 'company.html')), 'Public company route is missing');
 assert.ok(existsSync(join(directory, 'meetups.html')), 'Public meetup discovery route is missing');
 assert.equal(readFileSync(join(directory, 'ads.txt'), 'utf8').trim(), 'google.com, pub-2361293253164911, DIRECT, f08c47fec0942fa0', 'Public web seller declaration is missing');
-for (const page of ['index', 'terms', 'privacy', 'account-deletion', 'child-safety']) {
+const home = readFileSync(join(directory, 'index.html'), 'utf8');
+assert.ok(home.includes('gling-3d-wordmark-dark.') && home.includes('--accent:#9283AC') && home.includes('#746486'), 'index lost the cinematic night brand');
+assert.ok(home.includes('city-hero-heading'), 'Approved City Stories home is missing');
+// Owner 2026-12-09 (screen review dz-web-nav): legal pages opened from the app follow its light theme.
+for (const page of ['terms', 'privacy', 'account-deletion', 'child-safety']) {
   const html = readFileSync(join(directory, `${page}.html`), 'utf8');
-  assert.ok(html.includes('gling-night-wordmark.') && html.includes('--accent:#9283AC') && html.includes('#746486'), `${page} lost the cinematic night brand`);
+  assert.ok(html.includes('gling-3d-wordmark.') && html.includes('--bg:#F7F7FB') && html.includes('--accent:#6E4AA2'), `${page} lost the app's light theme`);
 }
 assert.ok(readFileSync(join(directory, 'index.html'), 'utf8').includes('https://apps.apple.com/ca/app/id6809273242'), 'Public web is missing the live iOS download');
 // Universal/App Links: both files must ship at these exact paths (served by Pages without redirect) for the app to open shared links.
