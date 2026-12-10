@@ -93,11 +93,12 @@ test('festival sub-chips come from the events\' own classification and filter th
   const film = festival('Film', null), post = { category: 'festival' }, cafe = { category: 'cafe' };
   const items = [...concerts, ...comedy, film, post, cafe];
   const options = eventKindOptions(items);
-  assert.deepEqual(options, [{ id: 'music', count: 3 }, { id: 'comedy', count: 2 }, { id: 'other', count: 2 }], 'most first, a lone kind joins 기타, 기타 last, non-festival items skipped');
+  assert.deepEqual(options, [{ id: 'music', count: 3 }, { id: 'comedy', count: 2 }, { id: 'film', count: 1 }, { id: 'other', count: 1 }], 'most first, a lone kind keeps its chip, 기타 last, non-festival items skipped');
   const keep = kind => items.filter(item => eventKindMatches(item, kind, options));
   assert.deepEqual(keep(null), items);
   assert.deepEqual(keep('comedy'), [...comedy, cafe], 'other categories are never filtered out');
-  assert.deepEqual(keep('other'), [film, post, cafe], 'a kind merged into 기타 shows under 기타');
+  assert.deepEqual(keep('film'), [film, cafe]);
+  assert.deepEqual(keep('other'), [post, cafe], 'unknown kinds show under 기타');
   assert.deepEqual(eventKindOptions(concerts), [], 'one kind only means no row');
   assert.deepEqual(eventKindOptions([]), []);
   for (const label of Object.values(EVENT_KINDS)) assert.ok(uiEnglish[label], `${label} has an English name`);

@@ -127,11 +127,10 @@ const SEGMENT_KINDS: Record<string, EventKind> = { music: 'music', 'arts & theat
 /** An event's kind: its genre when that names one, else its segment, else 기타. */
 export const eventKind = (event: Pick<TicketmasterEvent, 'segment' | 'genre'> | undefined): EventKind =>
   GENRE_KINDS[event?.genre?.toLowerCase() ?? ''] ?? SEGMENT_KINDS[event?.segment?.toLowerCase() ?? ''] ?? 'other';
-/** The festival sub-chips for these items, most items first and 기타 last. A kind with one item joins 기타; fewer than two kinds means no row. */
+/** The festival sub-chips for these items, most items first and 기타 last; a city has only ~7 festivals, so a kind with one item still gets its chip. Fewer than two kinds means no row. */
 export function eventKindOptions(items: readonly Pick<DiscoveryItem, 'category' | 'event'>[]): { id: EventKind; count: number }[] {
   const counts = new Map<EventKind, number>();
   for (const item of items) if (item.category === 'festival') counts.set(eventKind(item.event), (counts.get(eventKind(item.event)) ?? 0) + 1);
-  for (const [id, count] of counts) if (count === 1 && id !== 'other') { counts.delete(id); counts.set('other', (counts.get('other') ?? 0) + 1); }
   const order = Object.keys(EVENT_KINDS);
   const options = [...counts].map(([id, count]) => ({ id, count }))
     .sort((a, b) => +(a.id === 'other') - +(b.id === 'other') || b.count - a.count || order.indexOf(a.id) - order.indexOf(b.id));
