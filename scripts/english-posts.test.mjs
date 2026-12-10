@@ -41,7 +41,7 @@ function dist(posts) {
   mkdirSync(join(directory, 'posts'));
   writeFileSync(join(directory, '+not-found.html'), TEMPLATE);
   for (const item of posts) writeFileSync(join(directory, 'posts', `${item.id}.html`), renderPublicPost(TEMPLATE, item));
-  writeFileSync(join(directory, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?><urlset><url><loc>https://gling.ej-entertainment.com/</loc></url></urlset>\n');
+  writeFileSync(join(directory, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?><urlset><url><loc>https://gling.ca/</loc></url></urlset>\n');
   return directory;
 }
 
@@ -106,11 +106,11 @@ test('the build sends the Korean page text with its token, writes the English pa
   assert.deepEqual(languagePairProblems(korean, english, RENT), []);
   assert.ok(korean.includes('Read in English') && /id="gling-static-crumbs"><nav[\s\S]*?<\/nav><p lang="ko"/.test(korean), 'the English link sits in the crumbs the landing keeps');
   assert.ok(english.includes('Auto-translated from Korean') && english.includes(`<h1>${ENGLISH.title}</h1>`) && english.includes('href="/toronto/rent" hreflang="ko">More Toronto rentals (in Korean)'));
-  assert.ok(english.includes('"inLanguage":"en"') && english.includes(`"translationOfWork":{"@id":"https://gling.ej-entertainment.com/posts/${RENT}#post"}`));
+  assert.ok(english.includes('"inLanguage":"en"') && english.includes(`"translationOfWork":{"@id":"https://gling.ca/posts/${RENT}#post"}`));
   assert.ok(english.includes('href="/post?id=' + RENT + '" rel="nofollow"') && english.includes('November 10, 2026</time> · 0 comments'));
   // The app shell's script and its Korean not-found copy never reach the English page; the reader styles and palette do.
   assert.ok(!english.includes('<script src') && !english.includes('앱에서 이어가세요') && english.includes('reader-abc.css') && !english.includes('business-ghi.css') && english.includes('--accent:#9283AC'));
-  assert.ok(readFileSync(join(directory, 'sitemap.xml'), 'utf8').includes(`<url><loc>https://gling.ej-entertainment.com/en/posts/${RENT}</loc><lastmod>2026-11-10</lastmod></url></urlset>`));
+  assert.ok(readFileSync(join(directory, 'sitemap.xml'), 'utf8').includes(`<url><loc>https://gling.ca/en/posts/${RENT}</loc><lastmod>2026-11-10</lastmod></url></urlset>`));
 });
 
 test('a missing or failed translation leaves that post with no English page and no language links', async () => {

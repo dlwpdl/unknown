@@ -62,7 +62,7 @@ test('public root HTML retains SDK 58 metadata, hydration scripts and document a
   const schema = JSON.parse(head.match(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/)[1]);
   assert.deepEqual(schema['@graph'].map(node => node['@type']), ['WebSite', 'Organization', 'MobileApplication']);
   const [site, organization, app] = schema['@graph'];
-  assert.equal(site.url, 'https://gling.ej-entertainment.com/');
+  assert.equal(site.url, 'https://gling.ca/');
   assert.equal(site.inLanguage, 'ko');
   assert.match(site.description, /로그인하면 전체 글/);
   assert.equal(site.publisher['@id'], organization['@id']);
@@ -82,10 +82,10 @@ test('public root escapes JSON-LD script boundaries and omits the home schema on
 
 test('public home, business and Visited routes export initial title, canonical and preview metadata', () => {
   for (const [file, title, canonical] of [
-    ['index', `${seo.publicSiteName()} · 밴쿠버·토론토·몬트리올`, 'https://gling.ej-entertainment.com/'],
-    ['business', '글링 비즈니스 · 광고비 없이 새 손님이 찾아오는 가게', 'https://gling.ej-entertainment.com/business'],
-    ['visited', '밴쿠버 한인이 가 본 곳 | 글링', 'https://gling.ej-entertainment.com/visited'],
-    ['faq', '글링 자주 묻는 질문 | 캐나다 한인 커뮤니티', 'https://gling.ej-entertainment.com/faq'],
+    ['index', `${seo.publicSiteName()} · 밴쿠버·토론토·몬트리올`, 'https://gling.ca/'],
+    ['business', '글링 비즈니스 · 광고비 없이 새 손님이 찾아오는 가게', 'https://gling.ca/business'],
+    ['visited', '밴쿠버 한인이 가 본 곳 | 글링', 'https://gling.ca/visited'],
+    ['faq', '글링 자주 묻는 질문 | 캐나다 한인 커뮤니티', 'https://gling.ca/faq'],
   ]) {
     const value = load(`web/${file}.tsx`, imports).generateMetadata();
     assert.equal(value.title, title);
@@ -111,7 +111,7 @@ test('legal metadata follows the matched policy while malformed and unknown docu
     const value = generateMetadata(undefined, { document });
     assert.equal(value.title, title);
     assert.equal(value.description, legal.LEGAL_DOCUMENTS[document].summary);
-    assert.equal(value.alternates.canonical, `https://gling.ej-entertainment.com/${document}`);
+    assert.equal(value.alternates.canonical, `https://gling.ca/${document}`);
   }
   for (const document of ['missing', '__proto__', 'constructor', ['privacy'], undefined]) {
     assert.equal(generateMetadata(undefined, { document }).robots, 'noindex, nofollow');

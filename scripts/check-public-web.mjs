@@ -27,25 +27,25 @@ for (const file of ['apple-app-site-association', 'assetlinks.json']) {
 }
 for (const file of ['robots.txt', 'sitemap.xml', 'llms.txt']) assert.ok(existsSync(join(directory, file)), `Public discovery file is missing: ${file}`);
 const robots = readFileSync(join(directory, 'robots.txt'), 'utf8');
-assert.ok(robots.includes('Sitemap: https://gling.ej-entertainment.com/sitemap.xml'), 'Public sitemap is missing');
+assert.ok(robots.includes('Sitemap: https://gling.ca/sitemap.xml'), 'Public sitemap is missing');
 const sitemap = readFileSync(join(directory, 'sitemap.xml'), 'utf8');
 assert.ok(!sitemap.includes('?city='), 'Sitemap must list canonical pages only');
 if (process.env.GLING_PRERENDER_POSTS === '1') {
   // Prerendered posts are the indexable copies; the /post?id= shell below stays noindex.
   const posts = existsSync(join(directory, 'posts')) ? readdirSync(join(directory, 'posts')).filter(file => file.endsWith('.html')) : [];
-  assert.ok(posts.length > 0 && sitemap.includes('https://gling.ej-entertainment.com/posts/'), 'Public post pages were not prerendered');
+  assert.ok(posts.length > 0 && sitemap.includes('https://gling.ca/posts/'), 'Public post pages were not prerendered');
   const page = readFileSync(join(directory, 'posts', posts[0]), 'utf8');
   assert.ok(page.includes('content="index, follow') && page.includes('id="gling-static-post"') && !/noindex/.test(page), 'Prerendered post must be indexable with static content');
-  assert.ok(sitemap.includes('https://gling.ej-entertainment.com/business<'), 'Business page is missing from the sitemap');
+  assert.ok(sitemap.includes('https://gling.ca/business<'), 'Business page is missing from the sitemap');
   const companies = existsSync(join(directory, 'company')) ? readdirSync(join(directory, 'company')).filter(file => file.endsWith('.html')) : [];
-  assert.ok(companies.length > 0 && sitemap.includes('https://gling.ej-entertainment.com/company/'), 'Public business profiles were not prerendered');
+  assert.ok(companies.length > 0 && sitemap.includes('https://gling.ca/company/'), 'Public business profiles were not prerendered');
   const company = readFileSync(join(directory, 'company', companies[0]), 'utf8');
-  assert.ok(company.includes(`rel="canonical" href="https://gling.ej-entertainment.com/company/${companies[0].replace(/\.html$/, '')}"`) && company.includes('"LocalBusiness"') && company.includes('id="gling-static-company"') && !/noindex/.test(company), 'Prerendered business profile must be indexable with its own canonical');
+  assert.ok(company.includes(`rel="canonical" href="https://gling.ca/company/${companies[0].replace(/\.html$/, '')}"`) && company.includes('"LocalBusiness"') && company.includes('id="gling-static-company"') && !/noindex/.test(company), 'Prerendered business profile must be indexable with its own canonical');
   // English copies of business posts (scripts/english-posts.mjs, off until the owner's start date) must pair with their Korean page.
   for (const file of existsSync(join(directory, 'en', 'posts')) ? readdirSync(join(directory, 'en', 'posts')) : []) {
     const id = file.replace(/\.html$/, '');
     assert.deepEqual(languagePairProblems(readFileSync(join(directory, 'posts', file), 'utf8'), readFileSync(join(directory, 'en', 'posts', file), 'utf8'), id), [], `English post ${id} is not paired with its Korean page`);
-    assert.ok(sitemap.includes(`https://gling.ej-entertainment.com/en/posts/${id}<`), `English post ${id} is missing from the sitemap`);
+    assert.ok(sitemap.includes(`https://gling.ca/en/posts/${id}<`), `English post ${id} is missing from the sitemap`);
   }
 }
 assert.ok(robots.includes('Disallow: /merchant/') && robots.includes('Disallow: /admin'), 'Private surfaces must remain outside public discovery');
@@ -60,14 +60,14 @@ const invite = readFileSync(join(directory, 'invite.html'), 'utf8');
 assert.ok(/name="robots"[^>]*content="noindex/.test(invite) && invite.includes('property="og:title"') && invite.includes('property="og:image"') && invite.includes('https://apps.apple.com/ca/app/id6809273242'), 'Invite page needs noindex, a share preview and an install link');
 // /get forwards profile links to the stores: present, never in search, still an install link without JS.
 const getApp = readFileSync(join(directory, 'get.html'), 'utf8');
-assert.ok(/name="robots"[^>]*content="noindex/.test(getApp) && getApp.includes('https://apps.apple.com/ca/app/id6809273242') && !sitemap.includes('gling.ej-entertainment.com/get<'), 'Store forward page needs noindex, an install link and no sitemap entry');
+assert.ok(/name="robots"[^>]*content="noindex/.test(getApp) && getApp.includes('https://apps.apple.com/ca/app/id6809273242') && !sitemap.includes('gling.ca/get<'), 'Store forward page needs noindex, an install link and no sitemap entry');
 // /checkin carries a one-time meetup code from the host's QR: present, never in search, and it still offers the app.
 const checkIn = readFileSync(join(directory, 'checkin.html'), 'utf8');
-assert.ok(/name="robots"[^>]*content="noindex/.test(checkIn) && !sitemap.includes('gling.ej-entertainment.com/checkin<'), 'Check-in page needs noindex and no sitemap entry');
+assert.ok(/name="robots"[^>]*content="noindex/.test(checkIn) && !sitemap.includes('gling.ca/checkin<'), 'Check-in page needs noindex and no sitemap entry');
 // Event pages are reached only from a DM or a private link: present, and never in search.
 for (const page of ['apply.html', 'partner.html', 'report.html']) assert.ok(existsSync(join(directory, page)) && /name="robots"[^>]*content="noindex/.test(readFileSync(join(directory, page), 'utf8')), `Event page missing or indexable: ${page}`);
 const english = readFileSync(join(directory, 'en.html'), 'utf8');
-assert.ok(/<html[^>]*lang="en"/.test(english) && english.includes('hreflang="ko" href="https://gling.ej-entertainment.com/"') && english.includes('"FAQPage"'), 'English page must declare lang="en", link the Korean home and carry its FAQ');
+assert.ok(/<html[^>]*lang="en"/.test(english) && english.includes('hreflang="ko" href="https://gling.ca/"') && english.includes('"FAQPage"'), 'English page must declare lang="en", link the Korean home and carry its FAQ');
 const childSafety = readFileSync(join(directory, 'child-safety.html'), 'utf8');
 assert.ok(childSafety.includes('--bg:') && childSafety.includes('--text:'), 'Legal page must define readable background/text colors');
 for (const text of ['아동 안전 표준', 'CSAE', 'CSAM', 'gling@ej-entertainment.com', 'Cybertip.ca']) {

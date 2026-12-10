@@ -1,6 +1,6 @@
 import { publicPostEvent } from './public-event.ts';
 
-export const PUBLIC_SITE = 'https://gling.ej-entertainment.com';
+export const PUBLIC_SITE = 'https://gling.ca';
 // The Play listing without a referrer, for static pages, llms.txt and the app schema (public since 2026-11-12).
 export const PUBLIC_PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.dlwpdl.gling';
 export const PUBLIC_SOURCE = 'https://wjvahbdwmctzpkndqaxa.supabase.co/functions/v1/public-post';

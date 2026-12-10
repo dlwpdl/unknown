@@ -3,6 +3,8 @@ import { decodeSharedUuid, encodeSharedUuid } from './shared-uuid.ts';
 import { tr } from '../i18n/index.ts';
 
 const appOrigin = 'https://gling.ej-entertainment.com';
+// gling.ca is the new home (owner 2026-12-10); links keep using the old host until every installed build claims gling.ca.
+export const APP_ORIGINS = [appOrigin, 'https://gling.ca'];
 // New links use the Gling domain (owner 2026-11-13); links already sent on the old Vercel alias keep opening.
 const previewOrigin = 'https://share.gling.ej-entertainment.com';
 const previewOrigins = [previewOrigin, 'https://gling-share-preview.vercel.app'];
@@ -44,9 +46,9 @@ const linkCode = (url: URL, key: string): { code?: string } => {
 export function sharedLinkTarget(input: string) {
   try {
     const url = new URL(input);
-    const origin = new URL(process.env.EXPO_PUBLIC_APP_URL || appOrigin).origin;
+    const origins = [new URL(process.env.EXPO_PUBLIC_APP_URL || appOrigin).origin, ...APP_ORIGINS];
     const gateway = previewOrigins.includes(url.origin);
-    if (url.protocol !== 'https:' || (url.origin !== origin && !gateway) || url.username || url.password) return null;
+    if (url.protocol !== 'https:' || (!origins.includes(url.origin) && !gateway) || url.username || url.password) return null;
     if (gateway && !/^\/(?:share|s)\/[^/]+\/?$/.test(url.pathname)) return null;
     const short = gateway && url.pathname.match(/^\/s\/([^/]+)\/?$/);
     if (short) {
@@ -80,14 +82,14 @@ export function sharedPostReturnPath(value: string | null) {
   if (!value) return '/';
   try {
     const parsed = new URL(value, 'https://gling.ej-entertainment.com');
-    if (parsed.origin === 'https://gling.ej-entertainment.com' && parsed.pathname === '/meetup-invite') {
+    if (APP_ORIGINS.includes(parsed.origin) && parsed.pathname === '/meetup-invite') {
       const token = parsed.searchParams.getAll('token');
       return token.length === 1 && MEETUP_INVITE_TOKEN.test(token[0]) ? `/meetup-invite?token=${token[0]}` : '/';
     }
     // The logged-out meetup join screen (meetup-join.tsx) returns to itself after web sign-in.
     const join = parsed.pathname === '/meetup-join', key = join ? 'postId' : 'id';
     const id = parsed.searchParams.get(key);
-    if (parsed.origin !== 'https://gling.ej-entertainment.com' || (!join && parsed.pathname !== '/post') || parsed.searchParams.getAll(key).length !== 1 || !id || !uuid.test(id)) return '/';
+    if (!APP_ORIGINS.includes(parsed.origin) || (!join && parsed.pathname !== '/post') || parsed.searchParams.getAll(key).length !== 1 || !id || !uuid.test(id)) return '/';
     const code = linkCode(parsed, 'code').code, tail = code ? `&code=${code}` : '';
     if (join) return `/meetup-join?postId=${id.toLowerCase()}${tail}`;
     return `/post?id=${id.toLowerCase()}${parsed.searchParams.get('invite') === '1' ? '&invite=1' : ''}${tail}`;

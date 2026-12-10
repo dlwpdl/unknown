@@ -1,0 +1,8 @@
+name = "gling-ca-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+account_id = "e105b50365635d0a101dfc0e70493737"
+routes = [
+  { pattern = "gling.ca", custom_domain = true },
+  { pattern = "www.gling.ca", custom_domain = true },
+]

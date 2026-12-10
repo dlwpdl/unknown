@@ -177,9 +177,9 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
 
     const notFound = readFileSync(join(directory, '404.html'), 'utf8');
     assert.match(notFound, /l\.replace\(t\+l\.search\+l\.hash\)/, 'the 404 page sends old links to the canonical address');
-    assert.match(readFileSync(join(directory, 'posts', 'index.html'), 'utf8'), /url=https:\/\/gling\.ej-entertainment\.com\//);
+    assert.match(readFileSync(join(directory, 'posts', 'index.html'), 'utf8'), /url=https:\/\/gling\.ca\//);
     const home = readFileSync(join(directory, 'index.html'), 'utf8');
-    assert.match(home, /hreflang="en" href="https:\/\/gling\.ej-entertainment\.com\/en"/);
+    assert.match(home, /hreflang="en" href="https:\/\/gling\.ca\/en"/);
     const english = readFileSync(join(directory, 'en.html'), 'utf8');
     assert.ok(english.includes(`hreflang="ko" href="${PUBLIC_SITE}/"`) && english.includes(`hreflang="en" href="${PUBLIC_SITE}/en"`) && english.includes(`hreflang="x-default" href="${PUBLIC_SITE}/"`), 'the English page points back to the Korean home');
     const llms = readFileSync(join(directory, 'llms.txt'), 'utf8');
