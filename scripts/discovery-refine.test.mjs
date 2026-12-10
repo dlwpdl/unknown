@@ -79,3 +79,27 @@ test('place states: 새로 생김 within 90 days of opening, 뜨는 중 from the
   }
   assert.equal(new Set(Object.values(PLACE_STATUS).map(value => value.color)).size, 5, 'each state has its own colour');
 });
+
+test('festival sub-chips come from the events\' own classification and filter the same way', async () => {
+  const { EVENT_KINDS, eventKind, eventKindMatches, eventKindOptions } = await import('../src/lib/discovery.ts');
+  const festival = (segment, genre) => ({ category: 'festival', event: { segment, genre } });
+  assert.equal(eventKind({ segment: 'Music', genre: 'Rock' }), 'music', 'an unnamed genre falls back to its segment');
+  assert.equal(eventKind({ segment: 'Arts & Theatre', genre: 'Comedy' }), 'comedy', 'a named genre comes first');
+  assert.equal(eventKind({ segment: 'Music', genre: 'Festival' }), 'festival');
+  assert.equal(eventKind({ segment: 'Miscellaneous', genre: null }), 'other');
+  assert.equal(eventKind(undefined), 'other');
+  const concerts = [festival('Music', 'Pop'), festival('Music', 'Rock'), festival('Music', null)];
+  const comedy = [festival('Arts & Theatre', 'Comedy'), festival('Arts & Theatre', 'Comedy')];
+  const film = festival('Film', null), post = { category: 'festival' }, cafe = { category: 'cafe' };
+  const items = [...concerts, ...comedy, film, post, cafe];
+  const options = eventKindOptions(items);
+  assert.deepEqual(options, [{ id: 'music', count: 3 }, { id: 'comedy', count: 2 }, { id: 'film', count: 1 }, { id: 'other', count: 1 }], 'most first, a lone kind keeps its chip, 기타 last, non-festival items skipped');
+  const keep = kind => items.filter(item => eventKindMatches(item, kind, options));
+  assert.deepEqual(keep(null), items);
+  assert.deepEqual(keep('comedy'), [...comedy, cafe], 'other categories are never filtered out');
+  assert.deepEqual(keep('film'), [film, cafe]);
+  assert.deepEqual(keep('other'), [post, cafe], 'unknown kinds show under 기타');
+  assert.deepEqual(eventKindOptions(concerts), [], 'one kind only means no row');
+  assert.deepEqual(eventKindOptions([]), []);
+  for (const label of Object.values(EVENT_KINDS)) assert.ok(uiEnglish[label], `${label} has an English name`);
+});

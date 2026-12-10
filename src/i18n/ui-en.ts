@@ -5448,4 +5448,10 @@ export const uiEnglish: Record<string, string> = {
   "다른 비즈니스예요": "It’s a different business",
   "카드번호가 보여요": "The card number is visible",
   "+ 목록에 없어요": "+ Not on the list",
+  "대형 페스티벌": "Big festivals",
+  "공연·콘서트": "Concerts",
+  "코미디": "Comedy",
+  "연극·공연예술": "Theatre & arts",
+  "영화": "Film",
+  "{0}, {1}개": "{0}, {1}",
 };
