@@ -51,7 +51,7 @@ import { useCommunityCity } from '@/lib/community-city';
 import { bindBusinessPlaces, loadCityBusinessLinks, loadCityBusinessMapPhotos, loadCityWebshops, type BusinessMapPhotos, type Webshop } from '@/lib/webshops';
 import { DELIVERY_PARTNERS, deliveryPartnerPlace } from '@/lib/delivery-partners';
 import { discoveryDistanceKm, nearbyZoom, sortDiscoveryItems } from '@/lib/discovery-sort';
-import { DISCOVERY_CATEGORIES, PLACE_STATUS, PLACE_SUBCATEGORIES, PRICE_LEVELS, TOP25_GOLD, discoveryDays, discoveryEvent, discoveryKind, discoveryEventOnDays, discoveryMatches, discoveryPlace, discoveryRefines, EVENT_KINDS, eventKindMatches, eventKindOptions, mapAppUrl, mergeCityTop25, pinSubcategory, placeHot, placeStatuses, priceSymbol, type DiscoveryDate, type DiscoveryFilter, type DiscoveryItem, type EventKind, type MapPlaceStatus } from '@/lib/discovery';
+import { DISCOVERY_CATEGORIES, PLACE_STATUS, PLACE_SUBCATEGORIES, PRICE_LEVELS, TOP25_GOLD, discoveryDays, discoveryEvent, mapPinEvent, discoveryKind, discoveryEventOnDays, discoveryMatches, discoveryPlace, discoveryRefines, EVENT_KINDS, eventKindMatches, eventKindOptions, mapAppUrl, mergeCityTop25, pinSubcategory, placeHot, placeStatuses, priceSymbol, type DiscoveryDate, type DiscoveryFilter, type DiscoveryItem, type EventKind, type MapPlaceStatus } from '@/lib/discovery';
 import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
@@ -69,6 +69,7 @@ import { loadLiveMap } from '@/lib/live-bubbles';
 import { mapCityCenter } from '@/lib/post-map-html';
 import { postPublicAddress, type PostPin } from '@/lib/post-maps';
 import { loadCityPlaceSaves, loadMapScope, type CityPlaceSave, type FriendSavedPlace, type MapScope, type MapScopePlaces } from '@/lib/profile-friends';
+import { recordProductEvent } from '@/lib/product-analytics';
 import { supabase } from '@/lib/supabase';
 import { safeMerchantSourceUrl } from '@/lib/merchant-source';
 import { PUBLIC_SITE, publicCompanyUrl } from '@/lib/public-seo';
@@ -480,6 +481,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     else router.push({ pathname: '/post/[id]', params: { id: item.post?.id ?? item.sourceId } });
   }, [play, onClose, router, tr, city.id]);
   const selectPin = (id: string) => {
+    const pin = isAuthed ? mapPinEvent(id, items) : null;
+    if (pin) void recordProductEvent(supabase, { ...pin, platform: Platform.OS }).catch(() => {});
     if (id.startsWith('bubble:')) { const bubbleId = id.slice('bubble:'.length); play('selection'); setLiveOpen(live.map?.mine?.id === bubbleId ? { kind: 'compose', session: Date.now() } : { kind: 'request', bubbleId }); return; }
     // A service pin opens its business card like a place pin (owner 2026-12-09 "다른 식당처럼").
     if (id.startsWith('svc:')) { play('selection'); setServiceId(id.slice('svc:'.length)); setSheet('closed'); return; }
@@ -681,13 +684,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   };
   const subcategoryChip = (option: typeof PLACE_SUBCATEGORIES[number]) => {
     const on = activeSubcategories.includes(option.id);
-    return artChip({ id: option.id, label: tr(option.label), selected: on, size: 32, analyticsId: 'discovery.subcategory',
+    return artChip({ id: option.id, label: tr(option.label), selected: on, size: 32, analyticsId: `discovery.chip.place.${option.id}`,
       onPress: () => { play('selection'); setSubcategories(value => value.includes(option.id) ? value.filter(id => id !== option.id) : [...value, option.id]); } });
   };
   // 페스티벌's sub-chips pick one kind at a time; 전체 clears it and keeps the 페스티벌 picture, each kind has its own ev_<kind> picture (owner 2026-12-09 "3d 세부칩").
   const eventKindChip = (id: EventKind | null, count: number) => {
     const label = tr(id ? EVENT_KINDS[id] : '전체');
-    return artChip({ id: `ev_${id ?? 'all'}`, art: id ? undefined : 'festival', label: `${label} ${count}`, accessibilityLabel: tr('{0}, {1}개', label, count), selected: activeEventKind === id, size: 32, analyticsId: 'discovery.subcategory',
+    return artChip({ id: `ev_${id ?? 'all'}`, art: id ? undefined : 'festival', label: `${label} ${count}`, accessibilityLabel: tr('{0}, {1}개', label, count), selected: activeEventKind === id, size: 32, analyticsId: `discovery.chip.festival.${id ?? 'all'}`,
       onPress: () => { play('selection'); setEventKindPick(id); } });
   };
   // A state no place here has yet stays in the sheet, dimmed and named as empty, so the four always read the same.
@@ -712,10 +715,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   </View>;
   // Owner 2026-11-05 "메인칩셋아래에 서브칩들": this row sits right under the big chips, so it shows without opening the list.
   const serviceChip = (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) =>
-    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: 'discovery.subcategory', onPress, accessibilityLabel, onLayout: serviceRow.chip(`svc_${id}`) });
+    artChip({ id: `svc_${id}`, label, selected, size: 32, analyticsId: `discovery.chip.service.${id}`, onPress, accessibilityLabel, onLayout: serviceRow.chip(`svc_${id}`) });
   // 크리스마스 마켓 입장료 (owner 2026-12-09): a chip under 페스티벌 opens the same compare sheet; 페스티벌 stays chosen, tapping the chip again closes it.
   const admissionOn = isAdmission(serviceSub), admissionChip = selectedFilters.includes('festival') && services.some(value => value.subs.includes(ADMISSION_SUB))
-    ? artChip({ id: 'festival', label: tr('크리스마스 마켓'), selected: admissionOn, size: 32, analyticsId: 'discovery.subcategory',
+    ? artChip({ id: 'festival', label: tr('크리스마스 마켓'), selected: admissionOn, size: 32, analyticsId: 'discovery.chip.market',
       onPress: () => { play('selection'); if (admissionOn) { setServiceSub(null); return; } setMeetupsOnly(false); setSelectedId(null); setServiceSub(ADMISSION_SUB); setSheet('half'); } }) : null;
   const refineRow = (servicesOpen || subcategoryOptions.length > 0 || eventKinds.length > 0 || admissionChip) && <ScrollView horizontal analyticsId="discovery.subcategory" {...(servicesOpen && serviceSub ? serviceRow.scroll : null)} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
     {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={setServiceSub} onPicking={picking => setSheet(picking ? 'closed' : 'half')} chip={serviceChip} /> : <>{admissionChip}{!admissionOn && <>{eventKinds.length > 0 && [eventKindChip(null, eventKinds.reduce((sum, option) => sum + option.count, 0)), ...eventKinds.map(option => eventKindChip(option.id, option.count))]}{subcategoryOptions.map(subcategoryChip)}</>}</>}</ScrollView>;
@@ -795,7 +798,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={serviceCard ? `svc:${serviceCard.id}` : selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
         bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} /></MapPortal>
       {/* The full price compare runs to the top; its header back button brings the chips back. */}
-      {!compareFull && <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
+      {!compareFull && <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={sheet === 'full' ? serviceSub ? [styles.mapFilters, styles.underSheet] : [styles.mapFilters, { backgroundColor: theme.background }] : styles.mapFilters}>
         {/* Map labels stop running into the chip names (owner 2026-11-06 "칩 줄 뒤에 옅은 그라데이션"); the chips themselves stay as they are.
           Back to the 11-06 light fade (owner 2026-11-13 "다시 옅게", QA C15-2·H43-2): each chip name's own line tells it from the map. */}
         {sheet !== 'full' && <View pointerEvents="none" style={[styles.mapFiltersFade, { backgroundImage: `linear-gradient(to bottom, ${theme.background}F2 0%, ${theme.background}B3 ${refineRow ? 80 : 62}%, ${theme.background}00 100%)` }]} />}
@@ -988,6 +991,8 @@ const styles = StyleSheet.create({
   unifiedSearch: { flex: 1, minWidth: 0, minHeight: 46, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }, unifiedSearchText: { flex: 1, minWidth: 0 },
   search: { marginHorizontal: 16, marginBottom: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 4 }, input: { minHeight: 46, flex: 1, minWidth: 0, paddingHorizontal: 10, fontSize: 14 },
   mapFilters: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 12, zIndex: 1 },
+  // A fully raised price compare covers the chips; its grip and close button bring them back (owner 2026-12-09).
+  underSheet: { zIndex: 0 },
   mapFiltersFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -18 },
   mapDateLabel: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
   filterRow: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, artRow: { maxHeight: 74 }, artRowItems: { alignItems: 'center' },

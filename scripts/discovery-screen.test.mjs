@@ -223,7 +223,7 @@ test('selecting a pin cancels a pending GPS recenter request', () => {
   const start = source.indexOf(marker), end = source.indexOf('  const chooseCity = ', start);
   const exports = {}, changes = {}, locationRevision = { current: 1 };
   vm.runInNewContext(compile(`export function run(id: string) { ${source.slice(start + marker.length, end).replace(/};\s*$/, '')}\n}`), {
-    exports, locationRevision, setLocating: value => { changes.locating = value; }, setLocationError: value => { changes.error = value; },
+    exports, locationRevision, isAuthed: false, setLocating: value => { changes.locating = value; }, setLocationError: value => { changes.error = value; },
     setSelectedId: value => { changes.id = value; }, setCenter: value => { changes.center = value; }, setSheet: value => { changes.sheet = value; },
   });
   exports.run('post:chosen');
