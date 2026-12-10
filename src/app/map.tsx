@@ -436,14 +436,14 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     return { scopedItems, priceReady, subcategoryOptions, eventKinds, activeEventKind, activePrices, activeSubcategories, statusOptions, activeStatus, shown, discountOrder, savesReady, savesOrder, order, items, unknownItems };
   }, [cityItems, scopePlaces, selectedFilters, query, days, priceLevels, subcategories, eventKindPick, statusFilter, savesOf, statusesOf, region, city.id, now, openNow, deliveryOnly, sortBy, userLocation]);
   const limited = !!current?.limited || shown.length > 5000;
+  // The list holds a city's 5,000 places (owner 2026-12-09); the map draws the first 500 in list order (nearest first) to stay fast.
+  const pins = useMemo(() => items.filter(located).slice(0, 500), [items]);
   // Every map chip opens this one list; its kind row splits whatever the chip already shows (owner 2026-12-10), so 배달 할인 counts only 배달 할인 places.
   const kindCounts = useMemo(() => [{ id: 'all', label: '전체', count: items.length }, ...DISCOVERY_CATEGORIES.map(({ id, label }) => ({ id, label, count: items.filter(item => item.category === id).length })).filter(value => value.count > 0)], [items]);
   // A kind belongs to the chips it was picked under, so changing the map chip starts from 전체 again.
   const kind = listKind && listKind.chips === selectedFilters.join() && kindCounts.some(value => value.id === listKind.id) ? listKind.id : null, listedCount = kindCounts.find(value => value.id === (kind ?? 'all'))!.count;
   const listData = useMemo(() => { const rows = showUnknown && unknownItems.length ? [...items, ...unknownItems] : items; return kind ? rows.filter(item => item.category === kind) : rows; }, [showUnknown, unknownItems, items, kind]);
   const hasVerifiedDiscount = items.some(item => Number.isFinite(item.webshopDiscount) && item.webshopDiscount! > 0 && item.webshopDiscount! <= 100);
-  // The list holds a city's 5,000 places (owner 2026-12-09); the map draws the first 500 in list order (nearest first) to stay fast.
-  const pins = useMemo(() => items.filter(located).slice(0, 500), [items]);
   // Owner 2026-11-11 (A안): a business with a published webshop gets the order button on its card; the registry already holds the shop.
   const orderButton = useCallback((item: DiscoveryItem) => {
     const shop = item.merchantId ? registry.shops.find(value => value.merchantId === item.merchantId && value.cityId === item.cityId) : undefined;
