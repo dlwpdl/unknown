@@ -59,7 +59,7 @@ import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/ci
 import { ServiceCompare, ServiceMapCard, ServiceRefineChips, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
 import { useCityPlacesRevision } from '@/hooks/use-city-places';
-import { loadDiscoveryPosts } from '@/lib/discovery-data';
+import { loadDiscoveryListings, loadDiscoveryPosts } from '@/lib/discovery-data';
 import { getPostImageSource, type FeedCursor } from '@/lib/feed-data';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { isFreshLocation, type LocationFix } from '@/lib/location';
@@ -298,7 +298,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setPendingKey(key);
     const showPosts = isAuthed && (!previous || previous.postMore);
     const showEvents = Object.hasOwn(EVENT_CITIES, city.id) && (!previous || previous.eventMore);
-    const posts = showPosts ? loadDiscoveryPosts(supabase, city.id, 'all', search, previous?.cursor ?? null, viewerScope, controller.signal)
+    const posts = showPosts ? Promise.all([loadDiscoveryPosts(supabase, city.id, 'all', search, previous?.cursor ?? null, viewerScope, controller.signal),
+      // A failed listing read leaves the rest of the map as it was.
+      previous ? [] : loadDiscoveryListings(supabase, city.id, search, viewerScope, controller.signal).catch(() => [])])
+      .then(([value, listings]) => ({ ...value, items: [...value.items, ...listings] }))
       : Promise.resolve({ items: [], cursor: previous?.cursor ?? null, hasMore: false });
     const events = showEvents ? (async () => {
       const pages: { events: TicketmasterEvent[]; hasMore: boolean }[] = [];
