@@ -5,6 +5,7 @@ import { openBrowserAsync } from 'expo-web-browser';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { SectionLabel, Tag } from '@/components/list-card';
 import { DragSheet } from '@/components/drag-sheet';
+import { FeedAd } from '@/components/feed-ad';
 import { GlingRatingIcon } from '@/components/merchant-rating-bar';
 import { PriceRange } from '@/components/price-range';
 import { RaisedActionButton } from '@/components/raised-action-button';
@@ -15,7 +16,9 @@ import { ThemedText } from '@/components/themed-text';
 import { ControlStyles } from '@/constants/design-system';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
+import { adsSupported } from '@/lib/ads';
 import { useAuth } from '@/lib/auth';
+import { contentAdPosition } from '@/lib/content-ad-placement';
 import { discoveryDistanceKm, formatNearbyDistance } from '@/lib/discovery-sort';
 import { mapAppUrl } from '@/lib/discovery';
 import type { PostPin } from '@/lib/post-maps';
@@ -237,7 +240,8 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     </ScrollView>}
     {view === 'table' && columns.length ? table() : <>
       {fresh.length >= 3 && result.median !== undefined && <PriceRange key={key} prices={fresh.map(row => row.price.price).sort((a, b) => a - b)} median={result.median} />}
-      {grid(result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId)))}
+      {/* One ad after the fourth priced card, the place list's spacing (owner 2026-12-10: earn without crowding the compare); never in the table. */}
+      {(cards => adsSupported && contentAdPosition(3, cards.length) ? <>{grid(cards.slice(0, 4))}<FeedAd surface="map" />{grid(cards.slice(4))}</> : grid(cards))(result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId)))}
       {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{grid(result.none.map(service => card(service, null, false, false)))}</>}
       {result.quotes.length > 0 && <><SectionLabel>{tr(isAdmission(sub) ? '입장료 미표기 {0}' : '견적 문의 {0}', result.quotes.length)}</SectionLabel>{grid(result.quotes.map(service => card(service, null, false, false)))}</>}
       {finding.trim() && !result.priced.length && !result.none.length && !result.quotes.length && <ThemedText type="small" themeColor="textSecondary">{tr('‘{0}’에 맞는 비즈니스가 없어요', finding.trim())}</ThemedText>}

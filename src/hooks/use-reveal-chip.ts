@@ -24,7 +24,6 @@ export function useRevealChip(selected: string, animated: boolean, fade = false)
   const chips = useRef(new Map<string, { x: number; width: number }>());
   const [edges, setEdges] = useState({ start: false, end: false });
   const measure = () => {
-    if (!fade) return;
     const next = scrollEdges(row.current.offset, row.current.viewport, row.current.content);
     setEdges(old => old.start === next.start && old.end === next.end ? old : next);
   };
@@ -36,8 +35,18 @@ export function useRevealChip(selected: string, animated: boolean, fade = false)
     row.current.offset = next;
     ref.current?.scrollTo({ x: next, animated });
   };
+  // The ›-button behind `more`: moves the row most of a screen on, keeping a chip's width of overlap.
+  const more = () => {
+    const { offset, viewport, content } = row.current;
+    const next = Math.min(offset + viewport * 0.7, content - viewport);
+    row.current.offset = next;
+    ref.current?.scrollTo({ x: next, animated });
+    measure();
+  };
   useEffect(reveal, [selected]); // eslint-disable-line react-hooks/exhaustive-deps -- only a new choice scrolls the row
   return {
+    /** True while chips sit past the end of the row: show the › hint (owner 2026-12-10: users may not know the row slides). */
+    more: edges.end ? more : undefined,
     scroll: {
       ref, scrollEventThrottle: 16,
       onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => { row.current.offset = event.nativeEvent.contentOffset.x; measure(); },
