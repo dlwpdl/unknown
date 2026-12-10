@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
 import { Pressable, ScrollView } from '@/components/analytics-controls';
@@ -9,6 +9,7 @@ import { GlingRatingIcon } from '@/components/merchant-rating-bar';
 import { PriceRange } from '@/components/price-range';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { SelectionChip } from '@/components/selection-chip';
+import { SymbolView } from '@/components/symbol-view';
 import { ServiceReceiptForm } from '@/components/service-receipt-form';
 import { ThemedText } from '@/components/themed-text';
 import { ControlStyles } from '@/constants/design-system';
@@ -32,6 +33,14 @@ const runDay = (value: string) => value.slice(5, 10);
 export { ADMISSION_SUB };
 export const isAdmission = (sub: string | null) => sub === ADMISSION_SUB;
 const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
+/** The in-sheet find field shows from this many businesses (owner 2026-12-09); fewer fit on a screen or two. */
+export const FIND_FROM = 10;
+/** A business matches the find text by its name, address or area, or one of its item names in either language. */
+export const serviceFinds = (service: CityService, text: string) => {
+  const needle = text.trim().toLocaleLowerCase();
+  return !needle || [service.name, service.address, service.area, ...service.prices.flatMap(price => [price.item, price.itemKo])]
+    .some(value => value?.toLocaleLowerCase().includes(needle));
+};
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
 /** The 생활 서비스 sub-row's chips: its kinds, or one kind's subs behind a ‹ back chip. The map draws each one with its 3D chip, like the place sub-categories. */
@@ -79,7 +88,12 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
   const [view, setView] = useState<'list' | 'table'>('list'), [openId, setOpenId] = useState<string | null>(null), [menu, setMenu] = useState(false);
   const key = chosen && items.some(item => item.key === chosen) ? chosen : items[0]?.key ?? null;
   const [now] = useState(() => Date.now());
-  const result = useMemo(() => compareServices(services, sub, key, sort, now, km), [services, sub, key, sort, now, origin]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Unfolded screens lay the cards two to a row (owner 2026-12-09 Fold).
+  const wide = useWindowDimensions().width >= 600;
+  const [find, setFind] = useState(''), findShown = servicesIn(listed, sub).length >= FIND_FROM, finding = findShown ? find : '';
+  const sorted = useMemo(() => compareServices(services, sub, key, sort, now, km), [services, sub, key, sort, now, origin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const result = useMemo(() => finding.trim() ? { ...sorted, priced: sorted.priced.filter(row => serviceFinds(row.service, finding)), none: sorted.none.filter(service => serviceFinds(service, finding)), quotes: sorted.quotes.filter(service => serviceFinds(service, finding)) } : sorted, [sorted, finding]);
+  const grid = (cards: ReactNode[]) => wide ? <View style={styles.grid}>{cards}</View> : cards;
   const warn = () => play('warning');
   const sortName = sort === 'near' ? tr('가까운 순') : sort === 'price' ? tr('가격순') : tr('추천순');
   const checked = useMemo(() => servicesIn(listed, sub).flatMap(service => service.prices.map(price => price.observedAt)).sort().at(-1), [listed, sub]);
@@ -105,7 +119,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     const expanded = openId === service.id, site = service.bookingUrl ?? service.website, was = price && lastSeason(service, price);
     // The sender's newest unapproved receipt for this business, only on their own phone.
     const mine = receipts.find(r => r.mine && r.status !== 'approved' && r.serviceId === service.id && r.sub === sub);
-    return <View key={service.id} style={[styles.card, { backgroundColor: theme.card, borderColor: cheapest ? theme.accent : theme.line }]}>
+    return <View key={service.id} style={[styles.card, wide && styles.half, { backgroundColor: theme.card, borderColor: cheapest ? theme.accent : theme.line }]}>
       <Pressable analyticsId="discovery.detail" accessibilityRole="button" accessibilityState={{ expanded }}
         accessibilityLabel={[service.name, price ? `${priceLabel(price, tr('무료'))} ${price.price ? unitLabel(price.unit, language) : ''}`.trim() : '', was ? tr('작년 {0}, {1}', priceLabel(was, tr('무료')), seasonChange(price!, was, tr('같아요'))) : '', cheapest ? tr('가장 싸요') : ''].filter(Boolean).join(', ')}
         onPress={() => { play('selection'); setOpenId(expanded ? null : service.id); }} style={styles.cardBody}>
@@ -146,7 +160,8 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       </View>}
     </View>;
   };
-  const fresh = result.priced.filter(row => !row.stale);
+  // The range and 가장 싸요 stay over the whole list, so finding one business never calls it the cheapest.
+  const fresh = sorted.priced.filter(row => !row.stale);
   // 가장 싸요 marks a real low: the first fresh price under 가격순, when there is something to be cheaper than.
   const cheapestId = sort === 'price' && fresh.length > 1 && fresh[0].price.price < fresh[1].price.price ? fresh[0].service.id : null;
   // Three columns fit a large phone: a fourth sat off screen, so a row priced only there read as all '–' (QA svc-table-dashes).
@@ -159,7 +174,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       {selected && <ThemedText type="smallBold" style={{ color: theme.accent }}>✓</ThemedText>}
     </Pressable>;
   const table = () => {
-    const rows = servicesIn(services, sub).map(service => ({ service, cells: columns.map(item => bestPrice(service.prices.filter(price => itemKey(price) === item.key && (!price.sub || price.sub === sub)))) }))
+    const rows = servicesIn(services, sub).filter(service => serviceFinds(service, finding)).map(service => ({ service, cells: columns.map(item => bestPrice(service.prices.filter(price => itemKey(price) === item.key && (!price.sub || price.sub === sub)))) }))
       .filter(row => row.cells.some(Boolean));
     const at = Math.max(0, columns.findIndex(item => item.key === key));
     rows.sort((a, b) => (a.cells[at]?.price ?? Infinity) - (b.cells[at]?.price ?? Infinity));
@@ -203,15 +218,23 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     </DragSheet>
     {/* The order's rule always shows under its chips, so 추천순 never reads as a paid placement. */}
     <ThemedText type="caption" themeColor="textSecondary">{sort === 'near' ? tr('내 위치에서 가까운 순서예요 · 위치 없는 곳은 맨 뒤 · 광고 없음') : sort === 'price' ? tr('고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음') : tr('가격, 확정 가격인지, 최근에 확인했는지 함께 봐요 · 광고 없음')}</ThemedText>
+    {findShown && <View style={[styles.find, { backgroundColor: theme.backgroundElement, borderColor: theme.line }]}>
+      <SymbolView name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={17} tintColor={theme.textSecondary} />
+      <TextInput value={find} onChangeText={setFind} onFocus={() => play('selection')} placeholder={tr('이름·지역·항목으로 찾기')} accessibilityLabel={tr('이 목록에서 이름·지역·항목으로 찾기')}
+        placeholderTextColor={theme.textSecondary} maxLength={60} returnKeyType="search" style={[styles.findInput, { color: theme.text }]} />
+      {!!find && <Pressable analyticsId="discovery.search" accessibilityRole="button" accessibilityLabel={tr('검색어 지우기')} hitSlop={10} onPress={() => { play('selection'); setFind(''); }}>
+        <SymbolView name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }} size={18} tintColor={theme.textSecondary} /></Pressable>}
+    </View>}
     {items.length > 0 && <ScrollView horizontal analyticsId="discovery.price" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemRow}>
       {items.map(item => pill(item.key, `${item.label}${sameLabel(item.label) ? ` (${unitLabel(item.unit, language)})` : ''} · ${tr('{0}곳', item.shops)}`, item.key === key, 'discovery.price',
         () => choose(item.key), tr('{0}, {1}, {2}곳 값 있음', item.label, unitLabel(item.unit, language), item.shops)))}
     </ScrollView>}
     {view === 'table' && columns.length ? table() : <>
       {fresh.length >= 3 && result.median !== undefined && <PriceRange key={key} prices={fresh.map(row => row.price.price).sort((a, b) => a - b)} median={result.median} />}
-      {result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId))}
-      {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{result.none.map(service => card(service, null, false, false))}</>}
-      {result.quotes.length > 0 && <><SectionLabel>{tr(isAdmission(sub) ? '입장료 미표기 {0}' : '견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
+      {grid(result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId)))}
+      {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{grid(result.none.map(service => card(service, null, false, false)))}</>}
+      {result.quotes.length > 0 && <><SectionLabel>{tr(isAdmission(sub) ? '입장료 미표기 {0}' : '견적 문의 {0}', result.quotes.length)}</SectionLabel>{grid(result.quotes.map(service => card(service, null, false, false)))}</>}
+      {finding.trim() && !result.priced.length && !result.none.length && !result.quotes.length && <ThemedText type="small" themeColor="textSecondary">{tr('‘{0}’에 맞는 비즈니스가 없어요', finding.trim())}</ThemedText>}
     </>}
     {checked && <ThemedText type="caption" themeColor="textSecondary" style={styles.footer}>{anyReceipt
       ? tr('가격은 각 비즈니스 홈페이지와 회원 영수증 기준이에요 · 실제와 다를 수 있어요')
@@ -285,7 +308,10 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center' }, menuButton: { alignSelf: 'flex-start' },
   option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   itemRow: { gap: 8, paddingVertical: 2 },
-  card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' }, cardBody: { padding: 12, gap: 6 },
+  card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }, half: { width: '49%' },
+  find: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12 },
+  findInput: { flex: 1, minWidth: 0, fontSize: 15, paddingVertical: 8 }, cardBody: { padding: 12, gap: 6 },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, price: { alignItems: 'flex-end', maxWidth: '45%' },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   was: { textDecorationLine: 'line-through' },
