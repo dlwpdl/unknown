@@ -77,7 +77,7 @@ test('signup requires each mandatory agreement; select all is optional and rever
 test('details never check consent, optional information needs its own consent, failed persistence cannot finish', async () => {
   const ui = onboarding();
   for (const link of nodes(ui.render()).filter(n => n.props?.accessibilityRole === 'link')) link.props.onPress();
-  assert.deepEqual(ui.opened, ['https://gling.ej-entertainment.com/terms', 'https://gling.ej-entertainment.com/privacy']);
+  assert.deepEqual(ui.opened, ['https://gling.ej-entertainment.com/terms?lang=ko', 'https://gling.ej-entertainment.com/privacy?lang=ko']);
   for (const detail of nodes(ui.render()).filter(n => n.props?.accessibilityState?.expanded === false)) detail.props.onPress();
   assert.ok(ui.boxes().every(n => n.props.accessibilityState.checked === false));
   const fields = nodes(ui.render()).find(n => n.type === 'PersonalInfoFields');

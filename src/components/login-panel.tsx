@@ -43,7 +43,7 @@ export function LoginPanel({
   error?: string | null;
   onClose?: () => void;
 }) {
-  const { tr, t } = useLanguage();
+  const { tr, t, language } = useLanguage();
   const theme = useTheme();
   const dark = theme === Colors.dark;
   const clay = useClay();
@@ -103,7 +103,7 @@ export function LoginPanel({
             <View style={styles.adminFooter}>
               <ThemedText type="small" themeColor="textSecondary" style={styles.adminNote}>{tr("미리 등록된 관리자 계정만 들어올 수 있어요.")}</ThemedText>
               <View style={[styles.legalLinks, styles.adminLegalLinks]}>{['terms', 'privacy'].map((path) => <Pressable analyticsId="components_login-panel.pressable.4" key={path}
-                accessibilityRole="link" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/${path}`); }} style={styles.legalLink}>
+                accessibilityRole="link" onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/${path}?lang=${language}`); }} style={styles.legalLink}>
                 <ThemedText type="small" themeColor="textSecondary">{path === 'terms' ? tr("이용약관") : tr("개인정보처리방침")}</ThemedText>
               </Pressable>)}</View>
               {onClose && <Pressable analyticsId="components_login-panel.pressable.6" accessibilityRole="button" style={styles.adminClose} onPress={() => { play('selection'); onClose(); }}>
@@ -221,7 +221,7 @@ export function LoginPanel({
           <ThemedText type="small" themeColor="textSecondary" style={styles.signupNote}>{onReviewLogin ? t.auth.reviewLoginNote : t.auth.loginNote}</ThemedText>
         </View>
         <View style={styles.legalLinks}>
-          {['terms', 'privacy'].map((path) => <Pressable analyticsId="components_login-panel.pressable.4" key={path} onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/${path}`); }}
+          {['terms', 'privacy'].map((path) => <Pressable analyticsId="components_login-panel.pressable.4" key={path} onPress={() => { play('selection'); void Linking.openURL(`${publicSiteUrl}/${path}?lang=${language}`); }}
             accessibilityRole="link" style={styles.legalLink}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.legalCopy}>{path === 'terms' ? tr('이용약관') : tr('개인정보처리방침')}</ThemedText>
           </Pressable>)}
