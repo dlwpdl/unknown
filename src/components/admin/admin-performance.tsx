@@ -58,7 +58,7 @@ export function AdminPerformanceView({ filters, localPreview, refreshSignal = 0,
   const scope = [
     '필터 적용 범위: 회원의 현재 저장한 선호 지역과 일반 멤버십으로 집계해요. 행사·장소 행은 대상 도시를 따라요.',
     '기기 선택은 방문·행동·행사·장소·알림·앱 오류 기록에만 적용돼요. 가입·글·모임·결제·신고·알림 발송 기록에는 어느 기기인지 정보가 없어요.',
-    `${filters.includeInternal ? '내부 계정 포함' : '관리자·운영 캐릭터·심사·테스트 계정 기본 제외'} · 날짜는 세계 표준시 기준이라 밴쿠버보다 7~8시간 빨라요 · 한 사람이 아이폰과 웹을 둘 다 쓰면 기기별 숫자에 각각 들어가요.`,
+    `${filters.includeInternal ? '내부 계정 포함' : '관리자·운영 캐릭터·심사·테스트 계정 기본 제외'} · 날짜는 밴쿠버 시간 자정으로 나눠요 · 한 사람이 아이폰과 웹을 둘 다 쓰면 기기별 숫자에 각각 들어가요.`,
     ...(data ? [`${date(data.periodStart)} 이후 · 갱신 ${date(data.generatedAt)} · 방문 수집 시작 ${date(data.collectionStartedAt)} · 새 행동 기록 시작 ${date(data.trackingAvailableAt)}`] : []),
   ];
 
@@ -87,6 +87,7 @@ export function AdminPerformanceView({ filters, localPreview, refreshSignal = 0,
             <Activity data={data.activity} collectionStartedAt={data.collectionStartedAt} chart={!view} />
             <Community data={data.community} />
             <Discovery data={data.discovery} />
+            <PriceReports filters={filters} />
             <Notifications data={data.notifications} platform={platform} />
           </>}
           {shows('revenue') && <Revenue data={data.revenue} />}
@@ -152,7 +153,7 @@ function Activity({ data, collectionStartedAt, chart }: { data: AdminPerformance
     { label: '방문 횟수', value: count(data.visits), note: '회원이 앱이나 웹을 연 횟수 (기기마다 따로 세요)' },
     { label: '한 명당 평균 방문', value: count(data.visitsPerUser, '들어온 회원 없음'), note: '방문 횟수를 들어온 회원 수로 나눈 값' },
   ];
-  return <Section title="활동" icon="✦" tone="navy" info={['로그인한 회원이 앱이나 웹을 연 기록으로 세요. 한 사람이 여러 번 와도 한 명으로 세요.', '날짜는 세계 표준시 기준이라 밴쿠버보다 7~8시간 빨라요.', `방문 기록 시작 ${date(collectionStartedAt)} · 그 전 날짜는 기록 없음으로 보여요.`, ...captions(items)]}>
+  return <Section title="활동" icon="✦" tone="navy" info={['로그인한 회원이 앱이나 웹을 연 기록으로 세요. 한 사람이 여러 번 와도 한 명으로 세요.', '날짜는 밴쿠버 시간 자정으로 나눠요.', `방문 기록 시작 ${date(collectionStartedAt)} · 그 전 날짜는 기록 없음으로 보여요.`, ...captions(items)]}>
     <Metrics items={items} />
     {chart && <DailyActivity rows={data.daily} collectionStartedAt={collectionStartedAt} />}
     <DataTable title="기기별 활동" headers={['기기', '회원 수', '방문 횟수']} rows={data.platforms.map((row) => ({ key: row.platform, cells: [platformLabel(row.platform), count(row.users), count(row.visits)] }))} />
@@ -164,7 +165,7 @@ function DailyActivity({ rows, collectionStartedAt }: { rows: AdminPerformance['
   const compact = isCompactAdminWidth(useWindowDimensions().width);
   const peak = Math.max(0, ...rows.map((row) => row.users ?? 0));
   return <View accessibilityLabel="일별 활동 추이" style={styles.section}>
-    <AdminCard icon="▥" tone="accent" title="날마다 들어온 회원" info={[`가장 많은 날 ${count(peak)}명 · 기록이 없는 날은 막대를 비워 둬요.`, `방문 기록 시작 ${date(collectionStartedAt)} · 날짜는 세계 표준시 기준`]}
+    <AdminCard icon="▥" tone="accent" title="날마다 들어온 회원" info={[`가장 많은 날 ${count(peak)}명 · 기록이 없는 날은 막대를 비워 둬요.`, `방문 기록 시작 ${date(collectionStartedAt)} · 날짜는 밴쿠버 시간 기준`]}
       action={<AdminButton kind="text" label={showTable ? '차트 보기' : '수치 표 보기'} onPress={() => setShowTable((value) => !value)} />}>
       {!rows.length ? <Empty /> : showTable ? <DataTable title="일별 활동 수치" headers={['날짜', '들어온 회원', '방문 횟수', '신규 가입']} rows={rows.map((row) => ({ key: row.day, cells: [row.day, count(row.users), count(row.visits), count(row.signups)] }))} /> : <View style={styles.chartRow}>
         <View style={styles.axis} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><ThemedText type="small" style={styles.axisLabel}>{count(peak)}</ThemedText><ThemedText type="small" style={styles.axisLabel}>0</ThemedText></View>
@@ -180,7 +181,7 @@ function DailyActivity({ rows, collectionStartedAt }: { rows: AdminPerformance['
 }
 
 function Retention({ rows, cohorts }: { rows: RetentionRow[]; cohorts: AdminPerformance['cohorts'] }) {
-  return <Section title="다시 찾아온 회원" icon="↻" tone="accent" info={['가입하고 1일째, 7일째, 30일째 되는 날 다시 들어온 회원 비율이에요.', '아직 그날이 오지 않은 회원은 계산에서 빼요. 0%로 치지 않아요.', '날짜는 세계 표준시 기준이에요.']}>
+  return <Section title="다시 찾아온 회원" icon="↻" tone="accent" info={['가입하고 1일째, 7일째, 30일째 되는 날 다시 들어온 회원 비율이에요.', '아직 그날이 오지 않은 회원은 계산에서 빼요. 0%로 치지 않아요.', '날짜는 밴쿠버 시간 기준이에요.']}>
     <DataTable title="가입 후 1일·7일·30일째 다시 온 회원" headers={['가입 후', '계산에 넣은 회원', '다시 온 회원', '아직 그날이 안 된 회원', '다시 온 비율']} rows={rows.map((row) => ({ key: String(row.days), cells: [`${row.days}일째`, count(row.eligible), count(row.returned), count(row.pending), retentionRate(row)] }))} />
     <DataTable title="가입한 날짜별로 다시 온 회원" headers={['가입일', '가입 회원', '1일째', '7일째', '30일째']} rows={cohorts.map((cohort) => ({ key: cohort.day, cells: [cohort.day, count(cohort.joined), ...[1, 7, 30].map((days) => {
       const row = cohort.retention.find((item) => item.days === days);
@@ -220,6 +221,30 @@ function Discovery({ data }: { data: AdminPerformance['discovery'] }) {
     {data.startedAt ? <Note>행사·장소 기록 시작 {date(data.startedAt)}</Note> : <Notice title="행사·장소 기록 대기" text="새 기록이 아직 없어요. 예전 클릭 기록과 합치지 않아요." />}
     <Metrics items={items} />
     <DataTable title="대상별 행동" headers={['대상', '대상 도시', '열람', '길찾기 클릭', '웹사이트 클릭', '전화 클릭']} rows={data.rows.map((row) => ({ key: `${row.kind}:${row.cityId}:${row.targetId}`, cells: [`${KIND_LABEL[row.kind] ?? row.kind} · ${row.title}`, cityLabel(row.cityId), count(row.views), count(row.directions), count(row.websites), count(row.calls ?? 0)] }))} />
+  </Section>;
+}
+
+type PriceReportCounts = { submitted: number; approved: number; rejected: number; pending: number; senders: number };
+// Receipt price reports: how many came in and what happened to them. Loads on its own so a missing function never hides the rest.
+function PriceReports({ filters }: { filters: AnalyticsFilters }) {
+  const [state, setState] = useState<{ key: string; data: PriceReportCounts | null } | null>(null);
+  const key = `${filters.days}:${filters.city}`;
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve(supabase.rpc('get_admin_price_report_counts', { p_days: filters.days, p_city: filters.city }))
+      .then(({ data, error }) => { if (active) setState({ key, data: error ? null : data as PriceReportCounts }); }, () => { if (active) setState({ key, data: null }); });
+    return () => { active = false; };
+  }, [filters.days, filters.city, key]);
+  const data = state?.key === key ? state.data : undefined;
+  const items: MetricItem[] = [
+    { label: '들어온 제보', value: data ? count(data.submitted) : '불러오는 중', note: '고른 기간에 회원이 영수증·견적으로 알려 준 가격' },
+    { label: '승인해서 보이는 제보', value: data ? count(data.approved) : '불러오는 중', note: '들어온 제보 중 운영자가 확인하고 비교 목록에 올린 것' },
+    { label: '확인 기다리는 제보', value: data ? count(data.pending) : '불러오는 중', note: '아직 운영자가 보지 않은 제보' },
+    { label: '반려한 제보', value: data ? count(data.rejected) : '불러오는 중', note: '근거가 맞지 않아 올리지 않은 제보' },
+    { label: '제보한 회원', value: data ? count(data.senders) : '불러오는 중', note: '고른 기간에 한 번이라도 제보한 회원 수 (여러 번 보내도 한 명)' },
+  ];
+  return <Section title="영수증으로 가격 알려 주기" icon="₩" tone="navy" info={['생활 서비스 가격을 회원이 영수증이나 견적으로 알려 준 기록이에요. 도시 선택은 적용되고, 멤버십·기기·내부 계정 선택은 적용되지 않아요.', '승인·반려는 지금 상태예요. 고른 기간에 들어온 제보가 나중에 처리돼도 여기 숫자가 바뀌어요.', ...captions(items)]}>
+    {state && state.key === key && !data ? <Notice title="제보 숫자를 불러오지 못했어요" text="서버에 이 숫자를 세는 기능이 아직 없거나 연결이 끊겼어요. 0건이라는 뜻은 아니에요." /> : <Metrics items={items} />}
   </Section>;
 }
 
@@ -316,7 +341,9 @@ const formatter = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 20 });
 function count(value: number | null, missing = '기록 없음') { return value === null ? missing : formatter.format(value); }
 function rate(value: number | null, missing: string) { return value === null ? missing : `${count(value)}%`; }
 function retentionRate(row: RetentionRow) { return row.eligible > 0 && row.rate !== null ? rate(row.rate, '기록 없음') : row.pending > 0 ? '아직 계산 중' : row.eligible === 0 ? '해당 회원 없음' : '기록 없음'; }
-function date(value: string) { return new Date(value).toISOString().slice(0, 16).replace('T', ' '); }
+// sv-SE prints YYYY-MM-DD HH:mm, the same shape as before, now on the Vancouver clock.
+const dateFormatter = new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Vancouver' });
+function date(value: string) { return dateFormatter.format(new Date(value)); }
 function cityLabel(value: string) { return CITIES.find((city) => city.id === value)?.name ?? value; }
 function platformLabel(value: string) { return PLATFORMS[value as PerformancePlatform] ?? value; }
 
