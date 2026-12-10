@@ -7,6 +7,8 @@ let sequence = 0;
 let screen = 'feed';
 let view = 0;
 export function behaviorView() { return view; }
+/** The same random correlation id, so guest business actions dedupe per session (20261209200000_business_reach_guests.sql). */
+export function behaviorSession() { return session; }
 let queue: BehaviorEvent[] = [];
 let pending = false;
 let generation = 0;

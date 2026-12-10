@@ -221,7 +221,7 @@ function Discovery({ data }: { data: AdminPerformance['discovery'] }) {
   return <Section title="행사·장소" icon="⌖" tone="navy" info={['행사·장소를 열어 보거나 길찾기·웹사이트를 누른 기록이에요. 같은 사람이 같은 날 같은 곳에 같은 행동을 여러 번 해도 한 번으로 세요. 길찾기를 눌렀다고 실제로 갔다고 보지 않아요.', '‘비즈니스’ 줄은 생활 서비스 비교 카드와 비즈니스 화면에서 Google Maps·웹사이트(예약)·전화를 누른 기록이에요. 비즈니스는 열람을 따로 세지 않아요.', ...captions(items)]}>
     {data.startedAt ? <Note>행사·장소 기록 시작 {date(data.startedAt)}</Note> : <Notice title="행사·장소 기록 대기" text="새 기록이 아직 없어요. 예전 클릭 기록과 합치지 않아요." />}
     <Metrics items={items} />
-    <DataTable title="대상별 행동" headers={['대상', '대상 도시', '열람', '길찾기 클릭', '웹사이트 클릭', '전화 클릭']} rows={data.rows.map((row) => ({ key: `${row.kind}:${row.cityId}:${row.targetId}`, cells: [`${KIND_LABEL[row.kind] ?? row.kind} · ${row.title}`, cityLabel(row.cityId), count(row.views), count(row.directions), count(row.websites), count(row.calls ?? 0)] }))} />
+    <DataTable title="대상별 행동" headers={['대상', '대상 도시', '열람', '카드 펼침', '길찾기 클릭', '웹사이트 클릭', '전화 클릭', '비회원']} rows={data.rows.map((row) => ({ key: `${row.kind}:${row.cityId}:${row.targetId}`, cells: [`${KIND_LABEL[row.kind] ?? row.kind} · ${row.title}`, cityLabel(row.cityId), count(row.views), count(row.cards ?? 0), count(row.directions), count(row.websites), count(row.calls ?? 0), count(row.guests ?? 0)] }))} />
   </Section>;
 }
 

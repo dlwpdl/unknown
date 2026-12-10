@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { behaviorSession } from './behavior-analytics.ts';
 
-export type ProductEventKind = 'notification_push_open' | 'notification_inbox_open' | 'event_view' | 'event_website' | 'place_view' | 'place_directions' | 'place_website' | 'business_view' | 'business_directions' | 'business_website' | 'business_call' | 'place_pin' | 'business_pin' | 'housing_pin' | 'used_pin' | 'client_error' | 'photo_upload_error' | 'map_error';
+export type ProductEventKind = 'notification_push_open' | 'notification_inbox_open' | 'event_view' | 'event_website' | 'place_view' | 'place_directions' | 'place_website' | 'business_view' | 'business_card' | 'business_directions' | 'business_website' | 'business_call' | 'place_pin' | 'business_pin' | 'housing_pin' | 'used_pin' | 'client_error' | 'photo_upload_error' | 'map_error';
 export type ProductEvent = { kind: ProductEventKind; targetId?: string | null; cityId?: string | null; platform: string };
 export const ACQUISITION_SOURCES = ['unknown', 'direct', 'instagram', 'threads', 'search', 'facebook', 'website', 'kakao', 'naver', 'share'] as const;
 export type AcquisitionSource = typeof ACQUISITION_SOURCES[number];
@@ -9,6 +10,8 @@ export async function recordProductEvent(client: SupabaseClient, event: ProductE
   const { error } = await client.rpc('record_product_event', {
     p_kind: event.kind, p_target_id: event.targetId ?? null,
     p_city_id: event.cityId ?? null, p_platform: event.platform,
+    // Business actions also count for guests, so they carry the app session (20261209200000_business_reach_guests.sql).
+    ...event.kind.startsWith('business_') ? { p_session: behaviorSession() || null } : {},
   });
   if (error) throw error;
 }
