@@ -71,7 +71,7 @@ function mount({ cities = [], routeParams = {}, light = false, reduced = false, 
     '@/lib/discovery': discovery, '@/lib/discovery-sort': discoverySort, '@/lib/post-maps': postMaps, '@/lib/city-places': { getCityDiscoveryPlaces: () => places, getCityServices: () => services }, '@/components/service-compare': { ADMISSION_SUB: 'christmas_market', isAdmission: sub => sub === 'christmas_market', ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: list => list[0]?.subs[0] ?? null, serviceMidOf: () => null }, '@/lib/city-top25': { cityTop25Recommendations: () => [] }, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 }, '@/lib/discovery-data': { loadDiscoveryListings: async () => [], loadDiscoveryPosts: async () => ({ items: [], cursor: null, hasMore: false }) }, '@/lib/feed-data': {},
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play }) }, '@/lib/location': location, '@/lib/supabase': { supabase: {} },
     '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [], hasMore: false }) }, '@/lib/public-web': { loadPublicFestivals: async () => ({ events: [] }) }, '@/components/post-ad-label': {}, '@/lib/hashtags': { hasAdLabel: () => false },
-    '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' },
+    '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-category-list': { MapCategoryList: 'MapCategoryList' }, '@/lib/city-services': { SERVICE_MIDS: [], serviceCounts: () => new Map() }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' },
     '@/components/reservation-button': { ReservationButton: 'ReservationButton' }, '@/components/place-badges': { GlingVisitedBadge: 'GlingVisitedBadge', Top50Badge: 'Top50Badge' }, '@/components/business-webshop': { WebshopComparisonSheet: 'WebshopComparisonSheet', WebshopOrderButton: 'WebshopOrderButton' }, '@/lib/opening-hours': openingHours,
     '@/hooks/use-place-compose': { usePlaceCompose: () => null },
     '@/lib/listing-details': { inBounds: (b, p) => p.latitude >= b.south && p.latitude <= b.north && p.longitude >= b.west && p.longitude <= b.east },
@@ -146,7 +146,37 @@ test('the quick category row preserves the owner-selected restaurant, cafe, fest
   const tree = mount().render();
   const row = nodes(tree).find(node => node.type === 'ScrollView' && node.props.horizontal);
   // The live-map chips (말풍선, 근처 모임) are for members only, so a guest sees the row as before.
-  assert.deepEqual(children(row).filter(Boolean).map(node => node.props.accessibilityLabel), ['보여 줄 곳, 모두', '전체', '다녀온 곳', 'TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']);
+  assert.deepEqual(children(row).filter(Boolean).map(node => node.props.accessibilityLabel), ['카테고리 목록 열기', '보여 줄 곳, 모두', '전체', '다녀온 곳', 'TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']);
+});
+
+test('the category list picks what a chip picks, and the chips keep working beside it (owner 2026-12-09)', () => {
+  const food = { id: 'osm:node:200', cityId: 'vancouver', name: 'Fixture diner', category: 'food', address: 'Fixture address', latitude: 49.29, longitude: -123.13, sourceUrl: 'https://www.openstreetmap.org/node/200' };
+  const cafe = { ...food, id: 'osm:node:201', name: 'Fixture cafe', category: 'cafe' };
+  const view = mount({ places: [food, cafe] }); let tree = view.render();
+  const list = () => nodes(tree).find(node => node.type === 'MapCategoryList');
+  assert.equal(list().props.visible, false);
+  control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
+  assert.equal(list().props.visible, true);
+  const dining = list().props.groups.find(group => group.id === 'dining');
+  assert.equal(dining.rows[0].count, 1);
+  dining.rows[0].onPick(); list().props.onClose(); tree = view.render();
+  assert.equal(list().props.visible, false);
+  assert.equal(control(tree, '레스토랑').props.accessibilityState.selected, true);
+  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 1);
+  control(tree, '카페').props.onPress(); tree = view.render();
+  assert.equal(control(tree, '카페').props.accessibilityState.selected, true);
+});
+
+test('the filter sheet lists 생활 서비스 after 전체 and hides the place-only conditions while it is on (owner 2026-12-09)', () => {
+  const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['hair'], prices: [] };
+  const view = mount({ services: [service] }); let tree = openFilters(view, view.render());
+  const services = () => nodes(tree).filter(node => node.props?.accessibilityLabel === '생활 서비스');
+  assert.equal(services().length, 2, 'the chip row and the filter sheet both offer it');
+  assert.ok(nodes(tree).some(node => node.props?.accessibilityLabel === '지금 영업 중'));
+  services().at(-1).props.onPress(); tree = view.render();
+  assert.ok(services().every(node => node.props.accessibilityState.selected));
+  assert.ok(!nodes(tree).some(node => node.props?.accessibilityLabel === '지금 영업 중'), 'place-only conditions hide for services');
+  assert.ok(!text(tree).includes('장소에만 걸려요'));
 });
 
 test('Visited (다녀온 곳) selects only attested map pins while dining, cafe and All remain independent', () => {
