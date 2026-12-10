@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import { openBrowserAsync } from 'expo-web-browser';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
@@ -37,10 +37,12 @@ export default function ServiceProfileRoute() {
   const subs = service ? [...service.subs].sort((a, b) => Number(b === sub) - Number(a === sub)) : [];
   // Per-business views and clicks for the admin 대상별 행동 table (20261209130000_service_business_reports.sql); members only, never blocks the tap.
   const { isAuthed } = useAuth(), isFocused = useIsFocused(), serviceId = service?.id;
-  const track = useCallback((kind: 'business_view' | 'business_directions' | 'business_website') => {
+  const track = (kind: 'business_view' | 'business_directions' | 'business_website') => {
     if (isAuthed && cityId && serviceId) void recordProductEvent(supabase, { kind, targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
-  }, [isAuthed, cityId, serviceId]);
-  useEffect(() => { if (isFocused) track('business_view'); }, [isFocused, track]);
+  };
+  useEffect(() => {
+    if (isFocused && isAuthed && cityId && serviceId) void recordProductEvent(supabase, { kind: 'business_view', targetId: serviceId, cityId, platform: Platform.OS }).catch(() => {});
+  }, [isFocused, isAuthed, cityId, serviceId]);
   const link = (label: string, url: string, analyticsId: string, kind: 'business_directions' | 'business_website') => <Pressable key={label} analyticsId={analyticsId} accessibilityRole="link"
     style={({ pressed }) => [ControlStyles.pill, styles.link, controlPresentation(theme, { pressed }).container]}
     onPress={() => { play('selection'); void openBrowserAsync(url).then(() => track(kind), () => play('warning')); }}>
