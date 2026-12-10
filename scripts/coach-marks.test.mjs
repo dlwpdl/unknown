@@ -21,7 +21,7 @@ function load() {
     '@/components/analytics-controls': { Pressable: 'Pressable' },
     '@/components/clay': { useClay: () => false, ClayPillFill: () => null },
     '@/components/themed-text': { ThemedText: 'Text' },
-    '@/constants/theme': { Colors: { dark: {} }, MaxContentWidth: 800, Spacing: { half: 2, one: 4, two: 8, three: 16, four: 24 }, TabBarHeight: 49 },
+    '@/constants/theme': { Colors: { dark: {} }, Depth: { card: {} }, MaxContentWidth: 800, Spacing: { half: 2, one: 4, two: 8, three: 16, four: 24 }, TabBarHeight: 49 },
     '@/hooks/use-theme': { useTheme: () => ({ accent: 'accent', card: 'card', line: 'line', accentInk: 'ink' }) },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => played.push(kind) }) },
   };
@@ -56,6 +56,14 @@ test('each lit button gets its own band, cut halfway to the next, and the bands 
   assert.equal(bands[0].top + bands[0].height, bands[1].top, 'no gap and no double dimming between bands');
   assert.equal(bands[1].top + bands[1].height, 844);
   for (const { hole, top, height } of bands) assert.ok(hole.y >= top && hole.y + hole.height <= top + height, 'each hole stays inside its band');
+});
+
+test('the dim around a hole is four plain rectangles that tile its band without covering the hole', () => {
+  const { holeFrame } = load();
+  const hole = { x: 240, y: 70, width: 90, height: 48 };
+  const rects = holeFrame(hole, 0, 300, 390);
+  assert.equal(rects.reduce((sum, r) => sum + r.width * r.height, 0), 390 * 300 - 90 * 48, 'band area minus the hole, no overlap');
+  for (const r of rects) assert.ok(r.left + r.width <= hole.x || r.left >= hole.x + hole.width || r.top + r.height <= hole.y || r.top >= hole.y + hole.height, 'nothing over the hole');
 });
 
 test('the card sits under buttons in the top half and over buttons in the bottom half, so large text grows away from them', () => {

@@ -26,7 +26,7 @@ const places = run('src/lib/city-places.ts', {
 });
 
 // The compose place picker with recorded feedback and a confirm callback.
-function picker({ cityName = 'Vancouver', initialPin = null, initialLabel = '', location = {} } = {}) {
+function picker({ cityName = 'Vancouver', initialPin = null, initialLabel = '', location = {}, api = places } = {}) {
   const slots = [], feedback = [], confirmed = [], catalog = { revision: 0 };
   let at = 0;
   const jsx = (type, props) => ({ type, props });
@@ -41,7 +41,7 @@ function picker({ cityName = 'Vancouver', initialPin = null, initialLabel = '', 
     '@/components/discovery-map': { DiscoveryMap: 'DiscoveryMap' }, '@/components/post-pin-map': { PostPinMap: 'PostPinMap' }, '@/components/themed-text': { ThemedText: 'ThemedText' },
     '@/components/clay': { useClay: () => false, ClayIcon: () => null, ClayPillFill: () => null },
     '@/hooks/use-city-places': { useCityPlacesRevision: () => catalog.revision }, '@/hooks/use-theme': { useTheme: () => ({ accent: '#6E4AA2' }) },
-    '@/lib/city-places': places, '@/lib/discovery': discovery, '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
+    '@/lib/city-places': api, '@/lib/discovery': discovery, '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: kind => feedback.push(kind) }) },
     '@/lib/location': { isFreshLocation: () => true }, '@/lib/mock': { CITIES }, '@/lib/neighborhoods': neighborhoods, '@/lib/post-maps': maps, 'expo-location': location,
   });
   const render = () => { at = 0; return nodes(ui.PostLocationPicker({ visible: true, initialPin, initialLabel, cityName, onClose() {}, onConfirm: (pin, label) => confirmed.push({ pin, label }) })); };
@@ -141,4 +141,17 @@ test('a picked spot without a name says which neighbourhood it is near (QA I-com
   assert.ok(tree.some(node => node.props?.children === `${neighborhoods.neighborhoodName(area, 'ko')} 근처`));
   assert.ok(tree.some(node => node.props?.accessibilityRole === 'header' && node.props.children === '장소 붙이기'), 'the screen is named like its toolbar button');
   assert.ok(!picker().render().some(node => typeof node.props?.children === 'string' && node.props.children.endsWith(' 근처')), 'nothing before a spot is picked');
+});
+
+test('a city with more than 500 places still opens its map: the first 499 pins plus the chosen place (QA compose-place-map-broken)', () => {
+  const catalog = json('src/lib/city-places.catalog.json'), city = catalog.cities.vancouver, base = city.places[0];
+  city.extraPlaces = [...(city.extraPlaces ?? []), ...Array.from({ length: 600 }, (_, i) => ({ ...base, id: `qa-more-${i}`, name: `QA ${i}`, latitude: base.latitude + i / 100000 }))];
+  const api = run('src/lib/city-places.ts', { './city-places.catalog.json': catalog, './gling-visited.json': json('src/lib/gling-visited.json'),
+    './city-places.photos.json': json('src/lib/city-places.photos.json'), '@/lib/mock': { CITIES } });
+  const list = api.getCityDiscoveryPlaces('vancouver'), last = list.at(-1);
+  assert.ok(list.length > 500);
+  const app = picker({ api, initialPin: { latitude: last.latitude, longitude: last.longitude } });
+  const markers = app.render().find(node => node.type === 'DiscoveryMap').props.markers;
+  assert.equal(discoveryMarkers(markers).length, 500, 'the map accepts the pins instead of showing its error card');
+  assert.equal(markers.at(-1).id, last.id, 'the chosen place keeps its pin even past the cap');
 });

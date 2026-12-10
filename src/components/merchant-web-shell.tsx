@@ -88,7 +88,7 @@ export function MerchantHome({ name, place, onChoose, purposes, purpose, onPurpo
       <ThemedText type="subtitle" accessibilityRole="header">{tr('새 글 쓰기')}</ThemedText>
       {resume ? <>
         <ThemedText themeColor="textSecondary">{tr('저장하지 않은 초안이 있어요.')}</ThemedText>
-        <View style={styles.row}>{button(tr('작성 중인 초안 이어쓰기'), resume, 'merchant.action')}</View>
+        <View style={styles.row}>{button(tr('쓰던 초안 이어 쓰기'), resume, 'merchant.action')}</View>
       </> : <>
         <View style={styles.row} accessibilityRole="radiogroup">{purposes.map(label => {
           const selected = label === purpose;
@@ -127,7 +127,7 @@ export function MerchantHome({ name, place, onChoose, purposes, purpose, onPurpo
         </View>}
         {onOpenReviews && <View style={card}>
           <ThemedText type="subtitle" accessibilityRole="header">{tr('이용 후기')}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">{tr('답글을 달면 비즈니스 프로필에 함께 보여요.')}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">{tr('답변을 남기면 비즈니스 프로필에 함께 보여요.')}</ThemedText>
           <View style={styles.row}>{button(tr('후기 보기'), onOpenReviews, 'merchant.action')}</View>
         </View>}
       </View>
@@ -140,8 +140,8 @@ export function MerchantChannelList() {
   const { tr } = useLanguage();
   const theme = useTheme();
   const channels: { key: string; mark: string; markColor: string; markInk: string; name: string; detail: string; badge: string; live: boolean }[] = [
-    { key: 'threads', mark: '@', markColor: '#000000', markInk: '#FFFFFF', name: 'Threads', detail: tr('게시할 때 함께 올려요'), badge: tr('곧 지원'), live: false },
-    { key: 'instagram', mark: 'IG', markColor: '#C13584', markInk: '#FFFFFF', name: 'Instagram', detail: tr('비즈니스 계정 연결'), badge: tr('곧 지원'), live: false },
+    { key: 'threads', mark: '@', markColor: '#000000', markInk: '#FFFFFF', name: 'Threads', detail: tr('게시할 때 함께 올려요'), badge: tr('곧 열려요'), live: false },
+    { key: 'instagram', mark: 'IG', markColor: '#C13584', markInk: '#FFFFFF', name: 'Instagram', detail: tr('비즈니스 계정 연결'), badge: tr('곧 열려요'), live: false },
     { key: 'daum', mark: 'D', markColor: '#1D6AF2', markInk: '#FFFFFF', name: tr('다음 카페'), detail: tr('글을 복사해 직접 올려요'), badge: tr('복사'), live: true },
   ];
   return <View style={styles.channels}>{channels.map(channel => <View key={channel.key} style={[styles.channel, { backgroundColor: theme.card, borderColor: theme.line, opacity: channel.live ? 1 : 0.75 }]}

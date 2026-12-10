@@ -91,6 +91,8 @@ export function zoneClock(iso: string, zone: string) {
   const wall = new Date(toWall(Date.parse(iso), zone)), pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
 }
+/** 'MM-DD' on the city's clock for a stored instant; a bare 'YYYY-MM-DD' already is a day and stays as written. */
+export const zoneMonthDay = (value: string, zone: string) => value.length <= 10 ? value.slice(5, 10) : new Date(toWall(Date.parse(value), zone)).toISOString().slice(5, 10);
 /** Today at 'HH:MM' on the city's clock, so a time-only picker has an instant to show. */
 export function zoneClockIso(time: string, zone: string, now = Date.now()) {
   const today = new Date(toWall(now, zone)), [hour, minute] = time.split(':').map(Number);

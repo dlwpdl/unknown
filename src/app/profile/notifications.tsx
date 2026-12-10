@@ -127,9 +127,9 @@ function NotificationSettings({ userId, cityName }: { userId: string; cityName: 
       <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
         <ToggleRow label={tr("잠금화면에 메시지 내용 보이기")} value={preferences.message_preview ?? false} onChange={value => void save({ message_preview: value })} disabled={busy} />
         <ThemedText type="small" themeColor="textSecondary" style={styles.note}>{preferences.message_preview
-          ? tr("잠금 화면에 보낸 사람과 짧은 메시지가 표시돼요. 사진은 사진 안내만 보여요.")
+          ? tr("잠금 화면에 보낸 사람과 짧은 메시지가 보여요. 사진은 '사진'이라고만 떠요.")
           : tr("보낸 사람과 내용 없이 “메시지가 도착했어요.”만 표시돼요.")}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.note}>{tr("변경 후 발송되는 푸시부터 적용돼요.")}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.note}>{tr("바꾼 뒤에 오는 알림부터 적용돼요.")}</ThemedText>
       </View>
       <ThemedText accessibilityRole="header" type="smallBold" themeColor="textSecondary">{tr("관심 태그")}</ThemedText>
       {/* The shared chip (QA A-noti-02): the same selected look as every other chip group. */}
@@ -153,13 +153,14 @@ function NotificationSettings({ userId, cityName }: { userId: string; cityName: 
 function CategoryRow({ label, description, push, dimmed, locked, disabled, onPush }: { label: string; description?: string; push: boolean; dimmed: boolean; locked: boolean; disabled: boolean; onPush: (next: boolean) => void }) {
   const { tr } = useLanguage();
   const { play } = useInteractionFeedback();
-  return <View style={[styles.row, dimmed && styles.dimmed]}>
+  // Push off greys the labels but keeps them readable; only the switch fades (QA dz-notif-faint).
+  return <View style={styles.row}>
     <View style={styles.label}>
-      <ThemedText type="smallBold">{label}</ThemedText>
+      <ThemedText type="smallBold" themeColor={dimmed ? 'textSecondary' : undefined}>{label}</ThemedText>
       {description && <ThemedText type="small" themeColor="textSecondary">{description}</ThemedText>}
     </View>
     {locked ? <ThemedText type="small" themeColor="textSecondary">{tr("항상 켜짐")}</ThemedText>
-      : <Switch analyticsId="app_profile_notifications.switch.1" accessibilityLabel={tr("{0} 푸시 알림", label)} hitSlop={{ top: 8, bottom: 8 }} style={styles.switch}
+      : <Switch analyticsId="app_profile_notifications.switch.1" accessibilityLabel={tr("{0} 푸시 알림", label)} hitSlop={{ top: 8, bottom: 8 }} style={[styles.switch, dimmed && styles.dimmed]}
         value={push} disabled={disabled} accessibilityState={{ checked: push, disabled }} onValueChange={next => { play('selection'); onPush(next); }} />}
   </View>;
 }

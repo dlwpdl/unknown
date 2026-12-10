@@ -1,3 +1,6 @@
+/* The site shell paints html/body dark; legal pages follow the app's light theme. */
+html:has(.legal-page), body:has(.legal-page), html:has(.legal-missing), body:has(.legal-missing) { background: #F7F7FB !important; color-scheme: light; }
+
 .legal-page {
   min-height: 100vh;
   flex-shrink: 0;
@@ -178,12 +181,12 @@
   place-content: center;
   gap: 20px;
   text-align: center;
-  background: #0D0C10;
-  color: #ECE8E5;
+  background: #F7F7FB;
+  color: #211D2B;
 }
 
 .legal-missing a {
-  color: #9283AC;
+  color: #6E4AA2;
 }
 
 @media (max-width: 760px) {
@@ -192,15 +195,25 @@
     padding-top: 12px;
   }
 
+  /* Phone width: logo on its own row, the four links on one row below, so none drops alone. */
   .legal-topbar {
     position: static;
+    flex-direction: column;
     align-items: flex-start;
+    gap: 6px;
     border-radius: 22px;
   }
 
   .legal-topbar nav {
-    justify-content: flex-end;
-    flex-wrap: wrap;
+    width: 100%;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .legal-topbar nav a {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .legal-topbar nav a {

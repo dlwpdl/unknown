@@ -143,7 +143,7 @@ const pageHead = (path, meta, cover) => [
 const cityCrumb = city => city.state === 'open' ? `<a href="/${city.id}">${e(city.name)}</a>` : e(city.name);
 const crumbSchema = (city, items) => ({ '@type': 'BreadcrumbList', itemListElement: [['글링', '/'], city.state === 'open' && [`${city.name} 한인 커뮤니티`, `/${city.id}`], ...items].filter(Boolean)
   .map(([name, path], index) => ({ '@type': 'ListItem', position: index + 1, name, item: `${PUBLIC_SITE}${path}` })) });
-const fineprint = (catalog, osm) => `<div class="place-fineprint"><p>방문 전 운영 여부와 시간을 확인해 주세요.</p><p>장소 정보 ${e(catalog?.attribution || '© OpenStreetMap contributors')} (ODbL)${koreanDate(catalog?.collectedAt) ? ` · ${e(koreanDate(catalog.collectedAt))} 확인` : ''}${osm ? ` · <a href="${e(osm)}" ${OUT}>OpenStreetMap에서 보기 ↗</a>` : ''} · <a href="${e(https(catalog?.attributionUrl) ? catalog.attributionUrl : 'https://www.openstreetmap.org/copyright')}" ${OUT}>자료 이용 조건 ↗</a></p></div>`;
+const fineprint = (catalog, osm) => `<div class="place-fineprint"><p>가기 전에 지금도 영업하는지, 영업시간은 어떤지 확인해 주세요.</p><p>장소 정보 ${e(catalog?.attribution || '© OpenStreetMap contributors')} (ODbL)${koreanDate(catalog?.collectedAt) ? ` · ${e(koreanDate(catalog.collectedAt))} 확인` : ''}${osm ? ` · <a href="${e(osm)}" ${OUT}>OpenStreetMap에서 보기 ↗</a>` : ''} · <a href="${e(https(catalog?.attributionUrl) ? catalog.attributionUrl : 'https://www.openstreetmap.org/copyright')}" ${OUT}>자료 이용 조건 ↗</a></p></div>`;
 // A business's own site photo carries its site as the credit; a CC photo its author, licence and original.
 const credit = photo => photo.license === 'Business-provided photo'
   ? [`사진: ${e(photo.artist)} · 비즈니스 웹사이트에 올린 사진`, `<a href="${e(photo.sourceUrl)}" ${OUT}>비즈니스 웹사이트 ↗</a>`]

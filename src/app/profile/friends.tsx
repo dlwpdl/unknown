@@ -8,6 +8,7 @@ import Reanimated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-r
 import { ClayPillFill, useClay } from '@/components/clay';
 import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { GlingLoader } from '@/components/gling-loader';
+import { StateCard } from '@/components/state-card';
 import { useFriendShareNotice } from '@/components/profile-overview';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -86,8 +87,8 @@ export default function FriendsScreen() {
         {section('outgoing', tr('보낸 요청'), friends.outgoing, person => small(person, 'cancel', tr('취소')))}
         {section('friends', tr('친구'), friends.friends, () => null)}
         {!friends.incoming.length && !friends.outgoing.length && !friends.friends.length && <View style={styles.state}>
-          <ThemedText type="smallBold">{tr('아직 친구가 없어요')}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.center}>{tr('이웃 이름을 눌러 ‘공개한 글 보기’로 들어가면 친구 추가 버튼이 있어요. 상대가 받으면 친구가 돼요.')}</ThemedText>
+          <StateCard kind="empty" title={tr('아직 친구가 없어요')} body={tr('이웃 이름을 눌러 ‘공개한 글 보기’로 들어가면 친구 추가 버튼이 있어요. 상대가 받으면 친구가 돼요.')}
+            actionLabel={tr('이웃 글 보러 가기')} onAction={() => router.navigate('/')} />
         </View>}
       </>}
     </ScrollView>
@@ -107,5 +108,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: Spacing.two },
   border: { borderWidth: 1 },
   state: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.five },
-  center: { textAlign: 'center' },
 });

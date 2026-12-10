@@ -6,6 +6,7 @@ import { Pressable, ScrollView } from '@/components/analytics-controls';
 import { SectionLabel, Tag } from '@/components/list-card';
 import { DragSheet } from '@/components/drag-sheet';
 import { GlingRatingIcon } from '@/components/merchant-rating-bar';
+import { PriceRange } from '@/components/price-range';
 import { RaisedActionButton } from '@/components/raised-action-button';
 import { SelectionChip } from '@/components/selection-chip';
 import { ServiceReceiptForm } from '@/components/service-receipt-form';
@@ -18,6 +19,7 @@ import { discoveryDistanceKm, formatNearbyDistance } from '@/lib/discovery-sort'
 import { mapAppUrl } from '@/lib/discovery';
 import type { PostPin } from '@/lib/post-maps';
 import { SERVICE_MIDS, compareServices, pricesIn, priceLabel, dollars, serviceCounts, serviceItems, servicesIn, unitLabel, itemKey, withReceiptPrices, type CityService, type ServicePrice, type ServiceReceipt, type ServiceSort } from '@/lib/city-services';
+import { meetupZone, zoneMonthDay } from '@/lib/chilling-date';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
 import { loadServiceReviews } from '@/lib/merchant-reviews';
 import { loadServiceReceipts } from '@/lib/service-price-reports';
@@ -25,30 +27,26 @@ import { supabase } from '@/lib/supabase';
 
 // 생활 서비스 (1.8.1, owner 2026-12-07): the map's price compare for service businesses. No business can pay for a place in it.
 export const serviceMidOf = (sub: string) => SERVICE_MIDS.find(mid => mid.subs.some(value => value.id === sub));
-/** The busiest sub of a mid (or of the whole city), where the compare opens. */
-export function firstServiceSub(services: CityService[], mid?: string) {
-  const counts = serviceCounts(services);
-  return SERVICE_MIDS.filter(value => !mid || value.id === mid).flatMap(value => value.subs)
-    .reduce<string | null>((best, sub) => (counts.get(sub.id) ?? 0) > (best ? counts.get(best) ?? 0 : 0) ? sub.id : best, null);
-}
-const monthDay = (value: string) => value.slice(5, 10);
 const open = (url: string, warn: () => void) => { void openBrowserAsync(url).catch(warn); };
 
 /** The row under the big chips: the kinds of service, or one kind's services behind a ‹ back chip. */
 /** The 생활 서비스 sub-row's chips: its kinds, or one kind's subs behind a ‹ back chip. The map draws each one with its 3D chip, like the place sub-categories. */
-export function ServiceRefineChips({ services, sub, onSub, chip }: { services: CityService[]; sub: string; onSub: (sub: string) => void;
+export function ServiceRefineChips({ services, sub, onSub, onPicking, chip }: { services: CityService[]; sub: string | null; onSub: (sub: string | null) => void;
+  /** The ‹ back chip opened the kinds (true) or a kind was chosen (false), so the sheet below never shows a list the row has left. */
+  onPicking?: (picking: boolean) => void;
   chip: (id: string, label: string, selected: boolean, onPress: () => void, accessibilityLabel: string) => ReactNode }) {
   const { tr, language } = useLanguage(), { play } = useInteractionFeedback();
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(false), [chosenMid, setChosenMid] = useState<string | null>(null);
   const counts = useMemo(() => serviceCounts(services), [services]);
-  const mid = serviceMidOf(sub);
+  // A kind opens its services with none picked, so nothing is chosen for the member (owner 2026-12-09).
+  const mid = sub ? serviceMidOf(sub) : SERVICE_MIDS.find(value => value.id === chosenMid);
   const name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
   const tap = (onPress: () => void) => () => { play('selection'); onPress(); };
   return <>
     {picking || !mid
       ? SERVICE_MIDS.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === mid?.id,
-        tap(() => { setPicking(false); if (value.id !== mid?.id) onSub(firstServiceSub(services, value.id)!); }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
-      : [chip(mid.id, `‹ ${name(mid)}`, false, tap(() => setPicking(true)), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
+        tap(() => { setPicking(false); onPicking?.(false); if (value.id !== mid?.id) { setChosenMid(value.id); onSub(null); } }), tr('{0}, {1}곳', name(value), counts.get(value.id))))
+      : [chip(mid.id, `‹ ${name(mid)}`, false, tap(() => { setPicking(true); onPicking?.(true); }), tr('다른 서비스 종류 고르기, 지금 {0}', name(mid))),
         ...mid.subs.filter(value => counts.get(value.id)).map(value => chip(value.id, `${name(value)} ${counts.get(value.id)}`, value.id === sub,
           tap(() => onSub(value.id)), tr('{0}, {1}곳', name(value), counts.get(value.id))))]}
   </>;
@@ -67,6 +65,8 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     return () => { active = false; };
   }, [cityId, isAuthed, receiptRevision]);
   const services = useMemo(() => withReceiptPrices(listed, isAuthed ? receipts : []), [listed, receipts, isAuthed]);
+  // A price checked on a Vancouver evening is already the next day in UTC (QA svc-date-utc), so the day follows the city's clock.
+  const monthDay = (value: string) => zoneMonthDay(value, meetupZone(null, cityId));
   const items = useMemo(() => serviceItems(services, sub), [services, sub]);
   const [chosen, setChosen] = useState<string | null>(null), [picked, setSort] = useState<ServiceSort | null>(null);
   // With the phone's position known the nearest business leads, until the member picks another order.
@@ -137,7 +137,8 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
   const fresh = result.priced.filter(row => !row.stale);
   // 가장 싸요 marks a real low: the first fresh price under 가격순, when there is something to be cheaper than.
   const cheapestId = sort === 'price' && fresh.length > 1 && fresh[0].price.price < fresh[1].price.price ? fresh[0].service.id : null;
-  const columns = items.slice(0, 4);
+  // Three columns fit a large phone: a fourth sat off screen, so a row priced only there read as all '–' (QA svc-table-dashes).
+  const columns = items.slice(0, 3);
   const option = (id: string, label: string, hint: string, selected: boolean, onPress: () => void) =>
     <Pressable key={id} analyticsId="discovery.mode" accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={`${label}, ${hint}`}
       onPress={() => { play('selection'); onPress(); setMenu(false); }}
@@ -189,14 +190,13 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       {option('table', tr('표'), tr('항목별 값을 한눈에'), view === 'table', () => setView('table'))}
     </DragSheet>
     {/* The order's rule always shows under its chips, so 추천순 never reads as a paid placement. */}
-    <ThemedText type="caption" themeColor="textSecondary">{sort === 'near' ? tr('내 위치에서 가까운 순서예요 · 위치 없는 곳은 맨 뒤 · 광고 없음') : sort === 'price' ? tr('고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음') : tr('가격·확정가·최근 확인을 60:25:15로 섞어요 · 광고 없음')}</ThemedText>
+    <ThemedText type="caption" themeColor="textSecondary">{sort === 'near' ? tr('내 위치에서 가까운 순서예요 · 위치 없는 곳은 맨 뒤 · 광고 없음') : sort === 'price' ? tr('고른 항목 값이 싼 순서예요 · 같으면 확정가가 먼저 · 광고 없음') : tr('가격, 확정 가격인지, 최근에 확인했는지 함께 봐요 · 광고 없음')}</ThemedText>
     {items.length > 0 && <ScrollView horizontal analyticsId="discovery.price" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemRow}>
       {items.map(item => pill(item.key, `${item.label}${sameLabel(item.label) ? ` (${unitLabel(item.unit, language)})` : ''} · ${tr('{0}곳', item.shops)}`, item.key === key, 'discovery.price',
         () => choose(item.key), tr('{0}, {1}, {2}곳 값 있음', item.label, unitLabel(item.unit, language), item.shops)))}
     </ScrollView>}
     {view === 'table' && columns.length ? table() : <>
-      {fresh.length >= 3 && result.low !== undefined && <ThemedText type="small" themeColor="textSecondary" accessibilityLiveRegion="polite">
-        {tr('최저 ${0} · 중간 ${1} · 최고 ${2}', result.low, Math.round(result.median!), result.high)}</ThemedText>}
+      {fresh.length >= 3 && result.median !== undefined && <PriceRange key={key} prices={fresh.map(row => row.price.price).sort((a, b) => a - b)} median={result.median} />}
       {result.priced.map(row => card(row.service, row.price, row.stale, row.service.id === cheapestId))}
       {result.none.length > 0 && <><SectionLabel>{tr('이 항목 값이 없는 곳 {0}', result.none.length)}</SectionLabel>{result.none.map(service => card(service, null, false, false))}</>}
       {result.quotes.length > 0 && <><SectionLabel>{tr('견적 문의 {0}', result.quotes.length)}</SectionLabel>{result.quotes.map(service => card(service, null, false, false))}</>}
@@ -224,7 +224,8 @@ export function ServiceMapCard({ service, sub, cityId, distance, onCompare, onPr
   const warn = () => play('warning');
   const prices = pricesIn(service, sub).slice().sort((a, b) => a.price - b.price);
   const site = service.bookingUrl ?? service.website;
-  const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng! }, 'google');
+  // Owner 2026-12-09: open the business's own Google Maps listing, like restaurants, not a bare pin.
+  const maps = mapAppUrl({ cityId, latitude: service.lat!, longitude: service.lng!, place: service.address ? { name: service.name, address: service.address } : undefined }, 'google');
   const button = (label: string, onPress: () => void, filled = false, role: 'button' | 'link' = 'link') => <Pressable key={label} analyticsId="discovery.detail" accessibilityRole={role} onPress={() => { play('selection'); onPress(); }} hitSlop={4}
     style={[mapCard.button, filled ? { backgroundColor: theme.accent } : { backgroundColor: theme.backgroundElement, borderColor: theme.line, borderWidth: StyleSheet.hairlineWidth }]}>
     <ThemedText type="smallBold" style={filled ? { color: theme.accentInk } : undefined}>{label}</ThemedText></Pressable>;

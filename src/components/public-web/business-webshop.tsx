@@ -156,7 +156,7 @@ export function BusinessWebshop() {
 
     {done ? <div className="ws-form ws-done" id="ws-done" tabIndex={-1} role="status" aria-labelledby="ws-dh">
       <span className="ok-ic"><Icon name="check" /></span>
-      <h3 id="ws-dh">접수됐어요</h3>
+      <h3 id="ws-dh">신청을 받았어요</h3>
       <p>{done.place} 신청을 받았어요. 적어 주신 연락처로 연락드릴게요.</p>
       <dl className="ws-sum">{([['가게', done.place], ['연락처', done.contact], ['웹샵', done.webshop], ['앱보다', done.discount]] as const).map(([key, value]) => <Row key={key} label={key}>{value}</Row>)}</dl>
       <ol className="ws-next"><li>글링이 웹샵과 배달 앱에서 같은 메뉴 가격을 비교해요.</li><li>조건이 맞으면 비용과 자세한 조건을 안내해요.</li><li>지도의 가게 카드에 ‘웹샵 주문’ 버튼이 붙어요.</li></ol>

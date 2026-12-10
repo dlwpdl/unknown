@@ -90,7 +90,8 @@ export function StartGuide({ cityName, cityPicks = 0, onPickCity, onOpenMeetups,
   // The map is the middle of five native tabs (app-tabs.tsx). The web has no map tab or floating +, so its last step points at its 글쓰기 tab, also the middle of five.
   const tour: CoachStep[] = [
     { targets: [targets.city], title: tr('여기서 도시를 바꿔요'), body: tr('고른 도시의 글·모임·장소가 나와요.') },
-    { targets: [targets.search], title: tr('글·모임·비즈니스를 한 번에 찾아요'), body: tr("'원베드', '알바'처럼 짧게 쳐 보세요.") },
+    // Both words hit the bundled place list in Vancouver, Toronto and Montreal, so trying the example never lands on an empty result (QA search-example-empty).
+    { targets: [targets.search], title: tr('글·모임·비즈니스를 한 번에 찾아요'), body: tr("'카페', '공원'처럼 짧게 쳐 보세요.") },
     { targets: [targets.chips], title: tr('보고 싶은 주제만 골라요'), body: tr("나머지 주제는 맨 끝 '더보기'에 있어요.") },
     WEB ? { targets: [tabTarget(2, 5, WEB_TAB_BAR, 0)], title: tr('글쓰기는 아래에 있어요'), body: tr('궁금한 걸 묻거나 집·일자리·중고 글을 올려요. 주제를 고르면 맞는 칸이 나와요.') }
       : { targets: [tabTarget(2, 5), targets.write], title: tr('지도와 글쓰기는 아래에 있어요'), body: tr('지도에는 집·중고 물건·행사가 한 장에 나와요. 묻고 싶은 게 생기면 +를 눌러요.') },

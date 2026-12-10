@@ -1,5 +1,6 @@
 import './reader.css';
 import './places.css';
+import CityStoriesHome from './city-stories-home';
 import SharedPostLanding from './shared-post-landing';
 import { PublicPostBody } from './shared-post-article';
 import { useReaderAnalytics } from './analytics';
@@ -96,7 +97,7 @@ function AppInvitation({ target, body }: { target: string; body?: string }) {
   const { play } = useInteractionFeedback(), device = useDevice(), phone = device === 'ios' || device === 'android';
   return <section className="reader-invitation" aria-label={ko ? '앱에서 이어가기' : 'Continue in the app'}>
     <h2>{ko ? '글링에서 함께해요.' : 'Meet people on Gling.'}</h2>
-    <p>{ko ? `${body ?? '글을 쓰고, 모임에 참여하고, 대화를 이어가세요.'}${phone ? '' : ' 앱이 없다면 스토어를 선택하고 휴대폰으로 QR 코드를 읽어 주세요.'}` : `Write posts, join meetups and keep the conversation going.${phone ? '' : ' Choose a store and scan its QR code with your phone to get the app.'}`}</p>
+    <p>{ko ? `${body ?? '글쓰기, 모임 참여, 대화는 앱에서 할 수 있어요.'}${phone ? '' : ' 앱이 없으면 쓰는 휴대폰의 스토어를 고르고 QR 코드를 찍어 주세요.'}` : `Write posts, join meetups and keep the conversation going.${phone ? '' : ' Choose a store and scan its QR code with your phone to get the app.'}`}</p>
     <AppStoreChoices />
     <a data-analytics="web_control_1" className="reader-secondary reader-open-app" href={target} onClick={() => play('selection')}>{ko ? '이미 앱이 있으면 앱에서 열기' : 'Already have the app? Open it'} ↗</a>
   </section>;
@@ -180,6 +181,7 @@ function ReaderContent() {
   const meetupPage = path === '/meetups';
   const city = cityPage ?? (subCity?.state === 'open' ? subCity : undefined) ?? cities.find((item) => item.id === readyParams.city) ?? cities[0];
   const tag = TAGS.find((item) => item.slug === (path === '/meetups' ? 'meetup' : readyParams.tag));
+  const cityHome = path === '/' && ko && tag?.slug !== 'festival';
   const key = `${path}:${postId}:${merchantId}:${city.id}:${tag?.id ?? ''}`;
   const [result, setResult] = useState<{ key: string; posts: Post[]; more: boolean; failed: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -290,7 +292,12 @@ function ReaderContent() {
     <a data-analytics="web_control_4" className="reader-skip" href="#reader-main">{ko ? '본문으로 바로가기' : 'Skip to content'}</a>
     <PublicHeader cityId={city.id} placesCityId={placePage && subCity ? subCity.id : undefined}
       current={meetupPage ? 'meetups' : tag?.slug === 'festival' ? 'festival' : placePage ? 'places' : browse && !tag ? 'today' : undefined} />
-    <main id="reader-main" className={`reader-main${company ? ' reader-main-company' : ''}`} tabIndex={-1}>
+    {cityHome ? <CityStoriesHome install={<><InstallAction className="pill arrow-link" onPress={() => play('selection')} /><AppStoreRating /></>} appChoices={<AppStoreChoices />} city={city} cities={cities} tags={TAGS} tag={tag} posts={current?.posts ?? []} loading={loading} failed={!!current?.failed} more={!!current?.more} busy={busy}
+      onMore={() => { void more(); }} onRetry={() => setRetry(value => value + 1)} renderAuthor={item => <PostAuthor post={item} />}
+      excerpt={item => { const attached = splitPostAttachments(postMapBody(item.body).body); return item.room ? visibleMeetupBody(attached.body) : attached.body; }}
+      renderExtras={item => { const mapped = postMapBody(item.body); const attached = splitPostAttachments(mapped.body); return <div className="city-story-extras">{item.room && <p className="reader-meta">{chillingSchedule(item.room)} · {recommendedAgeLabel(item.room)}</p>}{attached.urls.map((link, index) => <PostAttachmentLink key={`${link}-${index}`} url={link} />)}{mapped.url && <MapAction url={mapped.url} label={mapped.label} />}</div>; }}
+      renderAd={(index, total) => contentAdPosition(index, total) ? <div className="city-feed-ad"><FeedAd /></div> : null} /> 
+      : <main id="reader-main" className={`reader-main${company ? ' reader-main-company' : ''}`} tabIndex={-1}>
       <div className="reader-content">
         {browse ? <>
           <div className="reader-intro"><p>{ko ? '밴쿠버·토론토·몬트리올 한인이 동네 정보를 묻고 모임을 찾는 무료 앱, 글링이에요.' : 'Gling is a free app where Koreans in Vancouver, Toronto and Montreal ask about their neighbourhood and find meetups.'}</p>
@@ -337,14 +344,14 @@ function ReaderContent() {
             <p role="status">{tr(shareMessage)}</p>
             {!!post.commentList?.length && <section className="reader-comments"><h2>{ko ? '공개 댓글' : 'Public comments'}</h2>{post.commentList.map((comment) => <article key={comment.id}><strong>{comment.nickname}</strong><p>{comment.body}</p></article>)}<a data-analytics="web_control_15" href={target}>{ko ? '앱에서 댓글 남기기 ↗' : 'Comment in the app ↗'}</a></section>}
           </article></InteractionFeedbackProvider>}
-        </> : sub ? <div ref={adoptStatic('gling-static-hub')} /> : <section className="reader-hero"><h1>{ko ? '앱에서 이어가세요.' : 'Continue in the app.'}</h1><p>{ko ? '웹에서는 공개 이야기와 모임을 둘러볼 수 있어요. 작성·참여·대화와 내 정보 관리는 앱에서 이용해 주세요.' : 'You can browse public stories and meetups on the web. To post, join, chat or manage your account, use the app.'}</p><a data-analytics="web_control_16" href="/">{ko ? '공개 이야기 둘러보기 →' : 'Browse public stories →'}</a></section>}
+        </> : sub ? <div ref={adoptStatic('gling-static-hub')} /> : <section className="reader-hero"><h1>{ko ? '나머지는 앱에서 해요.' : 'Continue in the app.'}</h1><p>{ko ? '웹에서는 공개 이야기와 모임을 둘러볼 수 있어요. 글쓰기, 모임 참여, 대화, 내 정보 관리는 앱에서 할 수 있어요.' : 'You can browse public stories and meetups on the web. To post, join, chat or manage your account, use the app.'}</p><a data-analytics="web_control_16" href="/">{ko ? '공개 이야기 둘러보기 →' : 'Browse public stories →'}</a></section>}
         {!meetupPage && loading && <p role="status" className="reader-notice">{ko ? '이야기를 불러오고 있어요…' : 'Loading stories…'}</p>}
         {!meetupPage && current?.failed && <div role="alert" className="reader-notice"><p>{ko ? '이야기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' : 'Couldn’t load stories. Try again in a moment.'}</p><button data-analytics="web_control_17" onClick={() => setRetry((value) => value + 1)}>{ko ? '다시 시도' : 'Try again'}</button></div>}
-        {!meetupPage && !loading && !current?.failed && (browse || detail) && !current?.posts.length && <div className="reader-notice">{detail ? <h1>{ko ? '글을 찾을 수 없어요' : 'Post not found'}</h1> : <h2>{ko ? '아직 공개된 이야기가 없어요' : 'No public stories yet'}</h2>}<p>{ko ? detail ? '삭제되었거나 공개되지 않은 글이에요.' : tag?.slug === 'festival' ? '위에서 Ticketmaster의 예정 페스티벌을 확인하거나, 다른 공개 이야기도 둘러보세요.' : '다른 도시나 주제의 이야기도 둘러보세요.'
+        {!meetupPage && !loading && !current?.failed && (browse || detail) && !current?.posts.length && <div className="reader-notice">{detail ? <h1>{ko ? '글을 찾을 수 없어요' : 'Post not found'}</h1> : <h2>{ko ? '아직 공개된 이야기가 없어요' : 'No public stories yet'}</h2>}<p>{ko ? detail ? '삭제되었거나 공개되지 않은 글이에요.' : tag?.slug === 'festival' ? '위에서 Ticketmaster에 올라온 곧 열릴 페스티벌을 보거나, 다른 공개 이야기를 둘러봐요.' : '다른 도시나 주제의 이야기도 둘러보세요.'
           : detail ? 'This post was deleted or isn’t public.' : tag?.slug === 'festival' ? 'Check upcoming festivals from Ticketmaster above, or browse other public stories.' : 'Try another city or topic.'}</p>{browse && tag?.slug === 'festival' && <a className="reader-secondary" href="/#stories">{ko ? '전체 이야기 보기' : 'See all stories'}</a>}</div>}
       </div>
       <aside id="app"><AppInvitation target={target} body={sub?.kind === 'place' ? '이 장소에 후기를 남기거나 같이 갈 모임을 찾으려면 앱에서 열어 주세요.' : undefined} /></aside>
-    </main>
+    </main>}
     <InstallBar />
     <PublicFooter />
   </div>;

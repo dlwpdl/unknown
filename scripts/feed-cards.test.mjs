@@ -135,7 +135,7 @@ test('location collection requires the visible disclosure and a separate consent
   assert.equal(captures, 0, 'opening the location explanation must not request permission or collect coordinates');
   assert.match(text(tree), /30일/);
   assert.match(text(tree), /권한 있는 관리자/);
-  assert.match(text(tree), /선호 지역이 우선/);
+  assert.match(text(tree), /저장한 지역을 먼저/);
   const disclosure = nodes(tree).find(node => node.props?.accessibilityLabel === '위치 이용 안내');
   assert.equal(disclosure.props.accessibilityState.expanded, true);
   button(tree, '동의하고 찾기').props.onPress();
@@ -354,7 +354,7 @@ test('city picker location row discloses before collecting and hides in the post
   row().props.onPress();
   assert.equal(open, true);
   assert.equal(captures, 0, 'opening the disclosure must not request permission or collect coordinates');
-  assert.match(text(list({ onClose() {} }).ListHeaderComponent), /30일 보관/);
+  assert.match(text(list({ onClose() {} }).ListHeaderComponent), /30일 동안 보관/);
   assert.equal(text(row()).startsWith('동의하고 찾기'), true);
   assert.equal(row().props.accessibilityLabel, '동의하고 찾기', 'the button is read by the words it shows (QA Q11)');
   await row().props.onPress();

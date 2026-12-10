@@ -7,7 +7,7 @@ import { Pressable } from '@/components/analytics-controls';
 import { ClayPillFill, useClay } from '@/components/clay';
 import { ThemedText } from '@/components/themed-text';
 import { ControlMotion, ControlStyles, Typography, controlPresentation } from '@/constants/design-system';
-import { Colors, MaxContentWidth, Spacing, TabBarHeight } from '@/constants/theme';
+import { Colors, Depth, MaxContentWidth, Spacing, TabBarHeight } from '@/constants/theme';
 import { useLanguage } from '@/hooks/use-language';
 import { useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
@@ -44,6 +44,17 @@ export function coachTipPlace(holes: CoachRect[], screen: Screen, insets: { top:
 }
 
 const radius = (hole: CoachRect) => Math.min(hole.width, hole.height) / 2;
+
+/** The band minus its hole, as four rectangles (above, below, left, right) in band coordinates. */
+export function holeFrame(hole: CoachRect, top: number, height: number, width: number) {
+  const y = hole.y - top;
+  return [
+    { left: 0, top: 0, width, height: Math.max(0, y) },
+    { left: 0, top: y + hole.height, width, height: Math.max(0, height - y - hole.height) },
+    { left: 0, top: y, width: Math.max(0, hole.x), height: hole.height },
+    { left: hole.x + hole.width, top: y, width: Math.max(0, width - hole.x - hole.width), height: hole.height },
+  ];
+}
 
 const SETTLE_MS = 150;
 
@@ -88,15 +99,18 @@ export function CoachMarks({ visible, steps, analyticsIds, onClose }: { visible:
   const step = shown?.[at], count = shown?.length ?? 0, last = at === count - 1;
   const scrim = theme === Colors.dark ? 'rgba(4,4,9,0.74)' : 'rgba(20,16,30,0.58)';
   const moving = reducedMotion ? undefined : LinearTransition.duration(ControlMotion.expandMs);
-  // A border this thick around each hole covers its whole band; the band clips it.
-  const reach = screen ? 2 * Math.max(screen.width, screen.height) : 0;
   return (
     <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={close}>
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal onLayout={({ nativeEvent: { layout } }) => measure({ width: layout.width, height: layout.height })}>
         {!step || !screen ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: scrim }]} /> : <>
           {coachBands(step.holes, screen.height).map(({ hole, top, height }, i) => (
             <View key={i} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.band, { top, height }]}>
-              <Reanimated.View layout={moving} style={{ position: 'absolute', left: hole.x - reach, top: hole.y - top - reach, width: hole.width + 2 * reach, height: hole.height + 2 * reach, borderWidth: reach, borderRadius: radius(hole) + reach, borderColor: scrim }} />
+              {/* Plain rectangles around the hole: one screen-sized border never drew on iOS, so the tour ran with no dim and its card sat flat on the home cards (QA 2026-12-09). */}
+              {holeFrame(hole, top, height, screen.width).map((rect, j) => <Reanimated.View key={j} layout={moving} style={[styles.shade, rect, { backgroundColor: scrim }]} />)}
+              {/* Rounds the hole's corners with a border only as thick as the corner. */}
+              <Reanimated.View layout={moving} style={[styles.shade, styles.corners, { left: hole.x, top: hole.y - top, width: hole.width, height: hole.height }]}>
+                <View style={{ position: 'absolute', left: -radius(hole), top: -radius(hole), right: -radius(hole), bottom: -radius(hole), borderWidth: radius(hole), borderRadius: 2 * radius(hole), borderColor: scrim }} />
+              </Reanimated.View>
             </View>
           ))}
           {step.holes.map((hole, i) => (
@@ -104,7 +118,7 @@ export function CoachMarks({ visible, steps, analyticsIds, onClose }: { visible:
               style={[styles.ring, { left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: radius(hole), borderColor: theme.accent }]} />
           ))}
           <Reanimated.View key={at} entering={(reducedMotion ? FadeIn : FadeInDown).duration(ControlMotion.settleMs)}
-            style={[styles.tip, { backgroundColor: theme.card, borderColor: theme.line }, coachTipPlace(step.holes, screen, insets)]}>
+            style={[styles.tip, Depth.card, { backgroundColor: theme.card, borderColor: theme.line }, coachTipPlace(step.holes, screen, insets)]}>
             <ScrollView style={styles.tipText} contentContainerStyle={styles.tipTextContent}>
               <ThemedText accessibilityRole="header" style={Typography.section}>{step.title}</ThemedText>
               <ThemedText themeColor="textSecondary">{step.body}</ThemedText>
@@ -130,6 +144,7 @@ export function CoachMarks({ visible, steps, analyticsIds, onClose }: { visible:
 
 const styles = StyleSheet.create({
   band: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
+  shade: { position: 'absolute' }, corners: { overflow: 'hidden' },
   ring: { position: 'absolute', borderWidth: 2 },
   tip: { position: 'absolute', borderWidth: 1, borderRadius: 20, padding: Spacing.three, gap: Spacing.two },
   tipText: { flexGrow: 0, flexShrink: 1 },

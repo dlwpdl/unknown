@@ -140,7 +140,7 @@ export function PartnershipEditor({ state, ...callbacks }: { state: PartnershipE
     for (const field of ['scheduled_at', 'visited_at']) if (field in record) record[field] = record[field] ? new Date(String(record[field])).toISOString() : null;
     if (state.kind === 'campaign') record.support_amount_cents = amountToCents(amount);
     if (state.kind === 'participation' && record.payment_status === 'paid' && state.record.payment_status !== 'paid'
-      && !window.confirm('실제로 지급한 지원금의 확인 기록을 저장할까요? 송금은 실행되지 않습니다.')) throw new Error('PARTNERSHIP_STAGE');
+      && !window.confirm('실제로 지급한 지원금의 확인 기록을 저장할까요? 송금은 되지 않아요.')) throw new Error('PARTNERSHIP_STAGE');
     return savePartnership(supabase, state.kind, record, state.revision);
   }
   const merchantPicker = <EntityPicker type="merchant" value={value('merchant_id')} selectedLabel={value('merchant_name')} label="비즈니스" locked={Boolean(state.revision)} disabled={action.busy} onPick={(next, name) => pick('merchant_id', 'merchant_name', next, name)} />;
@@ -180,7 +180,7 @@ export function PartnershipEditor({ state, ...callbacks }: { state: PartnershipE
         <EntityPicker type="campaign" value={value('campaign_id')} selectedLabel={value('campaign_title')} label="협업 캠페인" locked={Boolean(state.revision)} disabled={action.busy} onPick={(next, name) => pick('campaign_id', 'campaign_title', next, name)} />
         <EntityPicker type="creator" value={value('creator_id')} selectedLabel={value('creator_name')} label="담당 크리에이터 · 한 팀" locked={Boolean(state.revision)} disabled={action.busy} onPick={(next, name) => pick('creator_id', 'creator_name', next, name)} />
         <div className="partnership-form-grid"><label>진행 단계<select value={value('stage')} onChange={(event) => { play('selection'); change('stage', event.target.value); }}>{Object.entries(PARTICIPATION_STAGES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label><label>방문 예정 · 현재 기기 시간<input type="datetime-local" value={localTime(data.scheduled_at)} onChange={(event) => change('scheduled_at', event.target.value)} /></label><label>실제 방문 확인 · 현재 기기 시간<input type="datetime-local" value={localTime(data.visited_at)} onChange={(event) => change('visited_at', event.target.value)} /></label><label>제출 콘텐츠 주소<input type="url" maxLength={2048} value={value('content_url')} onChange={(event) => change('content_url', event.target.value)} /></label><label>콘텐츠 조회수 · 직접 확인값<input type="number" min="0" max="2147483647" step="1" value={value('actual_views')} onChange={(event) => change('actual_views', event.target.value)} /></label><label>지원금 처리 기록<select value={value('payment_status')} onChange={(event) => { play('selection'); change('payment_status', event.target.value); }}>{Object.entries(PAYMENT_STATUSES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label></div>
-        <label>지원금 지급 확인 메모<textarea maxLength={1000} value={value('payment_note')} placeholder="실제 지급한 날짜·금액·확인 근거" onChange={(event) => change('payment_note', event.target.value)} /></label><p className="partnership-muted">지급 사실을 기록합니다. 이 화면에서 송금하지 않습니다.</p>
+        <label>지원금 지급 확인 메모<textarea maxLength={1000} value={value('payment_note')} placeholder="실제 지급한 날짜·금액·확인 근거" onChange={(event) => change('payment_note', event.target.value)} /></label><p className="partnership-muted">지급했다는 사실만 기록해요. 이 화면에서는 송금하지 않아요.</p>
       </>}
       {state.kind !== 'benefit' && state.kind !== 'creator' && <label>운영 메모<textarea onFocus={() => play('selection')} maxLength={3000} value={value('notes')} onChange={(event) => change('notes', event.target.value)} /></label>}
     </fieldset>
@@ -215,7 +215,7 @@ export function CreatorDealForm({ requestId, creator, initialCurrency = 'CAD', i
       </div>
       <label>약속한 콘텐츠<input required maxLength={300} placeholder="예: 릴스 1개 · 지모코·글링 소개" value={data.deliverables} onFocus={() => play('selection')} onChange={event => change('deliverables', event.target.value)} /></label>
       <label>합의 근거 링크 · 선택<input type="url" maxLength={2048} placeholder="DM·이메일·계약서 주소" value={data.source_url} onFocus={() => play('selection')} onChange={event => change('source_url', event.target.value)} /></label>
-      <label>조건·확인 근거<textarea required maxLength={3000} placeholder="상대 확답, 지원 범위, 초과 비용 부담, 확인한 날짜 등을 기록하세요." value={data.notes} onFocus={() => play('selection')} onChange={event => change('notes', event.target.value)} /></label>
+      <label>조건·확인 근거<textarea required maxLength={3000} placeholder="상대가 확답한 내용, 지원 범위, 초과 비용을 누가 낼지, 확인한 날짜 등을 적어 주세요." value={data.notes} onFocus={() => play('selection')} onChange={event => change('notes', event.target.value)} /></label>
       <p className="partnership-muted">미확인 금액은 비워 두세요. 지원 한도와 합의 금액을 기록하며, 실제 지급·방문·게시 완료는 따로 확인합니다.</p>
     </fieldset>
     {action.acknowledged && <p className="partnership-muted">저장 요청을 다시 보내지 않고, 저장된 내용만 조회합니다.</p>}

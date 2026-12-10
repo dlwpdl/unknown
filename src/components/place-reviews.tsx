@@ -96,12 +96,12 @@ function ScopedPlaceReviews({ cityId, placeId, userId, viewport, writeRequest = 
     } catch (error) {
       if (!isCurrent()) return;
       const message = error instanceof Error ? error.message : '';
-      setWriteError(isContentRejected(error) ? '게시 기준을 확인해 주세요. 입력은 남아 있어요.'
+      setWriteError(isContentRejected(error) ? '게시 기준을 확인해 주세요. 쓴 내용은 그대로 있어요.'
         : message === 'INVALID_PLACE_REVIEW' ? '후기는 1~700자로 적어 주세요. 장소 정보는 자동으로 연결돼요.'
         : message === 'INVALID_PLACE_SCORE' || message.includes('INVALID_PLACE_RATING') ? '1~10점에서 0.5점 단위로 선택해 주세요.'
-        : message.includes('PLACE_REVIEW_REMOVED') ? '삭제되거나 숨겨진 리뷰는 수정할 수 없어요.'
+        : message.includes('PLACE_REVIEW_REMOVED') ? '삭제되거나 숨겨진 후기는 고칠 수 없어요.'
         : message === 'ACCOUNT_CHANGED' ? '계정이 바뀌었어요. 현재 계정으로 다시 열어주세요.'
-        : '게시 결과를 확인하지 못했어요. 입력은 남아 있어요. 커뮤니티에서 내 글을 확인한 뒤 다시 시도해 주세요.');
+        : '후기가 올라갔는지 확인하지 못했어요. 쓴 내용은 그대로 있어요. 커뮤니티에서 내 글이 올라갔는지 먼저 보고 다시 시도해 주세요.');
       play('warning');
     } finally {
       pendingSave.current = false;
@@ -130,7 +130,7 @@ function ScopedPlaceReviews({ cityId, placeId, userId, viewport, writeRequest = 
       {!editing && <Pressable analyticsId="places.reviews.write" accessibilityRole="button"
         disabled={writeDisabled} accessibilityState={{ disabled: writeDisabled }}
         onPress={() => { play('selection'); startWriting(); }} style={[styles.action, styles.write, { borderColor: theme.line, opacity: writeDisabled ? 0.5 : 1 }]}>
-        <ThemedText type="smallBold" themeColor="accent">{tr(rating?.myReview ? '내 리뷰 수정' : '후기 남기기')}</ThemedText>
+        <ThemedText type="smallBold" themeColor="accent">{tr(rating?.myReview ? '내 후기 수정' : '후기 남기기')}</ThemedText>
       </Pressable>}
     </View>
     {/* With no rating yet the empty review card below says so once (QA C19-1). */}
@@ -147,19 +147,19 @@ function ScopedPlaceReviews({ cityId, placeId, userId, viewport, writeRequest = 
       </Pressable>
     </View>}
     {rating?.myReview?.status === 'removed' && <ThemedText type="small" themeColor="textSecondary" accessibilityRole="alert">
-      {tr('삭제되거나 숨겨진 리뷰는 수정할 수 없어요.')}
+      {tr('삭제되거나 숨겨진 후기는 고칠 수 없어요.')}
     </ThemedText>}
     <ThemedText type="small" themeColor="textSecondary">{tr('회원들이 남긴 글이에요. 실제 방문 여부를 인증한 후기는 아니에요.')}</ThemedText>
-    {saved && <ThemedText type="small" themeColor="accent" accessibilityLiveRegion="polite">{tr('후기를 게시했어요. 도시 커뮤니티에서도 볼 수 있어요.')}</ThemedText>}
+    {saved && <ThemedText type="small" themeColor="accent" accessibilityLiveRegion="polite">{tr('후기를 올렸어요. 도시 커뮤니티에서도 볼 수 있어요.')}</ThemedText>}
     {editing && <View style={[styles.editor, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>
       {clayBox && <ClayBoxFill kind="tile" />}
-      <ThemedText type="small">{tr('게시하면 이 장소의 후기와 도시 커뮤니티에 일반 글로 표시돼요. 장소 링크와 지도는 자동으로 붙어요.')}</ThemedText>
+      <ThemedText type="small">{tr('올리면 이 장소 후기와 도시 커뮤니티에 일반 글로 보여요. 장소 링크와 지도는 저절로 붙어요.')}</ThemedText>
       <ThemedText type="smallBold">{score == null ? tr('점수를 선택해 주세요') : tr('{0}점 / 10점', score.toFixed(1))}</ThemedText>
       <RatingScorePicker analyticsId="places.reviews.score" testID="places.reviews.score" value={score} onChange={setScore} label={tr('장소 후기 점수')} disabled={saving} />
       <ThemedText type="small" themeColor="textSecondary">{tr('✦ 하나가 2점이에요. 같은 ✦를 또 누르면 반 개가 되고, − +로 0.5점씩 맞춰요.')}</ThemedText>
       <TextInput testID="places.reviews.body" accessibilityLabel={tr('장소 후기 내용')} multiline textAlignVertical="top"
         value={body} onChangeText={setBody} onFocus={() => play('selection')} editable={!saving} maxLength={PLACE_REVIEW_MAX_LENGTH}
-        placeholder={tr('직접 겪은 경험을 적어 주세요. 개인 연락처 등 민감한 정보는 쓰지 마세요.')} placeholderTextColor={theme.textSecondary}
+        placeholder={tr('직접 가 본 이야기를 적어 주세요. 연락처 같은 민감한 정보는 쓰지 마세요.')} placeholderTextColor={theme.textSecondary}
         style={[styles.input, { color: theme.text, borderColor: theme.line, backgroundColor: theme.background }]} />
       <ThemedText type="small" themeColor="textSecondary">{tr('{0}/700자', [...body].length)}</ThemedText>
       {!!writeError && <ThemedText type="small" accessibilityRole="alert" themeColor="textSecondary">{tr(writeError)}</ThemedText>}
@@ -176,8 +176,8 @@ function ScopedPlaceReviews({ cityId, placeId, userId, viewport, writeRequest = 
       body={tr('이미 읽은 글과 작성 중인 내용은 남아 있어요. 연결을 확인한 뒤 다시 시도해 주세요.')}
       actionLabel={tr('다시 시도')} onAction={() => { void read(retryMore); }} />}
     {page && !loading && !readError && !visible.length && <StateCard kind="empty"
-      title={tr(page.hasMore ? '이 페이지에는 장소 후기가 없어요' : '표시할 장소 후기가 없어요')}
-      body={tr(page.hasMore ? '더 불러오기로 이전 글을 확인할 수 있어요.' : '경험을 나누고 싶다면 첫 후기를 남겨 주세요.')} />}
+      title={tr(page.hasMore ? '이 페이지에는 장소 후기가 없어요' : '아직 장소 후기가 없어요')}
+      body={tr(page.hasMore ? '더 불러오기로 이전 글을 확인할 수 있어요.' : '가 봤다면 첫 후기를 남겨 주세요.')} />}
     {(expanded ? visible : visible.slice(0, 3)).map(post => {
       const row = rowLayouts[post.id];
       const translationVisible = !!(viewport && viewport.height > 0 && sectionY != null && row?.height > 0

@@ -128,9 +128,9 @@ function ScopedProfileEditor({ merchantId, onDirty, bare = false }: { merchantId
     } catch (failure) {
       if (!mounted.current) return null;
       const message = failure instanceof Error ? failure.message : '';
-      setError(message.includes('MERCHANT_PROFILE_CHANGED') ? "다른 곳에서 프로필이 바뀌었어요. 선택한 사진은 남아 있어요. 최근 저장본을 확인하려면 취소 후 다시 열어주세요."
+      setError(message.includes('MERCHANT_PROFILE_CHANGED') ? "다른 곳에서 프로필이 바뀌었어요. 고른 사진은 남아 있어요. 마지막으로 저장된 내용을 보려면 취소하고 다시 열어 주세요."
         : message.includes('ACCOUNT_CHANGED') ? "계정이 바뀌었어요. 현재 계정으로 다시 열어주세요."
-        : "저장을 확인하지 못했어요. 사진은 남아 있으니 같은 내용으로 다시 시도해 주세요.");
+        : "저장됐는지 확인하지 못했어요. 사진은 남아 있으니 같은 내용으로 다시 시도해 주세요.");
       play('warning'); return null;
     } finally { working.current = false; if (mounted.current) setBusy(false); }
   };
@@ -147,10 +147,10 @@ function ScopedProfileEditor({ merchantId, onDirty, bare = false }: { merchantId
     } catch (failure) {
       if (mounted.current) {
         const message = failure instanceof Error ? failure.message : '';
-        setError(message.includes('MERCHANT_PROFILE_CHANGED') ? "다른 곳에서 프로필이 바뀌었어요. 입력한 연락 정보는 남아 있어요. 수정 취소 후 최근 저장본을 다시 확인해 주세요."
+        setError(message.includes('MERCHANT_PROFILE_CHANGED') ? "다른 곳에서 프로필이 바뀌었어요. 적은 연락 정보는 남아 있어요. 수정을 취소하고 바뀐 내용을 먼저 확인해 주세요."
           : message.includes('ACCOUNT_CHANGED') ? "계정이 바뀌었어요. 현재 계정으로 다시 열어주세요."
-          : message.includes('INVALID') ? "전화번호는 국가번호와 숫자, 공백·괄호·하이픈으로 적어주세요. 영업시간은 500자 이내로 입력해 주세요."
-          : "연락 정보 저장을 확인하지 못했어요. 입력한 내용은 남아 있으니 다시 시도해 주세요.");
+          : message.includes('INVALID') ? "전화번호는 국가번호와 숫자, 공백·괄호·하이픈만 써서 적어 주세요. 영업시간은 500자까지 쓸 수 있어요."
+          : "연락 정보가 저장됐는지 확인하지 못했어요. 적은 내용은 남아 있으니 다시 시도해 주세요.");
         play('warning');
       }
       return null;
@@ -172,7 +172,7 @@ function ScopedProfileEditor({ merchantId, onDirty, bare = false }: { merchantId
         setError(message.includes('MERCHANT_PROFILE_CHANGED') ? "다른 곳에서 프로필이 바뀌었어요. 쓴 소개는 그대로 있으니, 수정을 취소하고 바뀐 내용을 먼저 확인해 주세요."
           : message.includes('ACCOUNT_CHANGED') ? "계정이 바뀌었어요. 현재 계정으로 다시 열어주세요."
           : message.includes('INVALID') ? "한 칸에 160자까지 쓸 수 있어요. 줄바꿈과 링크는 빼고 적어 주세요."
-          : "소개 저장을 확인하지 못했어요. 입력한 내용은 남아 있으니 다시 시도해 주세요.");
+          : "소개가 저장됐는지 확인하지 못했어요. 적은 내용은 남아 있으니 다시 시도해 주세요.");
         play('warning');
       }
       return null;
@@ -180,7 +180,7 @@ function ScopedProfileEditor({ merchantId, onDirty, bare = false }: { merchantId
   };
   // One save for the whole page (QA A-biz-05). A failed part stops the rest and keeps every unsaved edit.
   const saveAll = async () => {
-    const steps = ([[photoDirty, save, "프로필 사진을 저장했어요. 공개 가능한 비즈니스 프로필에 표시돼요."], [contactDirty, saveContact, "공개 전화번호와 영업시간을 저장했어요."],
+    const steps = ([[photoDirty, save, "프로필 사진을 저장했어요. 비즈니스 프로필이 공개되면 거기에 보여요."], [contactDirty, saveContact, "공개 전화번호와 영업시간을 저장했어요."],
       [introDirty, saveIntro, "가게 소개를 저장했어요. 비워 둔 칸은 프로필에 안 보여요."]] as const).filter(([needed]) => needed);
     let base = profile;
     for (const [, step] of steps) { if (!base) return; base = await step(base); }
@@ -217,7 +217,7 @@ function ScopedProfileEditor({ merchantId, onDirty, bare = false }: { merchantId
         <View style={card}>{clayBox && <ClayBoxFill kind="tile" />}
           <ThemedText type="smallBold">{tr("사진")}</ThemedText>
           <MerchantProfileHeader profile={{ ...profile, avatarUri: photos.avatar.uri, bannerUri: photos.banner.uri }} />
-          {!profile.can_edit && <ThemedText type="small" themeColor="textSecondary">{tr("비즈니스 계정과 소유 확인이 완료되면 사진을 바꿀 수 있어요.")}</ThemedText>}
+          {!profile.can_edit && <ThemedText type="small" themeColor="textSecondary">{tr("비즈니스 계정 승인과 소유 확인이 끝나면 사진을 바꿀 수 있어요.")}</ThemedText>}
           {profile.can_edit && <>
             <View style={styles.tiles}>{(['banner', 'avatar', 'map'] as const).map((kind) => {
               const photo = photos[kind], has = !!(photo.uri || photo.path || photo.image);
@@ -242,7 +242,7 @@ function ScopedProfileEditor({ merchantId, onDirty, bare = false }: { merchantId
               </View>;
             })}</View>
           </>}
-          {profile.imageLoadFailed && !dirty && <View style={styles.row}><ThemedText type="small" themeColor="textSecondary">{tr("사진 일부를 불러오지 못했어요. 저장된 사진은 유지돼요.")}</ThemedText><ProfileAction label={tr("사진 다시 확인")} onPress={() => { change(null); reload(); }} disabled={busy} /></View>}
+          {profile.imageLoadFailed && !dirty && <View style={styles.row}><ThemedText type="small" themeColor="textSecondary">{tr("사진 일부를 불러오지 못했어요. 저장된 사진은 그대로예요.")}</ThemedText><ProfileAction label={tr("사진 다시 확인")} onPress={() => { change(null); reload(); }} disabled={busy} /></View>}
         </View>
         {profile.can_edit && contact && <View style={card}>{clayBox && <ClayBoxFill kind="tile" />}
           <View style={styles.title}>

@@ -22,7 +22,7 @@ function fixture(t) {
     mkdirSync(join(dir, '_expo'), { recursive: true }); mkdirSync(join(dir, 'auth'));
   }
   mkdirSync(join(publicDir, 'profile'));
-  const publicHtml = '<meta name="robots" content="noindex"><style>--bg:#111;--text:#fff;--accent:#9283AC;color:#746486</style>gling-night-wordmark.png https://apps.apple.com/ca/app/id6809273242 <script type="application/ld+json">{}</script><script src="/_expo/entry.js"></script> 아동 안전 표준 CSAE CSAM gling@ej-entertainment.com Cybertip.ca';
+  const publicHtml = 'city-hero-heading <meta name="robots" content="noindex"><style>--bg:#111;--text:#fff;--accent:#9283AC;color:#746486;--bg:#F7F7FB;--accent:#6E4AA2</style>gling-3d-wordmark-dark.webp gling-3d-wordmark.png https://apps.apple.com/ca/app/id6809273242 <script type="application/ld+json">{}</script><script src="/_expo/entry.js"></script> 아동 안전 표준 CSAE CSAM gling@ej-entertainment.com Cybertip.ca';
   for (const page of ['index', 'meetups', 'company', 'business', 'terms', 'privacy', 'account-deletion', 'child-safety', 'post', 'chat', 'meetup-join', 'meetup-profile', 'meetup-application', 'auth/callback', 'profile/membership', 'apply', 'partner', 'report', 'get', 'checkin']) writeFileSync(join(publicDir, `${page}.html`), publicHtml);
   writeFileSync(join(publicDir, 'invite.html'), `${publicHtml}<meta property="og:title" content="invite"><meta property="og:image" content="cover">`);
   writeFileSync(join(publicDir, 'en.html'), `<html lang="en"><link rel="alternate" hreflang="ko" href="https://gling.ej-entertainment.com/"/>${publicHtml.replace('{}', '{"@type":"FAQPage"}')}`);

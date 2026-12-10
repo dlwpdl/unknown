@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase';
 
 const errors: Record<string, string> = {
   MERCHANT_OPERATOR_PLAN_REQUIRED: '공동 관리자 초대는 유료 비즈니스 멤버십(플러스 이상)에서 쓸 수 있어요.',
-  MERCHANT_OPERATOR_LIMIT: '지금 등급의 공동 관리자 자리를 모두 썼어요.',
+  MERCHANT_OPERATOR_LIMIT: '지금 멤버십으로 둘 수 있는 공동 관리자 자리를 다 썼어요.',
   RATE_LIMITED: '초대 링크를 너무 많이 만들었어요. 내일 다시 시도해 주세요.',
 };
 

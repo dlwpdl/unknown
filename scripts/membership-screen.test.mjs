@@ -83,7 +83,9 @@ test('membership keeps stories and direct chat free while preserving meetup and 
   assert.match(text(tree), /오늘 글 무제한 · 1:1 대화 바로 시작/);
   assert.match(text(tree), /베이직 · 무료 — 모임 정원 10명 · 모임 자리 3개/);
   assert.doesNotMatch(text(tree), /처음 요청한 사람/);
-  assert.equal(button(tree, '가격을 불러오지 못했어요').props.disabled, true, 'checkout is visible immediately but requires a store offer');
+  assert.equal(button(tree, '구독하기').props.disabled, true, 'checkout is visible immediately but requires a store offer');
+  // QA dz-price-btn: the error sits on a small line by the disabled button, with its own retry.
+  assert.ok(button(tree, '다시 시도'));
   // QA A-mem-01: no store plans means one error box with a retry, not 준비 중 on every price.
   assert.doesNotMatch(text(tree), /준비 중/);
   assert.equal(nodes(tree).filter(node => node.type === 'StateCard' && node.props.title === '가격을 불러오지 못했어요').length, 1);
@@ -108,9 +110,9 @@ test('membership keeps stories and direct chat free while preserving meetup and 
   assert.doesNotMatch(text(tree), /모임 이용 규칙/, 'meetup rules belong to the personal family');
   nodes(tree).find(node => node.props?.analyticsId === 'membership.business.managed').props.onPress();
   assert.match(opened.at(-1), /^mailto:gling@example\.com\?subject=/, 'Gling management is sold by inquiry');
-  assert.equal(button(tree,'가격을 불러오지 못했어요').props.disabled,true,'unverified business cannot purchase');
+  assert.equal(button(tree,'구독하기').props.disabled,true,'unverified business cannot purchase');
   value.membership.businessSubscription = { tier:'free', merchantId:'bound-business' };
-  assert.match(text(render()), /결제 연결은 다른 비즈니스에 묶여 있어요/, 'an expired or pending business binding must remain visible');
+  assert.match(text(render()), /이 구독은 다른 비즈니스에 연결돼 있어요/, 'an expired or pending business binding must remain visible');
   value.offers = ['plus', 'pro', 'premium'].map(tier => ({ id: `business_${tier}_yearly`, kind: 'business', planVersion: 2, tier, period: 'year', price: 'CA$1', productId: `com.dlwpdl.gling.business.${tier}.yearly.v2` }));
   const blocked = nodes(render()).find(node => node.props?.analyticsId === 'app_profile_membership.pressable.6');
   assert.equal(blocked.props.disabled, false, 'a blocked business purchase still answers a tap (App Review 2.1(b))');
@@ -138,22 +140,22 @@ test('membership keeps stories and direct chat free while preserving meetup and 
   finally { if (zoneBefore === undefined) delete process.env.TZ; else process.env.TZ = zoneBefore; states[kindAt + 2] = null; states[kindAt + 3] = null; }
   button(render(),'개인').props.onPress();
   assert.deepEqual(planOrder(render()), ['플러스', '프로', '프리미엄'], 'switching families preserves ascending general ordering');
-  assert.match(t.write.listingNote, /14일 뒤 자동 마감/);
+  assert.match(t.write.listingNote, /14일 뒤 자동으로 마감/);
   for (const copy of [t.write.listingNote, t.actionErrors.BUMP_COOLDOWN.body]) {
-    assert.match(copy, /베이직은 48시간·플러스는 36시간·프로는 30시간·프리미엄은 24시간/);
+    assert.match(copy, /베이직 48시간·플러스 36시간·프로 30시간·프리미엄 24시간/);
     assert.doesNotMatch(copy, /하루에 한 번/);
   }
   tree = render();
   button(tree, '구매 복원').props.onPress();
   assert.equal(restored, 1);
   // QA A-mem-02: the restore result sits beside the button, not at the top of the screen.
-  value.notice = '복원할 활성 구독이 없어요.';
+  value.notice = '복원할 수 있는 구독이 없어요.';
   tree = render();
   const order = [nodes(tree).find(node => node.type === 'ScrollView').props.children].flat(Infinity);
   const linksAt = order.findIndex(node => node && typeof node === 'object' && nodes(node).some(child => child.props?.analyticsId === 'app_profile_membership.pressable.8'));
-  const resultAt = order.findIndex(node => node && typeof node === 'object' && text(node) === '복원할 활성 구독이 없어요.');
+  const resultAt = order.findIndex(node => node && typeof node === 'object' && text(node) === '복원할 수 있는 구독이 없어요.');
   assert.ok(linksAt >= 0 && resultAt === linksAt + 1, 'the result follows the restore button');
-  assert.equal(nodes(tree).filter(node => text(node) === '복원할 활성 구독이 없어요.' && node.type === 'Text').length, 1, 'not repeated at the top');
+  assert.equal(nodes(tree).filter(node => text(node) === '복원할 수 있는 구독이 없어요.' && node.type === 'Text').length, 1, 'not repeated at the top');
   assert.equal(typeof order[resultAt].props.onLayout, 'function', 'the result line scrolls itself into view above the fixed checkout');
   // A failed restore while the store sent no prices: the box keeps its own reason, the restore error shows only by the button.
   value.notice = null; value.error = '구매를 복원하지 못했어요. 연결 상태를 확인하고 잠시 후 다시 해 주세요.';

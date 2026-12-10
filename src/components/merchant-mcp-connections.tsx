@@ -25,16 +25,16 @@ function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : '';
   if (code.includes('ACCOUNT_CHANGED')) return '계정이 바뀌었어요. 현재 계정으로 다시 열어 주세요.';
   if (code.includes('MCP_CONNECT_CLEANUP_PENDING')) return '연결을 마치지 못했고 해제도 확인하지 못했어요. 연결을 시작한 계정의 AI 연결 목록에서 해제해 주세요.';
-  if (code.includes('MCP_SCOPE_NOT_ALLOWED')) return '이 요청은 글링 업무 연결과 다른 권한을 요청했어요. AI 도구에서 글링 연결을 다시 시작해 주세요.';
+  if (code.includes('MCP_SCOPE_NOT_ALLOWED')) return '이 요청에 글링 업무 연결과 다른 권한이 들어 있어요. AI 도구에서 글링 연결을 다시 시작해 주세요.';
   if (code.includes('MCP_AUTHORIZATION_EXPIRED')) return '연결 요청이 만료됐어요. AI 도구에서 글링 연결을 다시 시작해 주세요.';
-  if (code.includes('MCP_BUSINESS_ACCOUNT_REQUIRED') || code.includes('MERCHANT_ACCOUNT_REQUIRED')) return '승인된 사업자 계정으로 연결해 주세요.';
-  if (code.includes('MERCHANT_POST_CHANGED') || code.includes('MERCHANT_PROFILE_CHANGED')) return '원본이 바뀌었어요. AI에게 최신 원본으로 새 제안을 요청한 뒤 다시 검토해 주세요.';
+  if (code.includes('MCP_BUSINESS_ACCOUNT_REQUIRED') || code.includes('MERCHANT_ACCOUNT_REQUIRED')) return '승인된 비즈니스 계정으로 연결해 주세요.';
+  if (code.includes('MERCHANT_POST_CHANGED') || code.includes('MERCHANT_PROFILE_CHANGED')) return '원래 글이 바뀌었어요. 바뀐 글로 AI에게 새 제안을 받아 다시 확인해 주세요.';
   if (code.includes('MCP_CONNECTION_REQUIRED') || code.includes('MERCHANT_ACCESS_REQUIRED')) return '비즈니스 권한이나 AI 연결이 변경됐어요. 현재 연결과 비즈니스를 다시 확인해 주세요.';
-  if (code.includes('MCP_PLAN_REQUIRED')) return 'AI 연결은 유료 비즈니스 멤버십에서 쓸 수 있어요. 무료 비즈니스는 선택을 빼고 연결해 주세요.';
+  if (code.includes('MCP_PLAN_REQUIRED')) return 'AI 연결은 유료 비즈니스 멤버십에서 쓸 수 있어요. 무료 비즈니스는 체크를 풀고 연결해 주세요.';
   if (code.includes('MCP_PUBLISH_CLIENT_UNVERIFIED')) return '확인되지 않은 AI 도구에는 게시 권한을 줄 수 없어요. 게시 권한을 끄고 연결해 주세요.';
   if (code.includes('MCP_CHANGE_EXPIRED')) return '이 제안은 만료됐어요. AI에게 새 제안을 요청해 주세요.';
   if (code.includes('MCP_PERSONAL_POSTS_REQUIRED')) return "이 계정은 아직 '내 개인 계정 글'을 쓸 수 없어요. 이 항목을 끄고 비즈니스만 골라 연결해 주세요.";
-  return '처리를 확인하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.';
+  return '제대로 처리됐는지 확인하지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.';
 }
 function Action({ label, onPress, disabled = false, primary = false, danger = false }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean; danger?: boolean }) {
 
@@ -73,7 +73,7 @@ function ChangeReview({ change, busy, expired, confirming, onApply, onReject }: 
   const photosReady = photos !== null && !photoError && photos.every(group => group.uris.every(uri => loaded.includes(uri)));
   return <View style={[styles.connection, { borderColor: theme.line }]}>
     <ThemedText type="smallBold">{change.kind === 'profile' ? tr("비즈니스 프로필 수정") : change.kind === 'edit_post' ? tr("게시글 수정") : tr("게시글 삭제")}</ThemedText>
-    {change.kind === 'delete_post' ? <><ThemedText type="smallBold">{valueText(change.before_value.title)}</ThemedText><ThemedText themeColor="textSecondary">{valueText(change.before_value.body)}</ThemedText><ThemedText>{tr("적용하면 이 글의 공개 노출을 종료해요.")}</ThemedText></>
+    {change.kind === 'delete_post' ? <><ThemedText type="smallBold">{valueText(change.before_value.title)}</ThemedText><ThemedText themeColor="textSecondary">{valueText(change.before_value.body)}</ThemedText><ThemedText>{tr("적용하면 이 글은 더 이상 공개되지 않아요.")}</ThemedText></>
       : Object.entries(change.changes).filter(([key]) => !['avatar_path', 'banner_path', 'image_paths'].includes(key)).map(([key, value]) => <View key={key} style={styles.diff}><ThemedText type="smallBold">{labels[key] ?? key}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">{tr("현재 ·") + " "}{valueText(change.before_value[key])}</ThemedText><ThemedText>{tr("제안 ·") + " "}{valueText(value)}</ThemedText></View>)}
     <View style={styles.row}>{photos?.map(group => <View key={group.label} style={styles.photoGroup}>
@@ -183,7 +183,7 @@ export function MerchantMcpConnections({ userId, authorizationId }: { userId: st
         <ThemedText type="smallBold">{tr("연결할 내 비즈니스")}</ThemedText>
         {merchants.map(m => <Choice key={m.id} title={m.name} detail={m.plan === 'basic' ? tr('{0} · 유료 멤버십 필요', m.city_name || m.city_id) : (m.city_name || m.city_id)} checked={selected.includes(m.id)} disabled={busy || m.plan === 'basic'}
           onPress={() => setSelected(ids => ids.includes(m.id) ? ids.filter(id => id !== m.id) : [...ids, m.id])} />)}
-        {!merchants.length && <ThemedText>{tr("소유권이 확인된 비즈니스가 필요해요. 비즈니스 연결을 먼저 완료해 주세요.")}</ThemedText>}
+        {!merchants.length && <ThemedText>{tr("소유권이 확인된 비즈니스가 필요해요. 먼저 비즈니스를 연결해 주세요.")}</ThemedText>}
         <ThemedText type="smallBold">{tr("허용할 작업")}</ThemedText>
         <View style={[styles.included, { borderColor: theme.line }]}><ThemedText type="smallBold">{tr("✓ 선택한 비즈니스의 글·초안·공개 프로필 읽기")}</ThemedText><ThemedText type="small" themeColor="textSecondary">{tr("연결하면 기본으로 허용돼요.")}</ThemedText></View>
         <Choice title={tr("초안 저장과 변경 제안")} detail={tr("새 원고를 저장하고 프로필·게시글 수정이나 삭제를 제안해요. 공개 변경은 웹에서 직접 검토해요.")} checked={drafts} disabled={busy} onPress={() => setDrafts(value => !value)} />
@@ -196,41 +196,41 @@ export function MerchantMcpConnections({ userId, authorizationId }: { userId: st
             <Choice radio title={tr("바로 올리기")} detail={canPublish ? tr("AI가 내 이름으로 게시판에 바로 올려요. 같은 요청이 두 번 와도 글은 한 번만 올라가요.") : tr("확인되지 않은 연결 주소라서 고를 수 없어요.")} checked={personal === 'publish'} disabled={busy || !canPublish} onPress={() => setPersonal('publish')} />
           </View>}
         </>}
-        <ThemedText type="small" themeColor="textSecondary">{personal ? tr("다른 회원과 나눈 대화는 AI가 볼 수 없고, 관리자 기능도 쓸 수 없어요. AI가 요청할 때마다 글링이 권한을 다시 확인해요. 연결은 아래 목록에서 언제든 해제할 수 있어요.") : tr("일반 회원 기능과 개인 대화는 이 연결에 포함되지 않아요. 연결 후에도 비즈니스 권한을 매번 확인하며, 언제든 해제할 수 있어요.")}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">{personal ? tr("AI에게 보여 준 글과 사진은 그 AI 회사 서버를 거쳐요.") : tr("AI에게 보여 준 비즈니스 글과 프로필은 해당 AI 회사의 서버를 거쳐요.")}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{personal ? tr("다른 회원과 나눈 대화는 AI가 볼 수 없고, 관리자 기능도 쓸 수 없어요. AI가 요청할 때마다 글링이 권한을 다시 확인해요. 연결은 아래 목록에서 언제든 해제할 수 있어요.") : tr("일반 회원 기능과 개인 대화는 이 연결에 들어가지 않아요. 연결한 뒤에도 비즈니스 권한을 매번 확인하고, 언제든 해제할 수 있어요.")}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">{personal ? tr("AI에게 보여 준 글과 사진은 그 AI 회사 서버를 거쳐요.") : tr("AI에게 보여 준 비즈니스 글과 프로필은 그 AI 회사 서버를 거쳐요.")}</ThemedText>
         <View style={styles.row}><Action label={busy ? tr("처리 중…") : tr("선택한 권한으로 연결")} primary disabled={busy || (!selected.length && !personal)} onPress={() => { void run(async () => redirect(await connectMerchantMcp(supabase, userId, authorization,
           { merchantIds: selected, allowDrafts: !!selected.length && drafts, allowPublish: !!selected.length && publish && canPublish, personalPosts: personal }))); }} />
           <Action label={tr("취소")} disabled={busy} onPress={() => { void run(async () => redirect(await denyMerchantMcp(supabase, userId, authorization))); }} /></View>
       </View>}
       {!merchants.length && !personalAllowed && <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
-        <ThemedText type="subtitle" accessibilityRole="header">{tr("AI 신규 연결은 비즈니스 오너만 이용할 수 있어요.")}</ThemedText>
+        <ThemedText type="subtitle" accessibilityRole="header">{tr("새 AI 연결은 비즈니스 소유자만 할 수 있어요.")}</ThemedText>
         <ThemedText themeColor="textSecondary">{tr("소유권이 확인된 내 비즈니스가 필요해요. 운영 담당자는 웹에서 배정된 비즈니스를 관리할 수 있어요. 이전에 연결한 AI는 아래에서 해제할 수 있어요.")}</ThemedText>
       </View>}
       {!authorizationId && (personalAllowed || merchants.some(m => m.plan !== 'basic')) && <MerchantMcpGuide endpoint={endpoint} personal={personalAllowed} business={merchants.some(m => m.plan !== 'basic')} />}
       {merchants.length > 0 && !merchants.some(m => m.plan !== 'basic') && <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
         <ThemedText type="subtitle" accessibilityRole="header">{tr("AI 연결은 유료 비즈니스 멤버십에서 쓸 수 있어요.")}</ThemedText>
-        <ThemedText themeColor="textSecondary">{tr("플러스 이상으로 바꾸면 Claude·ChatGPT에서 바로 글링 초안을 만들 수 있어요. 무료에서는 직접 쓰기를 계속 이용할 수 있어요.")}</ThemedText>
+        <ThemedText themeColor="textSecondary">{tr("플러스 이상으로 바꾸면 Claude·ChatGPT에서 바로 글링 초안을 만들 수 있어요. 무료에서도 직접 쓰는 건 계속할 수 있어요.")}</ThemedText>
         <View style={styles.row}><Action label={tr("요금제 보기")} onPress={() => { void Linking.openURL(PUBLIC_BUSINESS_PRICING).catch(() => {}); }} /></View>
       </View>}
       <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
         <ThemedText type="subtitle" accessibilityRole="header">{tr("연결된 AI 도구")}</ThemedText>
         {!connected.length && <ThemedText themeColor="textSecondary">{tr("아직 연결된 도구가 없어요.")}</ThemedText>}
         {connected.map(c => <View key={c.id} style={[styles.connection, { borderColor: theme.line }]}>
-          <ThemedText type="smallBold">{c.client_name} · {c.is_connected ? tr("연결됨") : tr("AI 도구에서 완료 필요")}</ThemedText>
+          <ThemedText type="smallBold">{c.client_name} · {c.is_connected ? tr("연결됨") : tr("AI 도구에서 마저 연결")}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">{[...c.businesses.map(m => m.name), ...(c.personal_posts ? [tr("내 개인 계정")] : [])].join(' · ') || tr("현재 연결된 비즈니스 없음")}{`\n`}{tr("읽기")}{c.allow_drafts ? tr(" · 초안과 제안") : ''}{c.allow_publish ? tr(" · 승인한 원고 게시") : ''}{c.personal_posts === 'publish' ? tr(" · 개인 계정 글 바로 올리기") : c.personal_posts === 'drafts' ? tr(" · 개인 계정 글 초안만") : ''}{`\n`}{tr('{0}까지', dateText(c.expires_at))}</ThemedText>
-          {revokeId === c.id ? <><ThemedText>{tr("해제하면 이 도구에서 글링에 접근할 수 없어요.")}</ThemedText><View style={styles.row}>
+          {revokeId === c.id ? <><ThemedText>{tr("해제하면 이 도구는 더 이상 글링을 쓸 수 없어요.")}</ThemedText><View style={styles.row}>
             <Action label={tr("연결 해제하기")} danger disabled={busy} onPress={() => { void run(async () => { await revokeMerchantMcp(supabase, userId, c.id); if (active.current) { setRevokeId(null); setNotice("AI 연결을 해제했어요."); refresh(); play('success'); } }); }} />
             <Action label={tr("계속 연결")} disabled={busy} onPress={() => setRevokeId(null)} /></View></>
             : <Action label={tr("연결 해제")} disabled={busy} onPress={() => setRevokeId(c.id)} />}
         </View>)}
       </View>
       {business && <View style={[styles.card, clayBox ? styles.clayCard : { backgroundColor: theme.card, borderColor: theme.line }]}>{clayBox && <ClayBoxFill kind="tile" />}
-        <ThemedText type="subtitle" accessibilityRole="header">{tr("공개 변경 제안 검토")}</ThemedText>
-        <ThemedText themeColor="textSecondary">{tr("AI가 제안한 프로필·게시글 수정과 삭제를 여기서 확인해요. 새 원고 승인은 비즈니스 관리의 초안에서 진행해요.")}</ThemedText>
+        <ThemedText type="subtitle" accessibilityRole="header">{tr("AI 수정 제안 확인")}</ThemedText>
+        <ThemedText themeColor="textSecondary">{tr("AI가 제안한 프로필·게시글 수정과 삭제를 여기서 확인해요. 새 원고는 비즈니스 관리 › 초안에서 승인해요.")}</ThemedText>
         <View style={styles.row}>{merchants.map(m => <Action key={m.id} label={m.name} primary={reviewMerchant === m.id} disabled={busy} onPress={() => { setApplyId(null); setReviewMerchant(m.id); }} />)}</View>
         {changesLoading ? <GlingLoader accessibilityLabel={tr("변경 제안을 불러오는 중")} /> : !changes.some(c => c.status === 'pending') && <ThemedText themeColor="textSecondary">{tr("검토할 제안이 없어요.")}</ThemedText>}
         {changes.filter(c => c.status === 'pending').map(change => <ChangeReview key={`${revision}:${change.id}`} change={change} busy={busy} expired={Date.parse(change.expires_at) <= checkedAt} confirming={applyId === change.id}
-          onApply={() => { if (applyId !== change.id) { setApplyId(change.id); return; } void run(async () => { const result = await reviewMerchantMcpChange(supabase, userId, change.id, true); if (active.current) { setNotice(result.status === 'applied' ? "검토한 내용을 적용했어요." : "이 제안은 이미 검토됐어요."); refresh(); play('success'); } }); }}
+          onApply={() => { if (applyId !== change.id) { setApplyId(change.id); return; } void run(async () => { const result = await reviewMerchantMcpChange(supabase, userId, change.id, true); if (active.current) { setNotice(result.status === 'applied' ? "검토한 내용을 적용했어요." : "이미 확인한 제안이에요."); refresh(); play('success'); } }); }}
           onReject={() => { void run(async () => { await reviewMerchantMcpChange(supabase, userId, change.id, false); if (active.current) { setNotice("제안을 거절했어요."); refresh(); play('success'); } }); }} />)}
       </View>}
     </>}
