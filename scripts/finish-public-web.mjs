@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITIES, TAGS } from '../src/lib/mock.ts';
 import {
-  CITY_PAGE_SIZE, jsonLd, PUBLIC_SITE, publicSiteName, publicAboutGling, publicAboutGlingEn, publicCitySubpageMeta, publicCompanyUrl, publicDisambiguation, publicImmigrationMeta, PUBLIC_PLAY_STORE, publicPostUrl, TOPIC_HUBS,
+  CITY_PAGE_SIZE, jsonLd, PUBLIC_SITE, publicSiteName, publicAboutGling, publicAboutGlingEn, publicCitySubpageMeta, publicCompanyUrl, publicDisambiguation, publicImmigrationMeta, publicMeetupsMeta, PUBLIC_PLAY_STORE, publicPostUrl, TOPIC_HUBS,
 } from '../src/lib/public-seo.ts';
 import { breadcrumbHtml, escapeHtml, indexedPosts, isoDate, koreanDate, loadPublicPosts, postCover, prerenderPublicPosts, redirectPage, withStaticPage, topicHubs } from './prerender-public-posts.mjs';
 import { prerenderPublicCompanies } from './prerender-public-companies.mjs';
@@ -274,7 +274,11 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
     const copy = `<section id="gling-static-home" lang="ko" style="${SECTION}"><p style="margin:0">밴쿠버·토론토·몬트리올 한인들이 글링에서 연 모임과 소모임을 도시별로 모았어요. 취미가 맞는 사람끼리 만나는 소모임도 있고, 축제·공연에 같이 갈 사람을 구하는 글도 있어요. 마음에 드는 모임이 있으면 글링 앱에서 신청하면 돼요.</p>${cities.map(city => [city, cityMeetups.get(city.id)]).map(([city, list]) => `<h2 style="margin:20px 0 8px;font-size:18px"><a href="/${city.id}/meetups" style="${LINK}">${escapeHtml(`${city.name} 한인 모임·소모임`)}</a></h2>${list.length
       ? `<ul style="margin:0;padding-left:20px">${list.slice(0, 10).map(item => `<li>${escapeHtml(item.title)} <small>${escapeHtml(koreanDate(item.room.startsAt) || String(item.room.cadence ?? '').trim())}</small></li>`).join('')}</ul>`
       : `<p style="margin:0">${escapeHtml(`지금 신청받는 ${city.name} 모임은 없어요. 하고 싶은 모임이 있으면 글링 앱에서 직접 열면 돼요.`)}</p>`}`).join('')}</section>`;
-    writeFileSync(meetupsFile, readFileSync(meetupsFile, 'utf8').replace('</head>', `${WAIT}</head>`).replace(/<body[^>]*>/, match => `${match}${copy}`));
+    const meetupsSchema = { '@context': 'https://schema.org', '@graph': [
+      { '@type': 'CollectionPage', '@id': `${PUBLIC_SITE}/meetups`, url: `${PUBLIC_SITE}/meetups`, name: publicMeetupsMeta.heading, description: publicMeetupsMeta.description, inLanguage: 'ko', isPartOf: { '@id': `${PUBLIC_SITE}/#website` } },
+      { '@type': 'BreadcrumbList', itemListElement: [['글링', '/'], ['모임', '/meetups']].map(([name, item], index) => ({ '@type': 'ListItem', position: index + 1, name, item: `${PUBLIC_SITE}${item}` })) },
+    ] };
+    writeFileSync(meetupsFile, readFileSync(meetupsFile, 'utf8').replace('</head>', `${WAIT}${ldScript(meetupsSchema)}</head>`).replace(/<body[^>]*>/, match => `${match}${copy}`));
   }
   const day = value => { const time = Date.parse(value); return Number.isFinite(time) ? `<lastmod>${new Date(time).toISOString().slice(0, 10)}</lastmod>` : ''; };
   // `/?city=` pages canonicalize to `/`, so only distinct pages are listed. /visited canonicalizes to itself for the first city.
@@ -282,8 +286,10 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
   writeFileSync(join(directory, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(([path, lastmod]) => `<url><loc>${PUBLIC_SITE}${path}</loc>${day(lastmod)}</url>`).join('')}${indexed.map(post => `<url><loc>${publicPostUrl(post.id)}</loc>${day(post.lastmod)}</url>`).join('')}${companies.map(company => `<url><loc>${publicCompanyUrl(company.id)}</loc></url>`).join('')}</urlset>\n`);
   const protectedPaths = ['/merchant/', '/auth/', '/admin', '/chat', '/compose', '/profile', '/notifications', '/user/', '/meetup-create', '/meetup-join', '/meetup-application', '/meetup-profile'];
   // Owner 2026-11-13: block AI-training crawlers only; search and answer crawlers (Googlebot, Bingbot, Yeti, OAI-SearchBot, Claude-SearchBot, PerplexityBot, Google-Extended) stay allowed.
+  // Named groups ignore the `*` group, so each repeats the private-path Disallows.
+  const searchBots = ['OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot'];
   const trainingBots = ['GPTBot', 'ClaudeBot', 'CCBot', 'Applebot-Extended', 'meta-externalagent', 'Bytespider'];
-  writeFileSync(join(directory, 'robots.txt'), `${trainingBots.map(bot => `User-agent: ${bot}`).join('\n')}\nDisallow: /\n\nUser-agent: *\nAllow: /\n${protectedPaths.map(path => `Disallow: ${path}`).join('\n')}\n\nSitemap: ${PUBLIC_SITE}/sitemap.xml\n`);
+  writeFileSync(join(directory, 'robots.txt'), `${trainingBots.map(bot => `User-agent: ${bot}`).join('\n')}\nDisallow: /\n\nUser-agent: *\nAllow: /\n${protectedPaths.map(path => `Disallow: ${path}`).join('\n')}\n\n${searchBots.map(bot => `User-agent: ${bot}\nAllow: /\n${protectedPaths.map(path => `Disallow: ${path}`).join('\n')}\n`).join('\n')}\nSitemap: ${PUBLIC_SITE}/sitemap.xml\n`);
   const recent = city => indexed.filter(post => post.cityId === city.id).slice(0, 20)
     .map(post => `- [${String(post.title).replace(/[\\[\]\n\r]/g, ' ')}](${publicPostUrl(post.id)})${post.teaser ? `: ${String(post.teaser).replace(/[\n\r]/g, ' ')}` : ''}`).join('\n');
   const facts = [

@@ -124,7 +124,7 @@ export function publicPlaceMeta(entry) {
   const list = items.length > 1 ? `${items[0]}${josa(items[0], '과', '와')} ${items.slice(1).join(', ')}` : items[0];
   return { title: `${place.name} · ${city.name} ${kind} | 글링`,
     // The intro used to be joined whole (up to 259 characters); now it is cut to fit, while the page and schema keep it whole.
-    description: fit([`${city.name} ${kind} ${place.name}의 ${list}를 볼 수 있어요.`, entry.reason?.reason.trim()].filter(Boolean).join(' ')) };
+    description: fit([entry.reason?.reason.trim(), `${city.name} ${kind} ${place.name}의 ${list}를 볼 수 있어요.`].filter(Boolean).join(' ')) };
 }
 
 const pageHead = (path, meta, cover) => [
@@ -203,7 +203,7 @@ export function renderCityPlaces(template, city, list, page, catalog) {
   const from = (page - 1) * PLACE_PAGE_SIZE + 1, to = from + shown.length - 1;
   const meta = { title: `${heading} ${list.length}곳${page > 1 ? ` · ${page}쪽` : ''} | 글링`,
     // Pages 2+ name their page and range, as the title does, so no two list pages share a description.
-    description: `${city.name}에서 글링 회원 글이나 소개가 있는 장소 ${list.length}곳을 골랐어요.${page > 1 ? ` ${page}쪽에는 ${from === to ? from : `${from}~${to}`}번째 곳이 있어요.` : ''} 맛집·카페·가 볼 곳마다 지도 링크가 있어요.` };
+    description: `${city.name}에서 글링 회원 글이나 소개가 있는 장소 ${list.length}곳을 골랐어요.${page > 1 ? ` ${page}쪽에는 ${from === to ? from : `${from}~${to}`}번째 곳이 있어요.` : ''} 맛집·카페·가 볼 곳마다 주소와 지도 링크를 볼 수 있어요.` };
   const count = kind => list.filter(entry => entry.kind === kind).length;
   const chips = [['all', '전체', list.length], ['food', '맛집', count('food')], ['cafe', '카페', count('cafe')], ['places', '가볼 만한 곳', count('places')]]
     .map(([kind, label, number]) => `<button type="button" aria-pressed="${kind === 'all'}" data-cat="${kind}">${label}<span>${number}</span></button>`).join('');

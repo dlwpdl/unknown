@@ -126,7 +126,7 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
     const meetupPage = readFileSync(join(directory, 'vancouver', 'meetups.html'), 'utf8');
     assert.equal(h1s(meetupPage), 1);
     assert.match(meetupPage, /<h1[^>]*>밴쿠버 한인 모임·소모임<\/h1>/);
-    assert.match(meetupPage, /<title data-rh="true">밴쿠버 한인 모임 · 소모임·동행 \| 글링<\/title>/);
+    assert.match(meetupPage, /<title data-rh="true">밴쿠버 한인 모임·소모임·밋업·동행 \| 글링<\/title>/);
     assert.match(meetupPage, /소모임[\s\S]*동행/);
     const event = graphs(meetupPage)[0]['@graph'][0].mainEntity.itemListElement[0].item;
     assert.equal(event['@type'], 'Event');
@@ -136,6 +136,10 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
     assert.match(meetupPage, /트레킹 모임<\/a> <small>매주 토요일 오전 · 계속 만나는 모임/);
     assert.equal(graphs(meetupPage)[0]['@graph'][0].mainEntity.itemListElement.filter(item => item.item['@type'] === 'Event').length, 1, 'an undated group is not an Event');
 
+    const allMeetups = readFileSync(join(directory, 'meetups.html'), 'utf8');
+    const meetupsGraph = JSON.parse(allMeetups.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])['@graph'];
+    assert.deepEqual(meetupsGraph.map(node => node['@type']), ['CollectionPage', 'BreadcrumbList']);
+    assert.ok(!allMeetups.includes('"Event"'));
     // No meetup open in Toronto: the page still opens, explains how meetups work, and claims no Event.
     const torontoMeetups = readFileSync(join(directory, 'toronto', 'meetups.html'), 'utf8');
     assert.equal(h1s(torontoMeetups), 1);

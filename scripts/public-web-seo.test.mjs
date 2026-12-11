@@ -34,7 +34,8 @@ test('기존 export는 공개 도시별 라이브 sitemap/AI 탐색과 보호 �
     assert.ok(robots.includes(`Sitemap: ${PUBLIC_SITE}/sitemap.xml`));
     // Owner 2026-11-13: training crawlers are blocked as one group; everyone else keeps the normal rules.
     assert.match(robots, /User-agent: GPTBot\nUser-agent: ClaudeBot\nUser-agent: CCBot\nUser-agent: Applebot-Extended\nUser-agent: meta-externalagent\nUser-agent: Bytespider\nDisallow: \/\n\nUser-agent: \*\nAllow: \/\n/);
-    for (const bot of ['OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended', 'Googlebot', 'Bingbot', 'Yeti']) assert.ok(!robots.includes(`User-agent: ${bot}`), `${bot} is not blocked`);
+    for (const bot of ['OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot']) assert.match(robots, new RegExp(`User-agent: ${bot}\\nAllow: /\\nDisallow: /merchant/`), `${bot} has its own Allow group`);
+    for (const bot of ['Google-Extended', 'Googlebot', 'Bingbot', 'Yeti']) assert.ok(!robots.includes(`User-agent: ${bot}`), `${bot} is not blocked`);
     const sitemap = readFileSync(join(directory, 'sitemap.xml'), 'utf8');
     assert.ok(!sitemap.includes('/merchant'));
     assert.ok(!sitemap.includes('/admin'));
