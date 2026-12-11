@@ -575,18 +575,24 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       const label = tr(filters.find(value => value.id === id)!.label), matches = scopedItems.filter(item => discoveryMatches(item, [id], query));
       const subs = PLACE_SUBCATEGORIES.filter(option => option.filter === id).map(option => ({ option, count: matches.filter(item => item.place?.subcategories?.includes(option.id)).length })).filter(value => value.count);
       const kinds = id === 'festival' ? eventKindOptions(matches) : [];
-      return { id, label, art: id, rows: [
-        { id: `${id}:all`, label: tr('{0} 전체', label), count: matches.length, selected: only === id && !activeSubcategories.length && !activeEventKind && !serviceSub, onPick: () => pickCategory(id) },
-        ...subs.map(({ option, count }) => ({ id: option.id, label: tr(option.label), count, selected: only === id && activeSubcategories.length === 1 && activeSubcategories[0] === option.id, onPick: () => pickCategory(id, option.id) })),
-        ...kinds.map(option => ({ id: `ev_${option.id}`, label: tr(EVENT_KINDS[option.id]), count: option.count, selected: only === id && activeEventKind === option.id, onPick: () => pickCategory(id, null, option.id) })),
-        ...(id === 'festival' && services.some(value => value.subs.includes(ADMISSION_SUB)) ? [{ id: ADMISSION_SUB, label: tr('크리스마스 마켓'), count: services.filter(value => value.subs.includes(ADMISSION_SUB)).length,
-          selected: isAdmission(serviceSub), onPick: () => { pickCategory('festival'); setServiceSub(ADMISSION_SUB); setSheet('half'); } }] : []),
-      ] };
+      const toggleSub = (sub: string) => { if (only !== id) { pickCategory(id, sub); return; } setEventKindPick(null); setSubcategories(value => value.includes(sub) ? value.filter(other => other !== sub) : [...value, sub]); };
+      return { id, label, art: id, section: tr('장소'), count: matches.length,
+        all: { id: `${id}:all`, label: tr('{0} 전체', label), count: matches.length, selected: only === id && !activeSubcategories.length && !activeEventKind && !serviceSub, onPick: () => pickCategory(id) },
+        rows: [
+          ...subs.map(({ option, count }) => ({ id: option.id, label: tr(option.label), art: option.id, count, selected: only === id && activeSubcategories.includes(option.id), onPick: () => toggleSub(option.id) })),
+          // 페스티벌's kinds stay one at a time, as on the chips; tapping the checked one clears it.
+          ...kinds.map(option => ({ id: `ev_${option.id}`, label: tr(EVENT_KINDS[option.id]), art: `ev_${option.id}`, count: option.count, selected: only === id && activeEventKind === option.id,
+            onPick: () => only === id && activeEventKind === option.id ? setEventKindPick(null) : pickCategory(id, null, option.id) })),
+          ...(id === 'festival' && services.some(value => value.subs.includes(ADMISSION_SUB)) ? [{ id: ADMISSION_SUB, label: tr('크리스마스 마켓'), art: 'festival', count: services.filter(value => value.subs.includes(ADMISSION_SUB)).length,
+            selected: isAdmission(serviceSub), onPick: () => { pickCategory('festival'); setServiceSub(ADMISSION_SUB); setSheet('half'); setCategoryListOpen(false); } }] : []),
+        ] };
     });
     const counts = serviceCounts(services), name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
-    // One 생활 서비스 group first, matching its place right after 전체 in the chip row (owner 2026-12-09: at the end of the list it looked missing).
-    const rows = SERVICE_MIDS.flatMap(mid => mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: `${name(mid)} · ${name(value)}`, count: counts.get(value.id), selected: servicesOpen && serviceSub === value.id, onPick: () => pickService(value.id) })));
-    return rows.length ? [{ id: 'services', label: tr('생활 서비스'), art: 'services', rows }, ...places] : places;
+    // 생활 서비스 kinds come first, matching its place right after 전체 in the chip row; a service opens its price compare straight away (owner 2026-12-11), one at a time, so it closes the list.
+    const kinds = SERVICE_MIDS.filter(mid => counts.get(mid.id)).map((mid): CategoryGroup => ({ id: `svc:${mid.id}`, label: name(mid), art: mid.id === 'festival' ? 'festival' : `svc_${mid.id}`, section: tr('생활 서비스'), count: counts.get(mid.id),
+      rows: mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: name(value), art: mid.id === 'festival' ? 'festival' : `svc_${value.id}`, count: counts.get(value.id),
+        selected: servicesOpen && serviceSub === value.id, onPick: () => { pickService(value.id); setSheet('half'); setCategoryListOpen(false); } })) }));
+    return [...kinds, ...places];
   }, [categoryListOpen, scopedItems, query, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !servicesOpen : selectedFilters.includes(value.id);
@@ -667,6 +673,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   // Sheet stops are its top edge inside the map area: under the floating chips when full, half way, or only its summary.
   // The price compare's full stop covers the chips and the search row too, so the cards get the whole height (owner 2026-12-09 Fold); its header carries ‹ back.
   // A fully raised list, places or prices, covers the search and chip rows up to the header (owner 2026-12-10: the place list rises like the price compare).
+  // Neither brings the chips back inside: the list keeps the height, and ‹ shows the map chips again (owner 2026-12-11 Fold).
   const compareFull = sheet === 'full';
   const sheetStops = { full: 0, half: Math.max(mapFiltersHeight, Math.round(contentHeight * 0.5)), peek: Math.max(mapFiltersHeight, contentHeight - 96), closed: contentHeight };
   const sheetCover = sheet === 'closed' ? 0 : Math.min(Math.max(contentHeight - sheetStops[sheet], 0), 1000);
@@ -762,7 +769,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       </View>
       <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
     </View>
-    {compareFull && <View testID="list-filter-chips">{quickFilters}{refineRow}</View>}
     {listTop}
     <DragSheet visible={sortMenu} onClose={() => setSortMenu(false)} title={tr('정렬')}>
       <SortOption accessibilityLabel={tr('가까운 순')} accessibilityHint={tr('내 위치에서 가까운 곳부터')} accessibilityState={{ selected: order === 'near' }} onPress={() => { chooseNearest(); setSortMenu(false); }} />
