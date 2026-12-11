@@ -111,11 +111,11 @@ export function publicCitySubpageMeta(sub: NonNullable<ReturnType<typeof publicC
   // Place pages carry their own title and description (data-title on #gling-static-hub, scripts/prerender-public-places.mjs); this is the fallback.
   if (sub.kind === 'places' || sub.kind === 'place') return {
     title: `${city} 맛집·카페·가 볼 곳 | 글링`,
-    description: `${city}에서 글링 회원 글이나 소개가 있는 장소를 골랐어요. 맛집·카페·가 볼 곳마다 지도 링크가 있어요.`,
+    description: `${city}에서 글링 회원 글이나 소개가 있는 장소를 골랐어요. 맛집·카페·가 볼 곳마다 주소와 지도 링크를 볼 수 있어요.`,
   };
   if (sub.kind === 'meetups') return {
-    title: `${city} 한인 모임 · 소모임·동행 | 글링`,
-    description: `${city} 한인 소모임과 축제·공연 동행을 글링에서 찾아요. 일정과 참여 인원은 여기서 미리 보고, 신청과 대화는 글링 앱에서 해요.`,
+    title: `${city} 한인 모임·소모임·밋업·동행 | 글링`,
+    description: `${city} 한인 모임과 소모임, 밋업, 축제·공연 동행을 글링에서 찾아요. 일정과 참여 인원은 여기서 미리 보고, 신청과 대화는 글링 앱에서 해요.`,
   };
   if (sub.kind === 'page') return {
     title: `${city} 한인 커뮤니티 · 지난 이야기 ${sub.page}쪽 | 글링`,
@@ -124,18 +124,18 @@ export function publicCitySubpageMeta(sub: NonNullable<ReturnType<typeof publicC
   const name = TOPIC_HUBS[sub.tagSlug].name(city);
   if (sub.tagSlug === 'settlement') return {
     title: `${name} | 글링`,
-    description: `${city}에 막 온 한인이 처음 챙기는 의료보험, SIN, 운전면허, 무료 정착 서비스를 정부 공식 페이지 링크로 모았어요. 링크마다 어떤 곳인지 한 줄씩 적어 뒀어요.`,
+    description: `${city}에 막 온 한인이 처음 챙기는 의료보험, SIN, 운전면허, 무료 정착 서비스를 정부 공식 페이지 링크로 모았어요. 링크마다 어떤 곳인지 한 줄씩 적어 뒀어요. 확인한 날짜도 함께 적어요.`,
   };
   return {
     title: `${name} | 글링`,
-    description: `${name}. ${city}에 사는 한인들이 글링에 직접 올린 공개 글을 모았어요. 미리보기는 바로 보고, 로그인하면 전체 글을 읽을 수 있어요.`,
+    description: `${name}. ${city}에 사는 한인들이 글링에 직접 올린 공개 글을 주제별로 모았어요. 미리보기는 바로 보고, 로그인하면 전체 글을 읽을 수 있어요.`,
   };
 }
 
 // /meetups: the static route head and the hydrated reader use the same words.
 export const publicMeetupsMeta = {
-  title: '캐나다 한인 모임·소모임 · 밴쿠버·토론토·몬트리올 | 글링',
-  description: '밴쿠버·토론토·몬트리올 한인 모임과 소모임, 축제·공연 동행을 모았어요. 일정과 참여 인원은 웹에서 미리 보고, 참여 신청과 대화는 글링 앱에서 해요.',
+  title: '캐나다 한인 모임·소모임·밋업 · 밴쿠버·토론토·몬트리올 | 글링',
+  description: '밴쿠버·토론토·몬트리올 한인 모임과 소모임, 밋업, 축제·공연 동행을 도시별로 모았어요. 일정과 참여 인원은 웹에서 미리 보고, 참여 신청과 대화는 글링 앱에서 해요.',
   heading: '캐나다 한인 모임·소모임',
 };
 
