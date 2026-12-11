@@ -217,8 +217,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     });
     return () => controller.abort();
   }, [city.id, attempt, isFocused, registryKey]);
-  const days = useMemo(() => discoveryDays(dateFilter, city.id, date, now), [dateFilter, city.id, date, now]);
-  const daysKey = days.join(',');
+  // The minute clock moves the day list only at midnight; one array per list keeps the place filter from re-running every minute.
+  const daysKey = discoveryDays(dateFilter, city.id, date, now).join(',');
+  const days = useMemo(() => daysKey ? daysKey.split(',') : [], [daysKey]);
   const key = `${city.id}:${viewerScope}:${festivalOnly ? 'festival' : 'all'}:${search}:${daysKey}:${attempt}`;
   const current = result?.key === key ? result : null;
   const deliveryUnavailable = selectedFilters.includes('delivery') && registry.failed;
@@ -405,7 +406,13 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const savesOf = useCallback((item: DiscoveryItem) => item.source === 'place' ? placeSaves?.get(placeKey(item)) : undefined, [placeSaves]);
   const friendSaved = friendsScope ? scopePlaces : friendsResult?.key === mineKey ? friendsResult.places : null;
   const friendsOf = useCallback((item: DiscoveryItem) => item.source === 'place' ? friendSaved?.get(placeKey(item)) ?? undefined : undefined, [friendSaved]);
-  const statusesOf = useCallback((item: DiscoveryItem) => item.source === 'place' ? placeStatuses(item.place, savesOf(item)?.status, !!friendsOf(item), now, savesOf(item)?.saverCount) : [], [savesOf, friendsOf, now]);
+  // Statuses count whole UTC days, so they move only at midnight: the minute clock re-filters and redraws none of the city's places.
+  // Each place's statuses are worked out once per day and saves, though the chips, filter, pins and cards all ask.
+  const statusDay = Math.floor(now / 86_400_000) * 86_400_000;
+  const statusMap = useMemo(() => new Map(cityItems.filter(item => item.source === 'place').map(item => [item, placeStatuses(item.place, savesOf(item)?.status, !!friendsOf(item), statusDay, savesOf(item)?.saverCount)])), [cityItems, savesOf, friendsOf, statusDay]);
+  const statusesOf = useCallback((item: DiscoveryItem) => statusMap.get(item) ?? [], [statusMap]);
+  // Only 지금 영업 중 reads the clock below; with it off a minute tick leaves the list as it is.
+  const hoursNow = openNow ? now : 0;
   const { scopedItems, priceReady, subcategoryOptions, eventKinds, activeEventKind, activePrices, activeSubcategories, statusOptions, activeStatus, shown, discountOrder, savesReady, savesOrder, order, items, unknownItems } = useMemo(() => {
     const scopedItems = scopePlaces ? cityItems.filter(item => item.source === 'place' && scopePlaces.has(placeKey(item))) : cityItems;
     // Filters on the 300ms-settled search, like the server lists, so typing never re-sorts up to 5,000 places per key.
@@ -425,7 +432,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     const place = (item: DiscoveryItem) => item.source === 'place';
     const refined = matches.filter(item => discoveryRefines(item, place(item) ? activePrices : [], activeSubcategories) && eventKindMatches(item, activeEventKind, eventKinds) && (!activeStatus || !place(item) || statusesOf(item).includes(activeStatus)) && (!region || located(item) && inBounds(region, item)));
     // 지금 영업 중 uses the city's own clock: closed places leave and places with unknown hours wait in the list's last row.
-    const clock = cityClock(city.id, now), hours = (item: DiscoveryItem) => item.place ? openState(item.place.openingHours, clock) : 'unknown';
+    const clock = cityClock(city.id, hoursNow), hours = (item: DiscoveryItem) => item.place ? openState(item.place.openingHours, clock) : 'unknown';
     const shown = openNow ? refined.filter(item => !place(item) || hours(item) === 'open') : refined;
     const discountOrder = deliveryOnly && sortBy === 'discount';
     // 저장 많은 순 exists only while some place here has a saver; without any (older server, nothing saved yet) the list stays nearest first.
@@ -435,7 +442,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     const items = sortDiscoveryItems(shown, userLocation, order, item => savesOf(item)?.saverCount ?? 0).slice(0, 5000);
     const unknownItems = openNow ? sortDiscoveryItems(refined.filter(item => item.source === 'place' && hours(item) === 'unknown'), userLocation, 'near').slice(0, 5000) : [];
     return { scopedItems, priceReady, subcategoryOptions, eventKinds, activeEventKind, activePrices, activeSubcategories, statusOptions, activeStatus, shown, discountOrder, savesReady, savesOrder, order, items, unknownItems };
-  }, [cityItems, scopePlaces, selectedFilters, search, days, priceLevels, subcategories, eventKindPick, statusFilter, savesOf, statusesOf, region, city.id, now, openNow, deliveryOnly, sortBy, userLocation]);
+  }, [cityItems, scopePlaces, selectedFilters, search, days, priceLevels, subcategories, eventKindPick, statusFilter, savesOf, statusesOf, region, city.id, hoursNow, openNow, deliveryOnly, sortBy, userLocation]);
   const limited = !!current?.limited || shown.length > 5000;
   // The list holds a city's 5,000 places (owner 2026-12-09); the map draws the first 500 in list order (nearest first) to stay fast.
   const pins = useMemo(() => items.filter(located).slice(0, 500), [items]);
@@ -448,7 +455,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     return shop ? <WebshopOrderButton shop={shop} notice={false} onPress={() => setWebshopOrder({ shop, name: item.title, open: true })} /> : null;
   }, [registry.shops]);
   // Only show the detail card for a pin the user actually picked; the map stays clear otherwise.
-  const selected = items.find(item => item.id === selectedId) ?? null;
+  const selected = useMemo(() => items.find(item => item.id === selectedId) ?? null, [items, selectedId]);
   const mySaved = mineScope ? scopePlaces : mineResult?.key === mineKey ? mineResult.places : null;
   const markers = useMemo(() => pins.map(item => {
     const category = DISCOVERY_CATEGORIES.find(value => value.id === item.category)!;
