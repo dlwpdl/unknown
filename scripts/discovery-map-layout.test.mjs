@@ -86,7 +86,7 @@ test('owner 2026-12-11: a service picked in the category list opens its price co
   const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['nail'], prices: [] };
   const view = mount({ services: [service], serviceMids: [{ id: 'beauty', ko: '뷰티', en: 'Beauty', subs: [{ id: 'nail', ko: '네일', en: 'Nail' }] }] });
   let tree = view.render();
-  control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
+  tree = openFilters(view, tree);
   const beauty = nodes(tree).find(node => node.type === 'MapCategoryList').props.groups.find(group => group.id === 'svc:beauty');
   assert.equal(beauty.service, true, 'it sits under 생활 서비스');
   beauty.rows.find(row => row.id === 'nail').onPick(); tree = view.render();
@@ -168,7 +168,7 @@ test('the quick category row preserves the owner-selected restaurant, cafe, fest
   const tree = mount().render();
   const row = nodes(tree).find(node => node.type === 'ScrollView' && node.props.horizontal);
   // The live-map chips (말풍선, 근처 모임) are for members only, so a guest sees the row as before.
-  assert.deepEqual(children(row).filter(Boolean).map(node => node.props.accessibilityLabel), ['카테고리 목록 열기', '보여 줄 곳, 모두', '전체', '다녀온 곳', 'TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']);
+  assert.deepEqual(children(row).filter(Boolean).map(node => node.props.accessibilityLabel), ['보여 줄 곳, 모두', '전체', '다녀온 곳', 'TOP 50', '배달 할인', '레스토랑', '카페', '페스티벌', '나이트라이프', '가볼 만한 곳', '부동산', '중고거래']);
 });
 
 test('the filter sheet\'s category list picks what a chip picks, and the chips keep working beside it (owner 2026-12-09, merged 2026-12-11)', () => {
@@ -177,8 +177,9 @@ test('the filter sheet\'s category list picks what a chip picks, and the chips k
   const view = mount({ places: [food, cafe] }); let tree = view.render();
   const list = () => nodes(tree).find(node => node.type === 'MapCategoryList');
   assert.equal(list(), undefined);
-  control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
-  assert.ok(nodes(tree).some(node => node.type === 'Modal' && node.props.visible), '☰ 목록 opens the one filter sheet');
+  tree = openFilters(view, tree);
+  assert.ok(nodes(tree).some(node => node.type === 'Modal' && node.props.visible));
+  assert.ok(!nodes(tree).some(node => node.props?.accessibilityLabel === '카테고리 목록 열기'), 'the chip row has no second way in (owner 2026-12-11)');
   const dining = list().props.groups.find(group => group.id === 'dining');
   assert.equal(dining.all.count, 1);
   assert.equal(dining.service, undefined);
@@ -201,7 +202,7 @@ test('the category list checks several sub-categories at once and keeps them on 
   const places = [{ ...base, id: 'osm:node:300', name: 'Fixture bakery', subcategories: ['bakery'] }, { ...base, id: 'osm:node:301', name: 'Fixture matcha', subcategories: ['matcha'] }, { ...base, id: 'osm:node:302', name: 'Fixture plain' }];
   const view = mount({ places }); let tree = view.render();
   const cafe = () => nodes(tree).find(node => node.type === 'MapCategoryList').props.groups.find(group => group.id === 'cafe');
-  control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
+  tree = openFilters(view, tree);
   const tile = id => cafe().rows.find(row => row.id === id);
   assert.equal(tile('bakery').art, 'bakery');
   tile('bakery').onPick(); tree = view.render();

@@ -616,12 +616,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     </Pressable>;
   const quickFilters = !meetupsOnly ? <>
     <View><ScrollView horizontal analyticsId="discovery.filter" {...filterRow.scroll} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
-      {/* ☰ 목록 opens the same filter sheet as the search bar's button: categories first, then conditions (owner 2026-12-11). */}
-      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr('카테고리 목록 열기')} accessibilityState={{ expanded: filtersOpen }}
-        onPress={openFilters} style={({ pressed }) => [styles.artChip, { opacity: pressed ? 0.82 : 1 }]}>
-        <View style={styles.listChipIcon}><SymbolView name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={IconSize.toolbar} tintColor={theme.text} /></View>
-        <ThemedText numberOfLines={1} style={[styles.artLabel, { color: theme.text, backgroundColor: `${theme.card}F0`, borderColor: theme.line }]}>{tr('목록')}</ThemedText>
-      </Pressable>
       {artChip({ id: 'scope', label: `${tr(scope === 'all' ? '보여 줄 곳' : scopeName)} ⌄`, selected: scope !== 'all', outline: true, expanded: scopeOpen, analyticsId: 'discovery.scope',
         accessibilityLabel: tr('보여 줄 곳, {0}', tr(scopeName)), onPress: () => { play('selection'); setScopeOpen(true); } })}
       {/* 말풍선·근처 모임 are chosen like the categories (owner 2026-12-06); 지금 영업 중, price and states live in the filter sheet. */}
@@ -1126,7 +1120,7 @@ const styles = StyleSheet.create({
   mapFiltersFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -18 },
   mapDateLabel: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
   filterRow: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, artRow: { maxHeight: 74 }, chipRowMore: { position: 'absolute', right: 6, top: 12, width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, artRowItems: { alignItems: 'center' },
-  listChipIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+ 
   artChip: { minWidth: 52, minHeight: 44, alignItems: 'center', gap: 1, paddingHorizontal: 2 }, artLift: { transform: [{ translateY: -2 }, { scale: 1.06 }] },
   artLabel: { fontSize: 12, lineHeight: 16, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, borderWidth: 1, overflow: 'hidden' }, filters: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 }, chip: { minHeight: 44, paddingHorizontal: 13, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 7 }, dot: { width: 8, height: 8, borderRadius: 4 },
   filterBadge: { position: 'absolute', right: 0, top: 2, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, filterBadgeText: { fontSize: 11, lineHeight: 14 },

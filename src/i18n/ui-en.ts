@@ -5488,8 +5488,6 @@ export const uiEnglish: Record<string, string> = {
   "이 목록에서 이름·지역·항목으로 찾기": "Find in this list by name, area or item",
   "‘{0}’에 맞는 비즈니스가 없어요": "No business matches ‘{0}’",
   "지도와 칩 다시 보기": "Show the map and chips again",
-  "카테고리 목록": "Categories",
-  "카테고리 목록 열기": "Open the category list",
   "{0}, 고른 항목 있음": "{0}, has picks",
   "비즈니스 {0}곳": "{0} businesses",
   "{0}종류": "{0} kinds",
