@@ -79,7 +79,7 @@ test('real map chips toggle a union and All clears category and date state', () 
     styles: {}, theme: { accent: '#CBB9FF', line: '#ccc', backgroundSelected: '#ddd', backgroundElement: '#eee', text: '#222' },
     ScrollView: 'scroll', Pressable: 'button', SelectionChip: 'button', chipBackground: '#eee', View: 'view', ThemedText: 'text', GlingVisitedBadge: 'visited-badge', SymbolView: 'symbol', CategoryIcon: 'category-icon', IconSize, tr: value => value,
     filterRow: { scroll: {}, chip: () => undefined },
-    bump: { id: '', n: 0 }, setBump() {}, liveOn: true, meetupsOn: true, scope: 'all', scopeOpen: false, setScopeOpen() {}, scopeName: '모두', openNow: false, setOpenNow() {}, setShowUnknown() {}, setMeetupsOnly() {}, setSubcategories() {}, setEventKindPick() {}, filtersOpen: false, servicesOpen: false, setServicesOpen() {}, serviceSub: null, setServiceSub() {}, services: [], chooseServices() {}, sheet: 'closed', setSheet() {}, setSelectedId() {}, categoryListOpen: false, setCategoryListOpen() {},
+    bump: { id: '', n: 0 }, setBump() {}, liveOn: true, meetupsOn: true, scope: 'all', scopeOpen: false, setScopeOpen() {}, scopeName: '모두', openNow: false, setOpenNow() {}, setShowUnknown() {}, setMeetupsOnly() {}, setSubcategories() {}, setEventKindPick() {}, filtersOpen: false, servicesOpen: false, setServicesOpen() {}, serviceSub: null, setServiceSub() {}, services: [], chooseServices() {}, sheet: 'closed', setSheet() {}, setSelectedId() {}, 
     play: value => feedback.push(value), setRevealedFilter: () => {}, setSelectedFilters: update => { selected = Array.from(typeof update === 'function' ? update(selected) : update); },
     setDateFilter() {}, setDate() {}, setDateOpen() {}, setDateError() {}, setSortBy: value => { sort = typeof value === 'function' ? value(sort) : value; },
     get selectedFilters() { return selected; },
@@ -90,8 +90,7 @@ test('real map chips toggle a union and All clears category and date state', () 
   vm.runInNewContext(ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, context);
   const buttons = () => [exports.render().props.children].flat(Infinity).filter(node => node.key && node.props.analyticsId === 'discovery.filter');
   const row = [exports.render().props.children].flat(Infinity).filter(Boolean); // React skips the false left by a hidden chip, such as 생활 서비스 in a city without services
-  // ☰ 목록 opens the category list ahead of the chips (owner 2026-12-09); 보여 줄 곳 leads the chips.
-  assert.equal(row.shift().props.accessibilityLabel, '카테고리 목록 열기');
+  // The filter button beside search is the one way into categories, so the row starts with 보여 줄 곳 (owner 2026-12-11).
   assert.equal(row[0].props.analyticsId, 'discovery.scope', '보여 줄 곳 leads the row');
   // 지금 영업 중 moved to the filter sheet (owner 2026-12-06), so 다녀온 곳 follows 전체.
   assert.deepEqual(row.slice(0, 5).map(node => node.key), ['scope', 'bubble', 'events', 'all', 'visited']);

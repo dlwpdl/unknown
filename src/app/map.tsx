@@ -169,7 +169,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const [chosenDateFilter, setDateFilter] = useState<DiscoveryDate | null>(null), [date, setDate] = useState('');
   const dateFilter: DiscoveryDate = eventCategory ? chosenDateFilter ?? (selectedFilters.includes('festival') ? 'week' : 'today') : 'all';
   const [dateOpen, setDateOpen] = useState(false), [dateDraft, setDateDraft] = useState(''), [dateError, setDateError] = useState('');
-  const [filtersOpen, setFiltersOpen] = useState(false), [cityOpen, setCityOpen] = useState(false), [categoryListOpen, setCategoryListOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false), [cityOpen, setCityOpen] = useState(false), [categoryPath, setCategoryPath] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null), [center, setCenter] = useState<(PostPin & { requestId: number; zoom?: number }) | null>(null);
   const [sortBy, setSortBy] = useState<'near' | 'discount' | 'saves'>('near');
   const [openNow, setOpenNow] = useState(false), [showUnknown, setShowUnknown] = useState(false);
@@ -548,6 +548,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     if (value === 'date') { setDateDraft(date || discoveryDays('today', city.id)[0]); setDateError(''); setDateOpen(true); }
     else { setDateFilter(value); setDateOpen(false); setDateError(''); }
   };
+  const openFilters = () => { play('selection'); setCategoryPath([]); setFiltersOpen(true); };
   const closeFilters = () => { play('selection'); setFiltersOpen(false); setDateOpen(false); setDateError(''); };
   const eventDates = Object.hasOwn(EVENT_CITIES, city.id) && !!eventCategory;
   const scopeName = scope === 'mine' ? '내가 저장한 곳' : scope === 'friends' ? '친구가 저장한 곳' : '모두';
@@ -569,31 +570,33 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     setServicesOpen(true); setServiceSub(sub); setSheet('closed');
   };
   const categoryGroups = useMemo((): CategoryGroup[] => {
-    if (!categoryListOpen) return [];
+    if (!filtersOpen) return [];
     const only = selectedFilters.length === 1 && !servicesOpen ? selectedFilters[0] : null;
     const places = MAP_CATEGORIES.map(id => {
       const label = tr(filters.find(value => value.id === id)!.label), matches = scopedItems.filter(item => discoveryMatches(item, [id], query));
       const subs = PLACE_SUBCATEGORIES.filter(option => option.filter === id).map(option => ({ option, count: matches.filter(item => item.place?.subcategories?.includes(option.id)).length })).filter(value => value.count);
       const kinds = id === 'festival' ? eventKindOptions(matches) : [];
       const toggleSub = (sub: string) => { if (only !== id) { pickCategory(id, sub); return; } setEventKindPick(null); setSubcategories(value => value.includes(sub) ? value.filter(other => other !== sub) : [...value, sub]); };
-      return { id, label, art: id, section: tr('장소'), count: matches.length,
-        all: { id: `${id}:all`, label: tr('{0} 전체', label), count: matches.length, selected: only === id && !activeSubcategories.length && !activeEventKind && !serviceSub, onPick: () => pickCategory(id) },
+      // A kind with nothing inside is checked on the top level, several at once like its chip.
+      const leaf = !subs.length && !kinds.length;
+      return { id, label, art: id, count: matches.length,
+        all: { id: `${id}:all`, label: tr('{0} 전체', label), count: matches.length, selected: leaf ? selectedFilters.includes(id) : only === id && !activeSubcategories.length && !activeEventKind && !serviceSub, onPick: () => leaf ? toggleFilter(id) : pickCategory(id) },
         rows: [
           ...subs.map(({ option, count }) => ({ id: option.id, label: tr(option.label), art: option.id, count, selected: only === id && activeSubcategories.includes(option.id), onPick: () => toggleSub(option.id) })),
           // 페스티벌's kinds stay one at a time, as on the chips; tapping the checked one clears it.
           ...kinds.map(option => ({ id: `ev_${option.id}`, label: tr(EVENT_KINDS[option.id]), art: `ev_${option.id}`, count: option.count, selected: only === id && activeEventKind === option.id,
             onPick: () => only === id && activeEventKind === option.id ? setEventKindPick(null) : pickCategory(id, null, option.id) })),
           ...(id === 'festival' && services.some(value => value.subs.includes(ADMISSION_SUB)) ? [{ id: ADMISSION_SUB, label: tr('크리스마스 마켓'), art: 'festival', count: services.filter(value => value.subs.includes(ADMISSION_SUB)).length,
-            selected: isAdmission(serviceSub), onPick: () => { pickCategory('festival'); setServiceSub(ADMISSION_SUB); setSheet('half'); setCategoryListOpen(false); } }] : []),
+            selected: isAdmission(serviceSub), onPick: () => { pickCategory('festival'); setServiceSub(ADMISSION_SUB); setSheet('half'); setFiltersOpen(false); } }] : []),
         ] };
     });
     const counts = serviceCounts(services), name = (value: { ko: string; en: string }) => language === 'en' ? value.en : value.ko;
     // 생활 서비스 kinds come first, matching its place right after 전체 in the chip row; a service opens its price compare straight away (owner 2026-12-11), one at a time, so it closes the list.
-    const kinds = SERVICE_MIDS.filter(mid => counts.get(mid.id)).map((mid): CategoryGroup => ({ id: `svc:${mid.id}`, label: name(mid), art: mid.id === 'festival' ? 'festival' : `svc_${mid.id}`, section: tr('생활 서비스'), count: counts.get(mid.id),
+    const kinds = SERVICE_MIDS.filter(mid => counts.get(mid.id)).map((mid): CategoryGroup => ({ id: `svc:${mid.id}`, label: name(mid), art: mid.id === 'festival' ? 'festival' : `svc_${mid.id}`, service: true, count: counts.get(mid.id),
       rows: mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: name(value), art: mid.id === 'festival' ? 'festival' : `svc_${value.id}`, count: counts.get(value.id),
-        selected: servicesOpen && serviceSub === value.id, onPick: () => { pickService(value.id); setSheet('half'); setCategoryListOpen(false); } })) }));
+        selected: servicesOpen && serviceSub === value.id, onPick: () => { pickService(value.id); setSheet('half'); setFiltersOpen(false); } })) }));
     return [...kinds, ...places];
-  }, [categoryListOpen, scopedItems, query, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filtersOpen, scopedItems, query, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !servicesOpen : selectedFilters.includes(value.id);
     return artChip({ id: value.id, label: tr(value.label), selected, analyticsId: 'discovery.filter', onPress: () => toggleFilter(value.id), ink: value.id === 'top25' ? top25Ink : undefined, onLayout: filterRow.chip(value.id) });
@@ -613,12 +616,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     </Pressable>;
   const quickFilters = !meetupsOnly ? <>
     <View><ScrollView horizontal analyticsId="discovery.filter" {...filterRow.scroll} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
-      {/* ☰ 목록 opens every map category as a list; picking one sets what its chip would (owner 2026-12-09). */}
-      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr('카테고리 목록 열기')} accessibilityState={{ expanded: categoryListOpen }}
-        onPress={() => { play('selection'); setCategoryListOpen(true); }} style={({ pressed }) => [styles.artChip, { opacity: pressed ? 0.82 : 1 }]}>
-        <View style={styles.listChipIcon}><SymbolView name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={IconSize.toolbar} tintColor={theme.text} /></View>
-        <ThemedText numberOfLines={1} style={[styles.artLabel, { color: theme.text, backgroundColor: `${theme.card}F0`, borderColor: theme.line }]}>{tr('목록')}</ThemedText>
-      </Pressable>
       {artChip({ id: 'scope', label: `${tr(scope === 'all' ? '보여 줄 곳' : scopeName)} ⌄`, selected: scope !== 'all', outline: true, expanded: scopeOpen, analyticsId: 'discovery.scope',
         accessibilityLabel: tr('보여 줄 곳, {0}', tr(scopeName)), onPress: () => { play('selection'); setScopeOpen(true); } })}
       {/* 말풍선·근처 모임 are chosen like the categories (owner 2026-12-06); 지금 영업 중, price and states live in the filter sheet. */}
@@ -817,7 +814,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <ClayIcon clay="search" claySize={24} name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={18} tintColor={theme.textSecondary} /><ThemedText style={styles.unifiedSearchText} themeColor={query ? 'text' : 'textSecondary'}>{query || searchLabel}</ThemedText>
       </Pressable>}
       {!!query && <Pressable analyticsId="discovery.search" accessibilityRole="button" accessibilityLabel={tr("검색어 지우기")} onPress={() => { play('selection'); setQuery(''); }} style={styles.icon}><ThemedText>×</ThemedText></Pressable>}
-      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={filtersOn ? tr("분류와 날짜 필터 열기, {0}개 켜짐", filtersOn) : tr("분류와 날짜 필터 열기")} accessibilityState={{ expanded: filtersOpen }} onPress={() => { play('selection'); setFiltersOpen(true); }} style={styles.icon}>
+      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={filtersOn ? tr("분류와 날짜 필터 열기, {0}개 켜짐", filtersOn) : tr("분류와 날짜 필터 열기")} accessibilityState={{ expanded: filtersOpen }} onPress={openFilters} style={styles.icon}>
         <ClayIcon clay="sliders" claySize={28} name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }} size={21} tintColor={filtersOn ? theme.accent : theme.text} />
         {filtersOn > 0 && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.filterBadge, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={[styles.filterBadgeText, { color: theme.accentInk }]}>{filtersOn}</ThemedText></View>}
       </Pressable>
@@ -892,13 +889,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       {/* The map draws its own loader (never over its failure, QA C14-1); this one is only for the full list that hides the map. */}
       {waiting && sheet === 'full' && <View pointerEvents="none" style={[styles.loading, styles.mapLoading]}><GlingLoader color={theme.accent} accessibilityLabel={tr("지도 결과 불러오는 중")} /></View>}
     </View>
-    <Modal visible={filtersOpen} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={closeFilters}>
+    {/* Android back steps out of a category before it closes the sheet. */}
+    <Modal visible={filtersOpen} transparent animationType={reduced ? 'none' : 'fade'} onRequestClose={() => categoryPath.length ? setCategoryPath(path => path.slice(0, -1)) : closeFilters()}>
       <KeyboardAvoidingView behavior="padding" style={styles.overlay}>
         <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("필터 닫기")} onPress={closeFilters} style={StyleSheet.absoluteFill} />
         <SafeAreaView accessibilityViewIsModal style={[styles.filterSheet, { backgroundColor: theme.card, borderColor: theme.line }]} edges={['bottom', 'left', 'right']}>
           <View style={styles.sheetHeading}><ThemedText accessibilityRole="header" type="smallBold">{tr("필터")}</ThemedText><Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("필터 닫기")} onPress={closeFilters} style={styles.icon}><ThemedText>×</ThemedText></Pressable></View>
           <ScrollView analyticsId="discovery.filter" keyboardShouldPersistTaps="handled" style={styles.sheetScroll} contentContainerStyle={styles.sheetContent}>
-            <View style={styles.categoryGrid}>{filterChip(filters[0])}{servicesChip()}{filters.slice(1).map(filterChip)}</View>
+            {/* Categories step in one level at a time; the conditions show only on the top level (owner 2026-12-11). */}
+            <MapCategoryList groups={categoryGroups} path={categoryPath} onPath={setCategoryPath} serviceTotal={services.length} />
+            {!categoryPath.length && <>
             {/* The note opens in place, in the app's own words and button (QA A-map-03). */}
             <Disclosure analyticsId="discovery.filter" title={tr("TOP 50 선정 배지 안내")}>
               <ThemedText type="small" themeColor="textSecondary">{tr("사진 명소와 들러 볼 만한 식당을 도시별 최대 50곳 골랐어요. 장소별 선정 출처도 확인할 수 있어요.")}</ThemedText>
@@ -935,6 +935,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
             </Pressable>
             </>}
             {!isAuthed && <Pressable analyticsId="discovery.login" accessibilityRole="button" onPress={() => { closeFilters(); promptLogin(tr("로그인하면 이 도시의 공개 거래 위치와 장소를 함께 볼 수 있어요.")); }} style={styles.info}><ThemedText type="small" themeColor="accent">{tr("로그인하고 매물·거래 위치도 함께 보기 ›")}</ThemedText></Pressable>}
+            </>}
           </ScrollView>
           <View style={[styles.sheetActions, { borderColor: theme.line }]}><Pressable analyticsId="discovery.filter" accessibilityRole="button" onPress={() => { play('selection'); setSelectedFilters([]); setRevealedFilter('all'); setDateFilter(null); setDate(''); setDateOpen(false); setDateError(''); setSubcategories([]); setEventKindPick(null); setPriceLevels([]); setStatusFilter(null); setOpenNow(false); setShowUnknown(false); }} style={styles.date}><ThemedText>{tr("초기화")}</ThemedText></Pressable><Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={tr("지도 보기")} onPress={() => { if (dateOpen) { try { const selected = discoveryDays('date', city.id, dateDraft)[0]; const today = discoveryDays('today', city.id)[0]; if (selected < today || Date.parse(`${selected}T00:00:00Z`) > Date.parse(`${today}T00:00:00Z`) + 365 * 86400000) throw new Error(); setDate(selected); setDateFilter('date'); } catch { play('warning'); setDateError("오늘부터 1년 안에서 골라 주세요."); return; } } play('selection'); setSheet('closed'); setFiltersOpen(false); setDateOpen(false); setDateError(''); }} style={[styles.apply, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={{ color: theme.accentInk }}>{tr("지도 보기")}</ThemedText></Pressable></View>
         </SafeAreaView>
@@ -944,7 +945,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       {/* A Modal is a new native root on iOS, so it needs its own provider for the top inset (same as feed-screen). */}<SafeAreaProvider><SafeAreaView style={[styles.screen, { backgroundColor: theme.background }]}><CityPicker onClose={() => setCityOpen(false)} /></SafeAreaView></SafeAreaProvider>
     </Modal>
     {!onClose && <LiveSheets open={liveOpen} onChange={setLiveOpen} city={city} mapCenter={userLocation ?? { latitude: cityLatitude, longitude: cityLongitude }} now={now} />}
-    <MapCategoryList visible={categoryListOpen} groups={categoryGroups} onClose={() => setCategoryListOpen(false)} />
     <MapScopeSheet visible={scopeOpen} scope={scope} onClose={() => setScopeOpen(false)} onPick={value => { setScopeOpen(false); setSelectedId(null); setScope(value); }} />
   </SafeAreaView>;
 }
@@ -1120,7 +1120,7 @@ const styles = StyleSheet.create({
   mapFiltersFade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: -18 },
   mapDateLabel: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 6, overflow: 'hidden' },
   filterRow: { flexGrow: 0, flexShrink: 0, maxHeight: 58 }, artRow: { maxHeight: 74 }, chipRowMore: { position: 'absolute', right: 6, top: 12, width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, artRowItems: { alignItems: 'center' },
-  listChipIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+ 
   artChip: { minWidth: 52, minHeight: 44, alignItems: 'center', gap: 1, paddingHorizontal: 2 }, artLift: { transform: [{ translateY: -2 }, { scale: 1.06 }] },
   artLabel: { fontSize: 12, lineHeight: 16, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8, borderWidth: 1, overflow: 'hidden' }, filters: { paddingHorizontal: 16, gap: 8, paddingBottom: 8 }, chip: { minHeight: 44, paddingHorizontal: 13, borderRadius: 24, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 7 }, dot: { width: 8, height: 8, borderRadius: 4 },
   filterBadge: { position: 'absolute', right: 0, top: 2, minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' }, filterBadgeText: { fontSize: 11, lineHeight: 14 },
@@ -1152,5 +1152,5 @@ const styles = StyleSheet.create({
   mapLoading: { top: 0, bottom: 0, justifyContent: 'center' },
   webshopError: { position: 'absolute', top: 20, alignSelf: 'center', maxWidth: '90%', paddingHorizontal: 14, borderRadius: 14, overflow: 'hidden' },
   more: { minHeight: 48, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 12 }, source: { fontSize: 11, lineHeight: 17, paddingTop: 16 },
-  overlay: { flex: 1, backgroundColor: '#0008', justifyContent: 'flex-end' }, filterSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, width: '100%', maxWidth: 560, maxHeight: '90%', alignSelf: 'center' }, sheetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 8, paddingTop: 8 }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetContent: { padding: 20, paddingTop: 8, gap: 16 }, categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, info: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, sheetActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, padding: 16, borderTopWidth: StyleSheet.hairlineWidth }, apply: { flex: 1, minHeight: 44, minWidth: 90, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  overlay: { flex: 1, backgroundColor: '#0008', justifyContent: 'flex-end' }, filterSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, width: '100%', maxWidth: 560, maxHeight: '90%', alignSelf: 'center' }, sheetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 20, paddingRight: 8, paddingTop: 8 }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetContent: { padding: 20, paddingTop: 8, gap: 16 }, info: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, sheetActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, padding: 16, borderTopWidth: StyleSheet.hairlineWidth }, apply: { flex: 1, minHeight: 44, minWidth: 90, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });
