@@ -256,7 +256,14 @@ test('home opens with the Today feed and visible account entry while meetup disc
       assert.match(markup, /<div class="city-app-card" id="app">/);
     } else assert.match(markup, /<div class="reader-intro"><p>[^<]+<\/p><div class="reader-intro-action"><a data-analytics="web.install.desktop" class="reader-primary" href="#app">/);
     assert.match(markup, /<a href="\/business">/);
-    assert.match(markup, /href="\/meetups\?city=vancouver"/);
+    // Meetups and Visited use the clean addresses; the city picker keeps ?city= (owner 2026-12-12).
+    assert.match(markup, /href="\/vancouver\/meetups"/);
+    assert.doesNotMatch(markup, /href="\/(?:meetups|visited)\?city=/);
+    if (language === 'ko') {
+      assert.match(markup, /<h2 id="city-jump-heading">도시별 바로가기<\/h2>/);
+      for (const part of ['meetups', 'settlement', 'places']) assert.match(markup, new RegExp(`class="arrow-link" href="/vancouver/${part}"`), part);
+      assert.match(markup, /class="cityjump-national arrow-link" href="\/immigration"/);
+    }
     assert.match(markup, language === 'ko' ? /<h1 id="city-hero-heading"><span class="hero-kicker">캐나다 한인 커뮤니티 글링<\/span> 이 도시가/ : /<h1 id="stories">Gling, the Korean community in Canada<\/h1>/);
   }
 });

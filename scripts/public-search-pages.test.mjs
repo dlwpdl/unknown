@@ -125,7 +125,7 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
 
     const meetupPage = readFileSync(join(directory, 'vancouver', 'meetups.html'), 'utf8');
     assert.equal(h1s(meetupPage), 1);
-    assert.match(meetupPage, /<h1[^>]*>밴쿠버 한인 모임·소모임<\/h1>/);
+    assert.match(meetupPage, /<h1[^>]*>밴쿠버 한인 모임·소모임·밋업·동행<\/h1>/);
     assert.match(meetupPage, /<title data-rh="true">밴쿠버 한인 모임·소모임·밋업·동행 \| 글링<\/title>/);
     assert.match(meetupPage, /소모임[\s\S]*동행/);
     const event = graphs(meetupPage)[0]['@graph'][0].mainEntity.itemListElement[0].item;
@@ -143,7 +143,10 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
     // No meetup open in Toronto: the page still opens, explains how meetups work, and claims no Event.
     const torontoMeetups = readFileSync(join(directory, 'toronto', 'meetups.html'), 'utf8');
     assert.equal(h1s(torontoMeetups), 1);
-    assert.match(torontoMeetups, /<h1[^>]*>토론토 한인 모임·소모임<\/h1>/);
+    assert.match(torontoMeetups, /<h1[^>]*>토론토 한인 모임·소모임·밋업·동행<\/h1>/);
+    assert.equal(torontoMeetups.match(/<section id="gling-static-hub"[\s\S]*<\/section>/)[0].match(/밋업/g).length, 2, 'the H1 and the intro say 밋업 once each');
+    assert.match(torontoMeetups, /글링에서 동행 구하는 법[\s\S]*이런 모임을 열어요[\s\S]*언어교환/);
+    assert.match(torontoMeetups, /맛집·가 볼 곳: <a href="\/toronto\/places"[^>]*>토론토<\/a> · <a href="\/vancouver\/places"/);
     assert.match(torontoMeetups, /지금 신청받는 토론토 모임은 없어요/);
     assert.match(torontoMeetups, new RegExp(`<link rel="canonical" href="${PUBLIC_SITE}/toronto/meetups"`));
     assert.doesNotMatch(torontoMeetups, /noindex|"Event"|"ItemList"/);
@@ -152,7 +155,7 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
 
     // Settlement guides: official links with the date checked, also where there are no settlement posts yet.
     assert.deepEqual(GUIDE_HUBS.filter(key => !HUB_GUIDES[key]), [], 'every forced hub has a guide');
-    for (const guide of Object.values(HUB_GUIDES)) for (const [text, url, name] of guide.items) assert.ok(text && name && url.startsWith('https://'), url);
+    for (const guide of Object.values(HUB_GUIDES)) for (const [text, url, name] of guide.items ?? guide.sections.flatMap(([, , , items]) => items.map(([, ...rest]) => rest))) assert.ok(text && name && url.startsWith('https://'), url);
     const montreal = readFileSync(join(directory, 'montreal', 'settlement.html'), 'utf8');
     assert.equal(h1s(montreal), 1);
     assert.match(montreal, /<h1[^>]*>몬트리올 한인 정착 정보·가이드<\/h1>/);
@@ -164,20 +167,34 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
     assert.deepEqual(montrealGraph.map(item => item['@type']), ['CollectionPage', 'BreadcrumbList', 'FAQPage']);
     assert.equal(montrealGraph[0].lastReviewed, '2026-11-01');
     assert.equal(montrealGraph[0].mainEntity, undefined, 'no empty ItemList');
-    assert.match(readFileSync(join(directory, 'vancouver', 'settlement.html'), 'utf8'), /www2\.gov\.bc\.ca\/gov\/content\/health/);
+    assert.match(montreal, /href="\/settlement"/, 'every city guide links the national page');
+    // Vancouver: sections with a source under each fact, the ICBC exchange list, and the guide questions in the FAQ schema.
+    const vancouverGuide = readFileSync(join(directory, 'vancouver', 'settlement.html'), 'utf8');
+    assert.match(vancouverGuide, /www2\.gov\.bc\.ca\/gov\/content\/health/);
+    for (const id of ['first', 'home', 'help', 'faq', 'stories']) assert.match(vancouverGuide, new RegExp(`href="#${id}"[\\s\\S]*id="${id}"`), id);
+    assert.match(vancouverGuide, /한국 면허도 ICBC 교환 목록에 있어요[\s\S]*?출처: <a href="https:\/\/www\.icbc\.com\/driver-licensing\/moving-bc\/moving-from-another-country"/);
+    assert.match(vancouverGuide, /밴쿠버 한인들이 글링에 올린 정착 글이 여기 모여요/);
+    assert.match(vancouverGuide, /법률·이민 상담이 아니에요/);
+    const vancouverGraph = graphs(vancouverGuide)[0]['@graph'];
+    assert.equal(vancouverGraph[0].lastReviewed, '2026-12-11');
+    assert.deepEqual(vancouverGraph[2].mainEntity.map(item => item.name), ['MSP는 신청하면 바로 보장되나요?', 'SIN 없이도 일할 수 있나요?', '정착 글은 어떻게 올려요?']);
+    // A guide-only hub shows its name, not a zero count; Visited has one address.
     assert.match(vancouver, /href="\/vancouver\/settlement"[^>]*>밴쿠버 정착 가이드<\/a>/);
+    assert.match(vancouver, /href="\/vancouver\/settlement"[^>]*>정착 가이드<\/a>/);
+    assert.doesNotMatch(vancouver, />[^<]* 0<\/a>/);
+    assert.doesNotMatch(readFileSync(join(directory, 'toronto.html'), 'utf8'), /visited\?city=/);
     assert.match(vancouver, /href="\/vancouver\/meetups"/);
 
     const rss = readFileSync(join(directory, 'rss.xml'), 'utf8');
-    for (const path of ['/vancouver/rent', '/montreal/settlement', '/immigration']) assert.ok(rss.includes(`<link>${PUBLIC_SITE}${path}</link>`), path);
+    for (const path of ['/vancouver/rent', '/montreal/settlement', '/immigration', '/settlement']) assert.ok(rss.includes(`<link>${PUBLIC_SITE}${path}</link>`), path);
 
     const sitemap = readFileSync(join(directory, 'sitemap.xml'), 'utf8');
-    for (const path of ['/', '/vancouver', '/vancouver/rent', '/vancouver/life', '/vancouver/meetups', '/toronto/meetups', '/montreal/settlement', '/immigration', '/meetups', '/visited', '/en', '/faq']) {
+    for (const path of ['/', '/vancouver', '/vancouver/rent', '/vancouver/life', '/vancouver/meetups', '/toronto/meetups', '/montreal/settlement', '/immigration', '/settlement', '/meetups', '/visited', '/en', '/faq']) {
       assert.match(sitemap, new RegExp(`<loc>${PUBLIC_SITE}${path === '/' ? '/' : path}</loc>`), path);
     }
     assert.match(sitemap, new RegExp(`<loc>${PUBLIC_SITE}/vancouver/rent</loc><lastmod>2026-10-30</lastmod>`));
     assert.ok(!sitemap.includes('?city=') && !sitemap.includes('/vancouver/jobs') && !sitemap.includes('/vancouver/2<') && !sitemap.includes('/account-deletion'));
-    assert.equal((sitemap.match(/<url>/g) ?? []).length, 1 + 20, 'the one post with a real body (the 40 with a 5-character teaser stay noindex) + home, 3 cities, 2 hubs, 3 settlement guides, 3 city meetups, meetups, visited, immigration, faq, business, en, terms, privacy');
+    assert.equal((sitemap.match(/<url>/g) ?? []).length, 1 + 21, 'the one post with a real body (the 40 with a 5-character teaser stay noindex) + home, 3 cities, 2 hubs, 3 settlement guides, 3 city meetups, meetups, visited, immigration, settlement, faq, business, en, terms, privacy');
 
     const notFound = readFileSync(join(directory, '404.html'), 'utf8');
     assert.match(notFound, /l\.replace\(t\+l\.search\+l\.hash\)/, 'the 404 page sends old links to the canonical address');
@@ -189,7 +206,7 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
     const llms = readFileSync(join(directory, 'llms.txt'), 'utf8');
     assert.match(llms, /^# .*\n\n마지막 갱신 2026-10-30\n/);
     assert.ok(llms.includes('not the Gling AI video editor') && llms.includes('## 자주 묻는 질문') && llms.includes('- 비즈니스:'));
-    assert.ok(llms.includes(`${PUBLIC_SITE}/vancouver/rent`) && llms.includes(`${PUBLIC_SITE}/immigration`) && llms.includes(`${PUBLIC_SITE}/toronto/meetups`));
+    assert.ok(llms.includes(`${PUBLIC_SITE}/vancouver/rent`) && llms.includes(`${PUBLIC_SITE}/immigration`) && llms.includes(`${PUBLIC_SITE}/settlement`) && llms.includes(`${PUBLIC_SITE}/toronto/meetups`));
     assert.match(home, /href="\/immigration"/);
     for (const file of ['index.html', 'vancouver.html', join('vancouver', 'rent.html'), join('vancouver', '2.html'), join('vancouver', 'meetups.html'), join('posts', `${uuid(3)}.html`)]) graphs(readFileSync(join(directory, file), 'utf8'));
   } finally { rmSync(directory, { recursive: true }); }
