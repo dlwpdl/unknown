@@ -303,12 +303,13 @@ export function discoveryEventOnDays(item: DiscoveryItem, days: readonly string[
 }
 // 배달 할인은 참여 가게 데이터가 붙기 전까지 항상 비어 있다(필터는 미리 노출).
 export function discoveryMatches(item: DiscoveryItem, filters: DiscoveryFilter | readonly DiscoveryFilter[], query: string, top25Only = false) {
-  const category = item.category;
+  const category = item.category, q = query.trim().toLocaleLowerCase();
   const selected = typeof filters === 'string' ? [filters] : filters;
   return (!top25Only || !!item.top25) && (!selected.length || selected.some(filter => filter === 'all'
     || (filter === 'top25' ? !!item.top25 : filter === 'visited' ? !!item.glingVisited : filter === 'delivery' ? !!item.delivery : filter === 'events' ? item.source !== 'place' && ['festival', 'exhibition', 'event'].includes(category)
       : filter === 'places' ? !['housing', 'used', 'festival', 'event', 'nightlife', 'cafe', 'dining'].includes(category) : category === filter)))
-    && (`${item.title} ${item.label} ${item.top25?.reason ?? ''} ${item.post?.business?.name ?? ''} ${item.post?.body ?? ''} ${(item.post?.hashtags ?? []).join(' ')} ${DISCOVERY_CATEGORIES.find(value => value.id === category)?.label}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+    // No query: skip building the search text (this runs per item, per category, on every pan and tap).
+    && (!q || `${item.title} ${item.label} ${item.top25?.reason ?? ''} ${item.post?.business?.name ?? ''} ${item.post?.body ?? ''} ${(item.post?.hashtags ?? []).join(' ')} ${DISCOVERY_CATEGORIES.find(value => value.id === category)?.label}`.toLocaleLowerCase().includes(q)
     // A place's Korean search names (owner 2026-11-08 "영어를 한글로 쳐도 나오게하자"), spaces ignored; never shown.
-    || !!query.trim() && (item.place?.searchNames ?? []).some(name => name.replace(/\s+/g, '').includes(query.replace(/\s+/g, '').toLocaleLowerCase())));
+    || (item.place?.searchNames ?? []).some(name => name.replace(/\s+/g, '').includes(query.replace(/\s+/g, '').toLocaleLowerCase())));
 }
