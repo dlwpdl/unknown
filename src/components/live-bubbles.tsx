@@ -105,20 +105,29 @@ const untilClock = (expiresAt: string, locale: string, cityId: string) => format
 const NO_MARKERS: DiscoveryMarker[] = [];
 export function useLiveMarkers(map: LiveMap | null, now: number, show: boolean, cityId: string): DiscoveryMarker[] {
   const { tr, locale } = useLanguage(), hidden = useContentVisibility();
+  // The ended ids stand in for the clock, so the list changes only when a bubble actually ends, not on every minute tick (owner 2026-12-11).
+  const ended = map ? [...(map.mine ? [map.mine] : []), ...map.bubbles].filter(bubble => minutesLeft(bubble.expiresAt, now) === 0).map(bubble => bubble.id).join(',') : '';
   return useMemo(() => {
     if (!show || !map) return NO_MARKERS;
+    const gone = new Set(ended.split(','));
     const shown = [...(map.mine ? [map.mine] : []), ...map.bubbles.filter(bubble => !hidden('live_bubble', bubble.id, bubble.author.id))];
-    return shown.filter(bubble => minutesLeft(bubble.expiresAt, now) > 0).map(bubble => {
+    return shown.filter(bubble => !gone.has(bubble.id)).map(bubble => {
       const who = bubble === map.mine ? tr('나') : bubble.kind === 'pin' ? tr('글링') : bubble.demo ? tr('개발용 예시') : bubble.author.nickname;
       const sublabel = tr('{0} · {1}까지', who, untilClock(bubble.expiresAt, locale, cityId));
       return { id: `bubble:${bubble.id}`, latitude: bubble.latitude, longitude: bubble.longitude, color: BUBBLE_COLOR, label: bubble.body.slice(0, 80),
         sublabel: sublabel.slice(0, 40), icon: bubble.kind === 'pin' ? 'visited' : 'bubble' };
     });
-  }, [map, now, show, cityId, tr, locale, hidden]);
+  }, [map, ended, show, cityId, tr, locale, hidden]);
 }
 
 /** True until the meetup list for this map has been read once (the shared empty list means "not read"). */
 export const meetupMarkersPending = (markers: DiscoveryMarker[]) => markers === NO_MARKERS;
+
+/** What a meetup's map tag says now: started (off the map), the start time within the hour (git-76 review: no countdown), hours or days ahead, or '' with no start. */
+export function meetupPhase(startsAt: string | null | undefined, now: number) {
+  const start = startsAt ? Date.parse(startsAt) : NaN, minutes = Math.round((start - now) / 60000);
+  return start < now ? 'started' : !Number.isFinite(minutes) ? '' : minutes < 60 ? 'clock' : minutes < 1440 ? `${Math.round(minutes / 60)}h` : `${Math.round(minutes / 1440)}d`;
+}
 
 /** 근처 모임: the city's open meetups from the existing meetup feed, pinned at their linked place. */
 export function useMeetupMarkers(cityId: string, viewerScope: string, now: number, show: boolean): DiscoveryMarker[] {
@@ -131,19 +140,20 @@ export function useMeetupMarkers(cityId: string, viewerScope: string, now: numbe
     void loadPublicFeed(supabase, cityId, MEETUP_TAG, null, null, { viewerScope }).then(posts => { if (active) setResult({ key, posts }); }, () => {});
     return () => { active = false; };
   }, [show, cityId, viewerScope, key]);
-  return useMemo(() => !show || result?.key !== key ? NO_MARKERS : result.posts.flatMap(post => {
-    const room = post.room, start = room?.startsAt ? Date.parse(room.startsAt) : NaN;
-    if (!room || room.closed || room.recruitingClosed || start < now || hidden('post', post.id, post.author.id)) return [];
+  // Each tag's wording stands in for the clock, so the list changes only when a tag would read differently, not on every minute tick (owner 2026-12-11).
+  const phases = show && result?.key === key ? result.posts.map(post => meetupPhase(post.room?.startsAt, now)).join(',') : '';
+  return useMemo(() => !show || result?.key !== key ? NO_MARKERS : result.posts.flatMap((post, index) => {
+    const room = post.room, phase = phases.split(',')[index];
+    if (!room || room.closed || room.recruitingClosed || phase === 'started' || hidden('post', post.id, post.author.id)) return [];
     const url = postMapBody(post.body).url;
     const pin = splitPlaceMeetupBody(post.body, post.cityId)?.place ?? (url ? googleMapsPin(url) : null);
     if (!pin) return [];
-    // Within the hour the tag shows the start time, not a countdown that redraws the map every minute (git-76 review).
-    const minutes = Math.round((start - now) / 60000), seats = room.capacity ? Math.max(0, room.capacity - room.memberCount) : null;
-    const when = !Number.isFinite(minutes) ? '' : minutes < 60 ? untilClock(room!.startsAt!, locale, cityId) : minutes < 1440 ? tr('{0}시간 뒤', Math.round(minutes / 60)) : tr('{0}일 뒤', Math.round(minutes / 1440));
+    const ahead = parseInt(phase, 10), seats = room.capacity ? Math.max(0, room.capacity - room.memberCount) : null;
+    const when = phase === 'clock' ? untilClock(room.startsAt!, locale, cityId) : phase.endsWith('h') ? tr('{0}시간 뒤', ahead) : phase.endsWith('d') ? tr('{0}일 뒤', ahead) : '';
     const sublabel = [when, seats === null ? '' : seats ? tr('{0}자리 남음', seats) : tr('자리 다 찼어요')].filter(Boolean).join(' · ');
     return [{ id: `meetup:${post.id}`, latitude: pin.latitude, longitude: pin.longitude, color: MEETUP_COLOR, label: (room.title || post.title).slice(0, 80),
       ...(sublabel ? { sublabel: sublabel.slice(0, 40) } : {}), icon: 'events' }];
-  }), [show, result, key, now, hidden, tr, locale, cityId]);
+  }), [show, result, key, phases, hidden, tr, locale, cityId]);
 }
 
 /** The card under the map: leave a bubble, see mine, or open a request someone sent. */

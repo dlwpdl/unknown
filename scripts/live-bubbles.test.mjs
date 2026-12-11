@@ -262,3 +262,42 @@ test('map name tags show when a bubble ends, so they stay the same minute to min
   // Node without full ICU prints 'PM 3:40' for ko-KR, phones print '오후 3:40'; the hour is what matters.
   assert.match(formatMeetupTime('2026-11-08T22:40:00Z', 'ko-KR', 'America/Vancouver', { hour: 'numeric', minute: '2-digit' }), /(^|\D)3:40$/, 'B.C. clock (UTC-7)');
 });
+
+test('map bubble and meetup tags rebuild only when one ends or reads differently, not on every clock tick (owner 2026-12-11)', async () => {
+  const [{ default: ts }, vm, live, chillingDate, postMaps] = await Promise.all([import('typescript'), import('node:vm'), import('../src/lib/live-bubbles.ts'), import('../src/lib/chilling-date.ts'), import('../src/lib/post-maps.ts')]);
+  const { tr } = await import('../src/i18n/index.ts');
+  // useMemo keeps its value while the dependencies stay the same, like React, one slot per hook call in order.
+  let slot = 0, memos = [], feed = null;
+  const useMemo = (fn, deps) => { const at = slot++, last = memos[at], value = last && last.deps.every((dep, i) => Object.is(dep, deps[i])) ? last.value : fn(); memos[at] = { deps, value }; return value; };
+  const react = { useMemo, useState: () => [feed, () => {}], useEffect() {}, useCallback: fn => fn, useRef: current => ({ current }), useSyncExternalStore: () => null };
+  const neverHidden = () => false, language = { tr, locale: 'ko-KR' };
+  const known = { react, 'react-native': { StyleSheet: { create: value => value } }, '@/lib/live-bubbles': live, '@/lib/chilling-date': chillingDate, '@/lib/post-maps': postMaps, '@/lib/meetup-destination': { splitPlaceMeetupBody: () => null }, '@/lib/discovery': { DISCOVERY_CATEGORIES: [] },
+    '@/hooks/use-language': { useLanguage: () => language }, '@/hooks/use-content-visibility': { useContentVisibility: () => neverHidden } };
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/components/live-bubbles.tsx', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText,
+    { exports, require: name => known[name] ?? new Proxy({}, { get: (_target, key) => key === '__esModule' ? false : () => ({}) }) });
+  const at = Date.parse('2026-12-11T20:00:00Z'), minute = 60000, iso = ms => new Date(ms).toISOString();
+  const bubble = (id, ends) => ({ id, kind: 'bubble', demo: false, body: id, latitude: 49.28, longitude: -123.12, expiresAt: iso(ends), author: { id: `a-${id}`, nickname: id } });
+  const map = { mine: null, bubbles: [bubble('soon', at + 2.5 * minute), bubble('later', at + 50 * minute)], waves: [] };
+  const liveAt = now => { slot = 0; return exports.useLiveMarkers(map, now, true, 'vancouver'); };
+  const first = liveAt(at);
+  assert.deepEqual(Array.from(first, marker => marker.id), ['bubble:soon', 'bubble:later']);
+  assert.equal(liveAt(at + minute), first, 'a minute later with nothing ended: the very same list, so the map does nothing');
+  const after = liveAt(at + 3 * minute);
+  assert.notEqual(after, first);
+  assert.deepEqual(Array.from(after, marker => marker.id), ['bubble:later'], 'the ended bubble leaves the map');
+  assert.equal(liveAt(at + 4 * minute), after);
+
+  const meetup = (id, starts) => ({ id, cityId: 'vancouver', title: id, body: 'https://maps.google.com/?q=49.28,-123.12', author: { id: `a-${id}` }, room: { startsAt: iso(starts), closed: false, recruitingClosed: false, capacity: 4, memberCount: 1, title: id } });
+  feed = { key: 'vancouver:guest', posts: [meetup('soon', at + 30 * minute), meetup('tonight', at + 5 * 60 * minute)] };
+  memos = [];
+  const meetupsAt = now => { slot = 0; return exports.useMeetupMarkers('vancouver', 'guest', now, true); };
+  const before = meetupsAt(at);
+  assert.deepEqual(Array.from(before, marker => marker.id), ['meetup:soon', 'meetup:tonight'], 'both meetups have a pin');
+  assert.match(before[1].sublabel, /5시간 뒤/);
+  assert.equal(meetupsAt(at + minute), before, 'tags read the same a minute later: the very same list');
+  const started = meetupsAt(at + 31 * minute);
+  assert.deepEqual(Array.from(started, marker => marker.id), ['meetup:tonight'], 'a started meetup leaves the map');
+  assert.match(meetupsAt(at + 60 * minute)[0].sublabel, /4시간 뒤/, 'the hours tag still counts down');
+  assert.deepEqual(['', 'started', 'clock', '2h', '3d'], [exports.meetupPhase(null, at), exports.meetupPhase(iso(at - 1), at), exports.meetupPhase(iso(at + 59 * minute), at), exports.meetupPhase(iso(at + 90 * minute), at), exports.meetupPhase(iso(at + 3 * 1440 * minute), at)]);
+});
