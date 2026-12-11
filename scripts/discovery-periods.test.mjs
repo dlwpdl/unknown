@@ -46,3 +46,11 @@ test('provided multi-day events overlap local days, midnight end is exclusive an
   assert.equal(discovery.discoveryEventOnDays({ source: 'post', category: 'housing' }, ['2026-10-18']), true);
   assert.equal(discovery.discoveryEventOnDays(event, []), true);
 });
+
+test('place statuses read whole UTC days, so the map can hand them the day instead of the minute clock', () => {
+  const day = 86_400_000, place = { opened: { on: '2026-09-12' }, hot: { since: '2026-10-12' } };
+  // Every hour, and the last millisecond before it, across both windows opening and closing.
+  for (let at = Date.parse('2026-09-11T00:00:00Z'); at < Date.parse('2027-01-01T00:00:00Z'); at += 3_600_000) for (const now of [at - 1, at]) {
+    assert.deepEqual(discovery.placeStatuses(place, null, false, Math.floor(now / day) * day), discovery.placeStatuses(place, null, false, now), new Date(now).toISOString());
+  }
+});
