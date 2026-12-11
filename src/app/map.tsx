@@ -502,6 +502,9 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     if (!next) return;
     if (routeCityId && !onClose) router.setParams({ cityId: next.id }); else void selectCity(next);
   };
+  // A pan that ends where it started (or a re-sent moveend) keeps the old state, so nothing downstream recomputes.
+  const onMoved = useCallback((bounds: DiscoveryBounds, zoom?: number) => setMoved(prev => prev && prev.zoom === zoom && JSON.stringify(prev.bounds) === JSON.stringify(bounds) ? prev : { bounds, zoom }), []);
+  const mapCities = useMemo(() => CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' })), [tr]);
   const locate = async () => {
     if (locating) return;
     const revision = ++locationRevision.current; setLocating(true); setLocationError('');
@@ -533,7 +536,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     let active = true;
     Location.getForegroundPermissionsAsync().then(({ granted }) => { if (active && granted) void locate(); }, () => {});
     return () => { active = false; };
-  }, [serviceMarkers, userLocation]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [serviceMarkers.map(m => m.id).join(), userLocation]); // eslint-disable-line react-hooks/exhaustive-deps -- ids only: a theme or language change rebuilds the markers and must not move the map
   const showMap = () => { play('selection'); setSheet('closed'); };
   const toggleFilter = (value: DiscoveryFilter) => {
     setMeetupsOnly(false); setServicesOpen(false); setServiceSub(null);
@@ -582,7 +585,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     if (!filtersOpen) return [];
     const only = selectedFilters.length === 1 && !servicesOpen ? selectedFilters[0] : null;
     const places = MAP_CATEGORIES.map(id => {
-      const label = tr(filters.find(value => value.id === id)!.label), matches = scopedItems.filter(item => discoveryMatches(item, [id], query));
+      const label = tr(filters.find(value => value.id === id)!.label), matches = scopedItems.filter(item => discoveryMatches(item, [id], search));
       const subs = PLACE_SUBCATEGORIES.filter(option => option.filter === id).map(option => ({ option, count: matches.filter(item => item.place?.subcategories?.includes(option.id)).length })).filter(value => value.count);
       const kinds = id === 'festival' ? eventKindOptions(matches) : [];
       const toggleSub = (sub: string) => { if (only !== id) { pickCategory(id, sub); return; } setEventKindPick(null); setSubcategories(value => value.includes(sub) ? value.filter(other => other !== sub) : [...value, sub]); };
@@ -605,7 +608,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       rows: mid.subs.filter(value => counts.get(value.id)).map(value => ({ id: value.id, label: name(value), art: mid.id === 'festival' ? 'festival' : `svc_${value.id}`, count: counts.get(value.id),
         selected: servicesOpen && serviceSub === value.id, onPick: () => { pickService(value.id); setSheet('half'); setFiltersOpen(false); } })) }));
     return [...kinds, ...places];
-  }, [filtersOpen, scopedItems, query, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filtersOpen, scopedItems, search, selectedFilters, servicesOpen, serviceSub, activeSubcategories, activeEventKind, services, language, tr]); // eslint-disable-line react-hooks/exhaustive-deps
   const filterChip = (value: typeof filters[number]) => {
     const selected = value.id === 'all' ? !selectedFilters.length && !servicesOpen : selectedFilters.includes(value.id);
     return artChip({ id: value.id, label: tr(value.label), selected, analyticsId: 'discovery.filter', onPress: () => toggleFilter(value.id), ink: value.id === 'top25' ? top25Ink : undefined, onLayout: filterRow.chip(value.id) });
@@ -843,8 +846,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     </View>}
     {!!current?.errors.length && <View style={styles.notice}><ThemedText type="small" accessibilityRole="alert">{current.errors.map(error => tr(error)).join(' ')} {tr("새로고침으로 다시 시도할 수 있어요.")}</ThemedText></View>}
     <View style={styles.content} pointerEvents="box-none" onLayout={event => { const { x, y, width, height } = event.nativeEvent.layout; setContentHeight(height); slot.set({ frame: { left: x, top: y, width, height } }); }}>
-      <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' }))} selectedId={serviceCard ? `svc:${serviceCard.id}` : selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
-        bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={(bounds, zoom) => setMoved({ bounds, zoom })} onCity={chooseCity} /></MapPortal>
+      <MapPortal slot={slot}><DiscoveryMap keepPage markers={mapMarkers} cityName={city.englishName} cities={mapCities} selectedId={serviceCard ? `svc:${serviceCard.id}` : selected?.id} center={center} userLocation={userLocation} compass={compass} topInset={mapFiltersHeight}
+        bottomInset={cardShown || sheet === 'closed' ? rowBottom : sheetCover} active={isFocused} loading={waiting} onSelect={selectPin} onMoved={onMoved} onCity={chooseCity} /></MapPortal>
       {/* The full price compare runs to the top; its header back button brings the chips back. */}
       {!compareFull && <View testID="map-filter-overlay" pointerEvents="box-none" onLayout={event => setMapFiltersHeight(event.nativeEvent.layout.height)} style={styles.mapFilters}>
         {/* Map labels stop running into the chip names (owner 2026-11-06 "칩 줄 뒤에 옅은 그라데이션"); the chips themselves stay as they are.
