@@ -89,8 +89,10 @@ export function indexedPosts(posts) {
   return posts.filter(post => {
     const text = String(post.preview || post.teaser || '').trim();
     if (text.length < MIN_INDEXED_TEXT) return false;
-    if (!post.businessId) return true;
-    const key = `${post.businessId}\n${text.slice(0, 80)}`;
+    // The same promo is often reposted by one business or one member, sometimes per city.
+    const owner = post.businessId || post.author;
+    if (!owner) return true;
+    const key = `${owner}\n${text.slice(0, 80)}`;
     return !seen.has(key) && !!seen.add(key);
   });
 }

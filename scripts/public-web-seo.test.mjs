@@ -122,12 +122,12 @@ test('정적 글 페이지는 큰 공유 카드 메타와 사진 없는 글의 �
   assert.ok(photo.includes('content="https://db.example/p.jpg"') && !photo.includes('og:image:width'), 'photo dimensions are unknown, so none are declared');
 });
 
-test('빈 글과 다른 도시에 겹친 비즈니스 글은 noindex로 sitemap·rss·llms에서 빠진다', async () => {
+test('빈 글과 같은 비즈니스·회원이 겹쳐 올린 글은 noindex로 sitemap·rss·llms에서 빠진다', async () => {
   const { indexedPosts, prerenderPublicPosts } = await import('./prerender-public-posts.mjs');
   const long = '밴쿠버 다운타운에서 주말마다 열리는 장터 이야기예요. 어디서 무엇을 파는지, 몇 시에 가면 덜 붐비는지 적어 봤어요.';
   const post = (id, extra) => ({ id: `00000000-0000-4000-8000-00000000000${id}`, cityId: 'vancouver', title: `글 ${id}`, lastmod: `2026-12-0${9 - id}T00:00:00Z`, preview: long, ...extra });
-  const posts = [post(1), post(2, { preview: '하이용' }), post(3, { businessId: 'b1' }), post(4, { businessId: 'b1', cityId: 'toronto' }), post(5, { businessId: 'b2', cityId: 'toronto' })];
-  assert.deepEqual(indexedPosts(posts).map(item => item.id.at(-1)), ['1', '3', '5']);
+  const posts = [post(1), post(2, { preview: '하이용' }), post(3, { businessId: 'b1' }), post(4, { businessId: 'b1', cityId: 'toronto' }), post(5, { businessId: 'b2', cityId: 'toronto' }), post(6, { author: 'm1' }), post(7, { author: 'm1' })];
+  assert.deepEqual(indexedPosts(posts).map(item => item.id.at(-1)), ['1', '3', '5', '6']);
   const directory = mkdtempSync(join(tmpdir(), 'gling-seo-thin-'));
   try {
     writeFileSync(join(directory, '+not-found.html'), '<html><head><title>x</title></head><body></body></html>');
