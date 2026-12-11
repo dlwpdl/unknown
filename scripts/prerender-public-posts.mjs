@@ -81,6 +81,20 @@ export function topicHubs(posts) {
   }));
 }
 
+// Posts kept out of search (noindex, and out of the sitemap, rss.xml and llms.txt) but still readable by link:
+// near-empty bodies, and the same business post repeated in another city (the newest copy stays). SEO audit 2026-12-11.
+export const MIN_INDEXED_TEXT = 50;
+export function indexedPosts(posts) {
+  const seen = new Set();
+  return posts.filter(post => {
+    const text = String(post.preview || post.teaser || '').trim();
+    if (text.length < MIN_INDEXED_TEXT) return false;
+    if (!post.businessId) return true;
+    const key = `${post.businessId}\n${text.slice(0, 80)}`;
+    return !seen.has(key) && !!seen.add(key);
+  });
+}
+
 const LINK = 'color:#CBB9FF';
 export const koreanDate = value => { const time = Date.parse(value); return Number.isFinite(time) ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'America/Vancouver', year: 'numeric', month: 'long', day: 'numeric' }).format(time) : ''; };
 export const isoDate = value => { const time = Date.parse(value); return Number.isFinite(time) ? new Date(time).toISOString() : ''; };
@@ -90,7 +104,7 @@ export const breadcrumbHtml = items => `<nav aria-label="경로" style="margin:0
 const CITY_COVERS = new Set(['vancouver', 'toronto', 'montreal']);
 export const postCover = cityId => `${PUBLIC_SITE}/share-covers/${CITY_COVERS.has(cityId) ? cityId : 'post'}.png`;
 
-export function renderPublicPost(template, post, related = [], hub = null) {
+export function renderPublicPost(template, post, related = [], hub = null, indexed = true) {
   const url = publicPostUrl(post.id), title = `${post.title} | 글링`;
   const hubUrl = post.cityId ? `/${post.cityId}` : null, topicPath = hub?.path ?? hubUrl;
   const text = post.preview || post.teaser || '';
@@ -101,7 +115,7 @@ export function renderPublicPost(template, post, related = [], hub = null) {
   const head = [
     `<title data-rh="true">${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" data-rh="true"/>`,
-    '<meta name="robots" content="index, follow, max-image-preview:large" data-rh="true"/>',
+    `<meta name="robots" content="${indexed ? 'index, follow, max-image-preview:large' : 'noindex, follow'}" data-rh="true"/>`,
     // Smart App Banner "Open" hands this post to the installed app.
     `<meta name="apple-itunes-app" content="app-id=6809273242, app-argument=gling://post/${post.id}"/>`,
     `<link rel="canonical" href="${url}" data-rh="true"/>`,
@@ -160,7 +174,7 @@ export function withStaticPage(template, head, body) {
 
 export async function prerenderPublicPosts(directory, options, loaded = null) {
   const { posts, meetups } = loaded ?? await loadPublicPosts(options);
-  const hubs = topicHubs(posts);
+  const hubs = topicHubs(posts), indexed = new Set(indexedPosts(posts));
   // The 404 shell is what static hosts already serve for /posts/:id, so the client router hydrates it unchanged.
   const template = readFileSync(join(directory, '+not-found.html'), 'utf8');
   for (const folder of ['posts', 'post', 'share']) mkdirSync(join(directory, folder), { recursive: true });
@@ -168,7 +182,7 @@ export async function prerenderPublicPosts(directory, options, loaded = null) {
     // The next few newer-or-older posts from the same city, so every prerendered post links to others.
     const sameCity = posts.filter(item => item.cityId === post.cityId && item.id !== post.id);
     const at = Math.max(0, sameCity.findIndex(item => posts.indexOf(item) > index) - 4);
-    writeFileSync(join(directory, 'posts', `${post.id}.html`), renderPublicPost(template, post, sameCity.slice(at, at + 8), hubs.get(`${post.cityId}/${post.tagSlug}`)));
+    writeFileSync(join(directory, 'posts', `${post.id}.html`), renderPublicPost(template, post, sameCity.slice(at, at + 8), hubs.get(`${post.cityId}/${post.tagSlug}`), indexed.has(post)));
     const moved = redirectPage(publicPostUrl(post.id), post.title);
     writeFileSync(join(directory, 'post', `${post.id}.html`), moved);
     writeFileSync(join(directory, 'share', `${post.id}.html`), moved);
