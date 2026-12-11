@@ -1,5 +1,5 @@
 import type { Metadata } from 'expo-router/server';
-import { PUBLIC_CHANNELS, PUBLIC_PLAY_STORE, PUBLIC_SITE, publicAboutGling, publicDisambiguation, publicImmigrationMeta, publicSiteName } from '@/lib/public-seo';
+import { PUBLIC_CHANNELS, PUBLIC_PLAY_STORE, PUBLIC_SITE, publicAboutGling, publicDisambiguation, publicImmigrationMeta, publicSettlementMeta, publicSiteName } from '@/lib/public-seo';
 
 export const publicReaderDescription = '밴쿠버·토론토·몬트리올 한인 커뮤니티 글링에서 동네 이야기, 맛집, 렌트·구인·중고, 모임을 둘러보세요. 미리보기는 바로 보고, 로그인하면 전체 글을 읽을 수 있어요.';
 
@@ -98,6 +98,36 @@ export const publicImmigrationSchema = {
       { '@type': 'ListItem', position: 1, name: '글링', item: `${PUBLIC_SITE}/` },
       { '@type': 'ListItem', position: 2, name: publicImmigrationMeta.heading, item: `${PUBLIC_SITE}/immigration` },
     ] },
+  ],
+};
+
+// Official facts only, each with the page it was checked on (publicSettlementMeta.checked).
+const SIN_URL = 'https://www.canada.ca/en/employment-social-development/services/sin.html';
+const HEALTH_URL = 'https://www.canada.ca/en/immigration-refugees-citizenship/services/new-immigrants/new-life-canada/health-care-card.html';
+const SERVICES_URL = 'https://ircc.canada.ca/english/newcomers/services/index.asp';
+export const SETTLEMENT_FIRST = [
+  { name: 'SIN(사회보장번호)', text: '캐나다에서 일하거나 정부 프로그램·혜택을 받으려면 9자리 SIN이 있어야 해요.', url: SIN_URL, source: 'Service Canada · SIN' },
+  { name: '의료보험', text: '의료보험은 주마다 제도가 따로 있어요. 보장이 시작되기까지 최대 3개월 걸릴 수 있어서, 신청 방법은 위 도시별 가이드에서 먼저 확인하세요.', url: HEALTH_URL, source: 'IRCC · 캐나다 의료 제도' },
+  { name: '은행 계좌', text: '계좌를 열 때는 신분증 사본이 아니라 원본을 가져가야 해요.', url: 'https://www.canada.ca/en/financial-consumer-agency/services/banking/opening-bank-account.html', source: '캐나다 금융소비자청 · 은행 계좌 열기' },
+  { name: '세금과 정부 혜택', text: '자격이 되면 도착하자마자 정부 혜택과 크레딧을 신청할 수 있어요.', url: 'https://www.canada.ca/en/revenue-agency/services/tax/international-non-residents/individuals-leaving-entering-canada-non-residents/newcomers-canada-immigrants.html', source: '캐나다 국세청(CRA) · 신규 이민자 안내' },
+  { name: '무료 정착 서비스', text: '영주권자, 영주권 승인을 받은 사람, 일부 임시 거주자는 정부가 지원하는 정착 서비스를 무료로 받을 수 있어요. 가까운 기관은 우편번호나 도시 이름으로 찾아요.', url: SERVICES_URL, source: 'IRCC · 무료 정착 서비스 찾기' },
+];
+export const SETTLEMENT_FAQ = [
+  { question: '도착하면 뭐부터 해요?', answer: '정해진 순서는 없지만, 의료보험은 보장이 시작되기까지 시간이 걸려서 일찍 신청할수록 좋아요. 일하려면 SIN도 있어야 해요.', sources: [[HEALTH_URL, 'IRCC · 캐나다 의료 제도'], [SIN_URL, 'Service Canada · SIN']] },
+  { question: '정착 서비스는 정말 무료예요?', answer: '대상이 되면 무료예요. 영주권자, 영주권 승인을 받은 사람, 일부 임시 거주자가 받을 수 있고, 내가 대상인지는 IRCC 페이지에서 확인할 수 있어요.', sources: [[SERVICES_URL, 'IRCC · 무료 정착 서비스 찾기']] },
+  { question: '다른 한인들 정착 이야기는 어디서 봐요?', answer: '도시별 정착 가이드 아래에 한인들이 글링에 올린 정착 글이 모여요.', sources: [] },
+] as const;
+
+export const publicSettlementSchema = {
+  '@context': 'https://schema.org', '@graph': [
+    { '@type': 'WebPage', '@id': `${PUBLIC_SITE}/settlement`, url: `${PUBLIC_SITE}/settlement`, name: publicSettlementMeta.heading,
+      description: publicSettlementMeta.description, inLanguage: 'ko', lastReviewed: publicSettlementMeta.checked, isPartOf: { '@id': `${PUBLIC_SITE}/#website` },
+      significantLink: SETTLEMENT_FIRST.map(item => item.url) },
+    { '@type': 'BreadcrumbList', itemListElement: [
+      { '@type': 'ListItem', position: 1, name: '글링', item: `${PUBLIC_SITE}/` },
+      { '@type': 'ListItem', position: 2, name: '캐나다 정착', item: `${PUBLIC_SITE}/settlement` },
+    ] },
+    { '@type': 'FAQPage', '@id': `${PUBLIC_SITE}/settlement#faq`, mainEntity: SETTLEMENT_FAQ.map(item => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: item.answer } })) },
   ],
 };
 

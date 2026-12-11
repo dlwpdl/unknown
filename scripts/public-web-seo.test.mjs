@@ -40,6 +40,8 @@ test('기존 export는 공개 도시별 라이브 sitemap/AI 탐색과 보호 �
     assert.ok(!sitemap.includes('/merchant'));
     assert.ok(!sitemap.includes('/admin'));
     assert.ok(sitemap.includes(`${PUBLIC_SITE}/privacy`));
+    // The national settlement guide sits next to /immigration so both are crawled and cited.
+    assert.ok(sitemap.includes(`<loc>${PUBLIC_SITE}/settlement</loc>`) && llms.includes(`${PUBLIC_SITE}/settlement`));
     assert.ok(!sitemap.includes('?city='), 'city filters canonicalize to the home page');
     assert.ok(!llms.includes('sb_publishable_'));
     assert.ok(!llms.includes('supabase.co'), 'llms.txt links only gling.ca pages');

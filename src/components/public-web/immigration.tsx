@@ -18,7 +18,7 @@ export default function PublicImmigration() {
         <ul className="biz-examples">{section.links.map(link => <li key={link.url}><a href={link.url} rel="noopener" onClick={tap}><strong>{link.name}</strong><span>{link.about}</span></a></li>)}</ul>
       </section>)}
       <section aria-labelledby="im-arrive"><h2 id="im-arrive">캐나다에 도착하면</h2>
-        <p>의료보험이나 운전면허는 주마다 달라서, 도착하고 바로 챙길 것들은 도시별 정착 가이드에 따로 모았어요.</p>
+        <p>의료보험이나 운전면허는 주마다 달라서, 도착하고 바로 챙길 것들은 도시별 정착 가이드에 따로 모았어요. 어느 주에 살든 똑같이 챙길 것은 <a href="/settlement" onClick={tap}>캐나다 한인 정착 가이드</a>에 있어요.</p>
         <ul className="biz-examples">{CITY_GUIDES.map(([id, name]) => <li key={id}><a href={`/${id}/settlement`} onClick={tap}><strong>{name} 정착 가이드</strong><span>{name}에 와서 먼저 챙길 것</span></a></li>)}</ul>
         <p style={{ marginTop: 16 }}>먼저 와서 지내는 한인들한테 직접 묻고 싶은 건 글링 앱에 올리면 돼요. <a href="https://apps.apple.com/ca/app/id6809273242" onClick={tap}>iPhone 앱 받기</a> · <a href={PUBLIC_PLAY_STORE} onClick={tap}>Android 앱 받기</a></p>
       </section>

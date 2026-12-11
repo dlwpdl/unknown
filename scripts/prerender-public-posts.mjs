@@ -69,7 +69,7 @@ export async function loadPublicPosts({ url, key, cities, searchToken, fetcher =
 }
 
 // Settlement hubs carry an official guide box (finish-public-web.mjs HUB_GUIDES), so they stand with fewer than 5 posts (owner 2026-11-01).
-export const GUIDE_HUBS = ['vancouver/settlement', 'toronto/settlement', 'montreal/settlement'];
+export const GUIDE_HUBS = ['vancouver/housing', 'vancouver/settlement', 'toronto/settlement', 'montreal/settlement'];
 
 // City × topic combinations with enough public posts to stand as their own page.
 export function topicHubs(posts) {

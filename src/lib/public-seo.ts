@@ -147,6 +147,14 @@ export const publicImmigrationMeta = {
   checked: '2026-11-01',
 };
 
+// /settlement (src/components/public-web/settlement.tsx): what applies in every province, then the city settlement guides.
+export const publicSettlementMeta = {
+  title: '캐나다 한인 정착 가이드 · 의료보험·SIN·은행·정착 서비스 공식 안내 | 글링',
+  description: '캐나다에 막 온 한인이 처음 챙기는 SIN, 의료보험, 은행 계좌, 무료 정착 서비스를 정부 공식 페이지 링크와 함께 모았어요. 밴쿠버·토론토·몬트리올 정착 가이드로 바로 이어져요.',
+  heading: '캐나다 한인 정착 가이드',
+  checked: '2026-12-11',
+};
+
 export type PublicPostFacts = {
   id: string; title: string; city?: string | null; cityId?: string | null; label?: string | null; tagSlug?: string | null;
   text?: string | null; createdAt?: string | null; author?: string | null; authorIsBusiness?: boolean;

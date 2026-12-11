@@ -1,7 +1,7 @@
 import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html';
 import { Children, cloneElement, isValidElement, type PropsWithChildren } from 'react';
 import { WebNightColors } from '@/constants/theme';
-import { publicFaqSchema, publicHomeSchema, publicImmigrationSchema } from '@/components/public-web/metadata';
+import { publicFaqSchema, publicHomeSchema, publicImmigrationSchema, publicSettlementSchema } from '@/components/public-web/metadata';
 import { publicEnglishSchema } from '@/components/public-web/english';
 import { jsonLd } from '@/lib/public-seo';
 
@@ -28,6 +28,7 @@ export default function RootHtml({ children, pathname }: PropsWithChildren<{ pat
         {pathname === '/' && <script data-rh="true" type="application/ld+json">{jsonLd(publicHomeSchema)}</script>}
         {pathname === '/faq' && <script data-rh="true" type="application/ld+json">{jsonLd(publicFaqSchema)}</script>}
         {pathname === '/immigration' && <script data-rh="true" type="application/ld+json">{jsonLd(publicImmigrationSchema)}</script>}
+        {pathname === '/settlement' && <script data-rh="true" type="application/ld+json">{jsonLd(publicSettlementSchema)}</script>}
         {/* The English page's own Head runs only after hydration; its language links are added by scripts/finish-public-web.mjs. */}
         {pathname === '/en' && <script data-rh="true" type="application/ld+json">{jsonLd(publicEnglishSchema)}</script>}
       </head>

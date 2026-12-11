@@ -28,7 +28,7 @@ export function PublicHeader({ cityId, placesCityId, current, language: fixed }:
     <a data-analytics="web_control_5" className="reader-brand" href="/" aria-label={ko ? '글링 홈' : 'Gling home'} onClick={() => play('selection')}><img src={wordmark} alt="gling" width="144" height="60" /></a>
     <nav aria-label={ko ? '주요 메뉴' : 'Main navigation'}>
       <a href={`/${city}`} aria-current={page('today')} onClick={() => play('selection')}>{ko ? '오늘' : 'Today'}</a>
-      <a data-analytics="web_control_7" href={`/meetups?city=${city}`} aria-current={page('meetups')} onClick={() => play('selection')}>{ko ? '모임' : 'Meetups'}</a>
+      <a data-analytics="web_control_7" href={`/${city}/meetups`} aria-current={page('meetups')} onClick={() => play('selection')}>{ko ? '모임' : 'Meetups'}</a>
       <a data-analytics="web_control_6" href={`/?city=${city}&tag=festival#stories`} aria-current={page('festival')} onClick={() => play('selection')}>{ko ? '페스티벌' : 'Festivals'}</a>
       <a href={`/${placesCityId ?? city}/places`} aria-current={page('places')} onClick={() => play('selection')}>{ko ? '장소' : 'Places'}</a>
       <a href="/visited" aria-current={page('visited')} onClick={() => play('selection')}>Gling Visited</a>

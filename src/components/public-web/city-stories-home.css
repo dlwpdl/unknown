@@ -144,8 +144,8 @@
 .city-home .nearby-links a{display:flex;align-items:center;justify-content:space-between;min-height:66px;border-bottom:1px solid var(--line);font-size:15px}
 .city-home .nearby-links a:hover{color:var(--iris)}
 .city-home .nearby-links a small{display:block;color:var(--soft);font-size:11px;margin-top:3px}
-.city-home .faq{padding-block:60px 100px;display:grid;grid-template-columns:4fr 8fr;gap:64px;border-top:1px solid var(--line)}
-.city-home .faq h2{font-size:34px}
+.city-home .faq,.city-home .cityjump{padding-block:60px 100px;display:grid;grid-template-columns:4fr 8fr;gap:64px;border-top:1px solid var(--line)}
+.city-home .faq h2,.city-home .cityjump h2{font-size:34px}
 .city-home .faq details{border-bottom:1px solid var(--line)}
 .city-home .faq summary{min-height:70px;padding-block:20px;cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:20px;font-size:16px;letter-spacing:-.02em}
 .city-home .faq summary::-webkit-details-marker{display:none}
@@ -153,6 +153,16 @@
 .city-home .faq details[open] summary:after{content:'−'}
 .city-home .faq details>p{padding-bottom:24px;max-width:590px;color:var(--soft);font-size:15px;line-height:1.75}
 .city-home .faq details a{color:var(--iris);text-decoration:underline;text-underline-offset:4px}
+.city-home .cityjump{row-gap:32px}
+.city-home .cityjump .soft{margin-top:16px;font-size:14px}
+.city-home .cityjump-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.city-home .cityjump-city{border-top:1px solid var(--ink)}
+.city-home .cityjump-name{display:flex;align-items:center;justify-content:space-between;min-height:78px;font-size:22px;font-weight:700;letter-spacing:-.035em}
+.city-home .cityjump small{display:block;margin-top:3px;color:var(--soft);font-size:12px;font-weight:400;letter-spacing:0}
+.city-home .cityjump ul{list-style:none;margin:0;padding:0}
+.city-home .cityjump li a{display:flex;align-items:center;justify-content:space-between;min-height:52px;border-top:1px solid var(--line);font-size:15px}
+.city-home .cityjump a:hover{color:var(--iris)}
+.city-home .cityjump-national{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;padding:0 22px;border:1px solid var(--line);border-radius:16px;background:var(--surface);font-size:16px}
 .city-home .city-app-band{background:var(--iris);color:#171123;padding-top:50px}
 .city-home .footer-top{display:flex;justify-content:space-between;gap:20px;align-items:start}
 .city-home .footer-top h2{font-size:clamp(25px,3vw,42px)}
@@ -188,7 +198,7 @@
 .city-home .nearby{gap:36px}
 .city-home .wide-row .story-meta{gap:16px}
 .city-home .demo-note{max-width:135px;text-align:right}
-.city-home .faq{gap:36px}
+.city-home .faq,.city-home .cityjump{gap:36px}
 .city-home .wide-row .story-content p{max-width:430px}}
 @media(max-width:760px){
 .city-home .hero{padding-top:25px}
@@ -260,10 +270,16 @@
 .city-home .nearby-photo{height:340px}
 .city-home .nearby-copy h2{font-size:32px;max-width:310px}
 .city-home .nearby-copy>p{margin-block:18px 24px;font-size:15px;max-width:350px}
-.city-home .faq{grid-template-columns:1fr;gap:24px;padding-block:45px 60px}
-.city-home .faq h2{font-size:29px}
+.city-home .faq,.city-home .cityjump{grid-template-columns:1fr;gap:24px;padding-block:45px 60px}
+.city-home .faq h2,.city-home .cityjump h2{font-size:29px}
 .city-home .faq summary{font-size:15px;min-height:66px}
 .city-home .faq details>p{font-size:14px}
+.city-home .cityjump-grid{grid-template-columns:1fr;gap:8px}
+.city-home .cityjump-name{min-height:64px;font-size:20px}
+.city-home .cityjump ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-bottom:16px}
+.city-home .cityjump li a{justify-content:center;min-height:44px;padding:0 6px;border:1px solid var(--line);border-radius:12px;font-size:13px;text-align:center}
+.city-home .cityjump li .arrow{display:none}
+.city-home .cityjump-national{grid-column:1;padding:14px 18px;font-size:15px}
 .city-home .city-app-band{padding-top:33px}
 .city-home .footer-top{flex-direction:column;gap:20px}
 .city-home .footer-top h2{max-width:260px}
