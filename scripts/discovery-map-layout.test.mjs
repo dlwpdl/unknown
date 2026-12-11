@@ -329,7 +329,7 @@ test('custom dates validate before closing and reset clears both category and da
   const button = control(tree, '분류와 날짜 필터 열기, 2개 켜짐');
   assert.equal(text(button).trim(), '2', 'the button shows the count: 페스티벌 and its own date');
   button.props.onPress(); tree = view.render();
-  control(tree, '초기화').props.onPress(); tree = view.render();
+  control(tree, '필터 초기화').props.onPress(); tree = view.render();
   assert.equal(control(tree, '전체').props.accessibilityState.selected, true);
   assert.deepEqual(Array.from(view.days), []);
   assert.ok(!nodes(tree).some(node => node.props?.analyticsId === 'discovery.date'));
