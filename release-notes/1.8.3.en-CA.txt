@@ -1,0 +1,3 @@
+Links to Gling's new address, gling.ca, now open right in the app.
+Map search results load more smoothly.
+Small bug fixes.
