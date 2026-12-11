@@ -29,7 +29,7 @@ const openFilters = (view, tree) => { nodes(tree).find(node => node.props?.acces
 const control = (tree, label) => { const result = nodes(tree).find(node => node.props?.accessibilityLabel === label || node.type === 'Pressable' && text(node).trim() === label); assert.ok(result, `Missing control: ${label}`); return result; };
 
 // Render the actual route and run its handlers; only native/external services are replaced.
-function mount({ rowMore, cities = [], routeParams = {}, light = false, reduced = false, places = [], services = [], business = {}, origin = { latitude: 49.25, longitude: -122.86 }, registryReady = true, onClose, loadWebshops = async () => [], loadLinks = async () => ({}), loadPhotos = async () => ({}), loadSaves = async () => null, loadScope = async () => ({ places: new Map(), friendCount: 0 }) } = {}) {
+function mount({ rowMore, serviceMids = [], cities = [], routeParams = {}, light = false, reduced = false, places = [], services = [], business = {}, origin = { latitude: 49.25, longitude: -122.86 }, registryReady = true, onClose, loadWebshops = async () => [], loadLinks = async () => ({}), loadPhotos = async () => ({}), loadSaves = async () => null, loadScope = async () => ({ places: new Map(), friendCount: 0 }) } = {}) {
   const routes = [], state = [], feedback = [], alerts = [], memoValues = [], cityMemos = [], effects = [], focusEffects = [], chosenCities = [], compass = { watches: [], removed: 0 }, savedEntry = { targets: [], state: null };
   // useMemo/useCallback keep their value while the dependencies stay the same, like React; only CityMap renders keep that memory.
   let index = 0, memoSlot = 0, memos = null, focused = true, viewer = 'guest', city = { id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver' };
@@ -71,7 +71,7 @@ function mount({ rowMore, cities = [], routeParams = {}, light = false, reduced 
     '@/lib/discovery': discovery, '@/lib/discovery-sort': discoverySort, '@/lib/post-maps': postMaps, '@/lib/city-places': { getCityDiscoveryPlaces: () => places, getCityServices: () => services }, '@/components/service-compare': { ADMISSION_SUB: 'christmas_market', isAdmission: sub => sub === 'christmas_market', ServiceCompare: 'ServiceCompare', ServiceRefineChips: 'ServiceRefineChips', firstServiceSub: list => list[0]?.subs[0] ?? null, serviceMidOf: () => null }, '@/lib/city-top25': { cityTop25Recommendations: () => [] }, '@/hooks/use-city-places': { useCityPlacesRevision: () => 0 }, '@/lib/discovery-data': { loadDiscoveryListings: async () => [], loadDiscoveryPosts: async () => ({ items: [], cursor: null, hasMore: false }) }, '@/lib/feed-data': {},
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play }) }, '@/lib/location': location, '@/lib/product-analytics': { recordProductEvent: async () => true }, '@/lib/supabase': { supabase: {} },
     '@/lib/ticketmaster': { EVENT_CITIES: { vancouver: {} }, loadTicketmasterEvents: async () => ({ events: [], hasMore: false }) }, '@/lib/public-web': { loadPublicFestivals: async () => ({ events: [] }) }, '@/components/post-ad-label': {}, '@/lib/hashtags': { hasAdLabel: () => false },
-    '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-category-list': { MapCategoryList: 'MapCategoryList' }, '@/lib/city-services': { SERVICE_MIDS: [], serviceCounts: () => new Map() }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' }, '@/components/list-card': { Tag: 'Tag' }, '@/components/raised-action-button': { RaisedActionButton: 'RaisedActionButton' },
+    '@/components/drag-sheet': { DragSheet: 'DragSheet' }, '@/components/price-sheet': { PriceSheet: 'PriceSheet' }, '@/components/city-picker': { CityPicker: 'CityPicker' }, '@/components/saved-entry': { SavedEntryButton: 'SavedEntryButton', useSavedEntry: target => { savedEntry.targets.push(target); return { state: savedEntry.state }; } }, '@/components/map-list-sheet': { MapListSheet: 'MapListSheet' }, '@/components/map-category-list': { MapCategoryList: 'MapCategoryList' }, '@/lib/city-services': { SERVICE_MIDS: serviceMids, serviceCounts: list => { const counts = new Map(); for (const value of list) for (const id of [...value.mids, ...value.subs]) counts.set(id, (counts.get(id) ?? 0) + 1); return counts; } }, '@/components/map-scope': { FriendSavedLine: 'FriendSavedLine', MapScopeSheet: 'MapScopeSheet' }, '@/lib/profile-friends': { loadMapScope: (...args) => loadScope(...args), loadCityPlaceSaves: (...args) => loadSaves(...args) }, '@/components/place-hours': { PlaceHours: 'PlaceHours' }, '@/components/list-card': { Tag: 'Tag' }, '@/components/raised-action-button': { RaisedActionButton: 'RaisedActionButton' },
     '@/components/reservation-button': { ReservationButton: 'ReservationButton' }, '@/components/place-badges': { GlingVisitedBadge: 'GlingVisitedBadge', Top50Badge: 'Top50Badge' }, '@/components/business-webshop': { WebshopComparisonSheet: 'WebshopComparisonSheet', WebshopOrderButton: 'WebshopOrderButton' }, '@/lib/opening-hours': openingHours,
     '@/hooks/use-place-compose': { usePlaceCompose: () => null },
     '@/lib/listing-details': { inBounds: (b, p) => p.latitude >= b.south && p.latitude <= b.north && p.longitude >= b.west && p.longitude <= b.east },
@@ -81,6 +81,18 @@ function mount({ rowMore, cities = [], routeParams = {}, light = false, reduced 
   vm.runInNewContext(code, { exports, Date, AbortController, setTimeout, clearTimeout, require: name => { if (name.startsWith('@/assets/')) return name; assert.ok(Object.hasOwn(imports, name), name); return imports[name]; } });
   return { settleSearch: () => new Promise(done => { effects.find(value => String(value.fn).includes('setSearch(query.trim())')).fn(); setTimeout(done, 320); }), render() { index = 0; memoSlot = 0; memos = cityMemos; memoValues.length = 0; effects.length = 0; focusEffects.length = 0; return exports.CityMap({ city: imports['@/lib/community-city'].useCommunityCity().city, onClose, slot: { set() {} } }); }, renderCard(item, distance, saves, status, savedBy) { index = 0; memoSlot = 0; memos = null; return exports.DiscoveryCard({ item, distance, saves, status, savedBy, now: Date.now(), viewerScope: 'guest', onOpen() {} }); }, renderBadge(selected) { index = 0; memoSlot = 0; memos = null; return exports.GlingVisitedBadge({ selected }); }, get days() { return memoValues[0]; }, get registryDependencies() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).deps; }, readRegistry() { return effects.find(value => String(value.fn).includes('loadCityWebshops')).fn(); }, readResults() { return focusEffects.find(fn => String(fn).includes('loadPage(null)'))(); }, readScope() { return effects.find(value => String(value.fn).includes('loadMapScope')).fn(); }, readMine() { return effects.find(value => String(value.fn).includes("'mine'")).fn(); }, readFriends() { return effects.find(value => String(value.fn).includes("'friends', city.id")).fn(); }, readSaves() { return effects.find(value => String(value.fn).includes('loadCityPlaceSaves')).fn(); }, compass, savedEntry, setCity: id => { city = { ...city, id }; }, setViewer: id => { viewer = id; }, setFocused: value => { focused = value; }, feedback, alerts, routes, chosenCities };
 }
+
+test('owner 2026-12-11: a service picked in the category list opens its price compare at once', () => {
+  const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['nail'], prices: [] };
+  const view = mount({ services: [service], serviceMids: [{ id: 'beauty', ko: '뷰티', en: 'Beauty', subs: [{ id: 'nail', ko: '네일', en: 'Nail' }] }] });
+  let tree = view.render();
+  control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
+  const beauty = nodes(tree).find(node => node.type === 'MapCategoryList').props.groups.find(group => group.id === 'svc:beauty');
+  beauty.rows.find(row => row.id === 'nail').onPick(); tree = view.render();
+  assert.ok(nodes(tree).some(node => node.type === 'ServiceCompare'));
+  assert.equal(nodes(tree).find(node => node.type === 'MapListSheet').props.snap, 'half', 'no extra 가격 비교 보기 tap');
+  assert.equal(nodes(tree).find(node => node.type === 'MapCategoryList').props.visible, false);
+});
 
 test('생활 서비스 opens its kinds with none picked, then a service brings prices and turns off with 전체', () => {
   const service = { id: 'svc:1', name: 'Fixture salon', mids: ['beauty'], subs: ['hair'], prices: [] };
@@ -167,13 +179,37 @@ test('the category list picks what a chip picks, and the chips keep working besi
   control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
   assert.equal(list().props.visible, true);
   const dining = list().props.groups.find(group => group.id === 'dining');
-  assert.equal(dining.rows[0].count, 1);
-  dining.rows[0].onPick(); list().props.onClose(); tree = view.render();
+  assert.equal(dining.all.count, 1);
+  assert.equal(dining.section, '장소');
+  dining.all.onPick(); tree = view.render();
+  assert.equal(list().props.visible, true, 'a pick keeps the list open so several can be checked');
+  assert.equal(list().props.groups.find(group => group.id === 'dining').all.selected, true);
+  list().props.onClose(); tree = view.render();
   assert.equal(list().props.visible, false);
   assert.equal(control(tree, '레스토랑').props.accessibilityState.selected, true);
   assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 1);
   control(tree, '카페').props.onPress(); tree = view.render();
   assert.equal(control(tree, '카페').props.accessibilityState.selected, true);
+});
+
+test('the category list checks several sub-categories at once and keeps them on the map (owner 2026-12-11)', () => {
+  const base = { cityId: 'vancouver', category: 'cafe', address: 'Fixture address', latitude: 49.29, longitude: -123.13, sourceUrl: 'https://www.openstreetmap.org/node/300' };
+  const places = [{ ...base, id: 'osm:node:300', name: 'Fixture bakery', subcategories: ['bakery'] }, { ...base, id: 'osm:node:301', name: 'Fixture matcha', subcategories: ['matcha'] }, { ...base, id: 'osm:node:302', name: 'Fixture plain' }];
+  const view = mount({ places }); let tree = view.render();
+  const cafe = () => nodes(tree).find(node => node.type === 'MapCategoryList').props.groups.find(group => group.id === 'cafe');
+  control(tree, '카테고리 목록 열기').props.onPress(); tree = view.render();
+  const tile = id => cafe().rows.find(row => row.id === id);
+  assert.equal(tile('bakery').art, 'bakery');
+  tile('bakery').onPick(); tree = view.render();
+  tile('matcha').onPick(); tree = view.render();
+  assert.equal(cafe().rows.filter(row => row.selected).map(row => row.id).sort().join(), 'bakery,matcha');
+  assert.equal(cafe().all.selected, false);
+  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 2);
+  tile('bakery').onPick(); tree = view.render();
+  assert.equal(cafe().rows.filter(row => row.selected).map(row => row.id).join(), 'matcha');
+  cafe().all.onPick(); tree = view.render();
+  assert.equal(cafe().all.selected, true);
+  assert.equal(nodes(tree).find(node => node.type === 'DiscoveryMap').props.markers.length, 3);
 });
 
 test('the filter sheet lists 생활 서비스 after 전체 and hides the place-only conditions while it is on (owner 2026-12-09)', () => {
@@ -1076,24 +1112,21 @@ test('QA A-map-02: a list card names a place once and leaves map-app buttons to 
   assert.ok(row.some(node => node.type === 'ReservationButton'), 'a booking link still shows when the place has one');
 });
 
-test('owner 2026-12-10: the map chips alone choose what the list shows; the full list brings back the chips and a search box', async () => {
+test('owner 2026-12-11: the full list keeps its height for places, so only a search box rides along and the chips wait behind ‹', async () => {
   const view = mount({ places: [fixturePlace(1), fixturePlace(2), fixturePlace(3, { category: 'cafe' })] });
   let tree = view.render();
   control(tree, '리스트 보기').props.onPress(); tree = view.render();
-  const sheetChips = () => nodes(tree).find(node => node.props?.testID === 'list-filter-chips');
   const finder = () => nodes(tree).find(node => node.type === 'TextInput' && node.props.accessibilityLabel === '이 목록에서 이름·주소로 찾기');
-  assert.ok(sheetChips() && finder(), 'the full list carries the chips and the search box it covers');
+  assert.ok(finder(), 'the full list carries the search box it covers');
+  assert.ok(!nodes(tree).some(node => node.props?.testID === 'list-filter-chips'), 'no chip rows inside the full list');
   assert.ok(!nodes(tree).some(node => /^전체, \d+개$/.test(node.props?.accessibilityLabel ?? '')), 'no second kind row inside the list');
-  control(sheetChips(), '카페').props.onPress(); tree = view.render();
-  assert.deepEqual(listOf(tree), ['Place 3'], 'a chip in the list is the map chip itself');
-  control(sheetChips(), '카페').props.onPress(); tree = view.render();
   finder().props.onChangeText('Place 2'); tree = view.render();
   // Typing filters once the search settles (300ms), so keystrokes never re-sort the whole city.
   assert.equal(listOf(tree).length, 3, 'the list waits while typing');
   await view.settleSearch(); tree = view.render();
   assert.deepEqual(listOf(tree), ['Place 2']);
   control(tree, '지도와 칩 다시 보기').props.onPress(); tree = view.render();
-  assert.ok(!sheetChips() && !finder(), 'half way, the map chips and search row show above, so the list adds none');
+  assert.ok(!finder(), 'half way, the map chips and search row show above, so the list adds none');
   assert.ok(nodes(tree).some(node => node.props?.testID === 'map-filter-overlay'));
 });
 
