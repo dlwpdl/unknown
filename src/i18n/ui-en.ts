@@ -5492,6 +5492,7 @@ export const uiEnglish: Record<string, string> = {
   "비즈니스 {0}곳": "{0} businesses",
   "{0}종류": "{0} kinds",
   "뒤로, {0}": "Back, {0}",
+  "필터 열기": "Opens the filter",
   "카테고리 더 보기": "More categories",
   "이 목록에서 이름·주소로 찾기": "Find in this list by name or address",
 };

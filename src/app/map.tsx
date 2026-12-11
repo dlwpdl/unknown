@@ -59,7 +59,7 @@ import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
 import { cityClock, openState } from '@/lib/opening-hours';
 import { getCityPlaces, getCityDiscoveryPlaces, getCityServices } from '@/lib/city-places';
-import { MapCategoryList, type CategoryGroup } from '@/components/map-category-list';
+import { MapCategoryList, SERVICES_PATH, type CategoryGroup } from '@/components/map-category-list';
 import { SERVICE_MIDS, serviceCounts } from '@/lib/city-services';
 import { ADMISSION_SUB, ServiceCompare, ServiceMapCard, ServiceRefineChips, isAdmission, serviceMidOf } from '@/components/service-compare';
 import { CITIES } from '@/lib/mock';
@@ -548,7 +548,16 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     if (value === 'date') { setDateDraft(date || discoveryDays('today', city.id)[0]); setDateError(''); setDateOpen(true); }
     else { setDateFilter(value); setDateOpen(false); setDateError(''); }
   };
-  const openFilters = () => { play('selection'); setCategoryPath([]); setFiltersOpen(true); };
+  const openFilters = (path: string[] = []) => { play('selection'); setCategoryPath(path); setFiltersOpen(true); };
+  // From an open list the filter opens where that list sits, so the next pick is one tap away (owner 2026-12-11).
+  const filtersHere = () => {
+    const mid = serviceSub && serviceMidOf(serviceSub);
+    if (isAdmission(serviceSub)) return openFilters(['festival']);
+    if (mid) return openFilters([SERVICES_PATH, `svc:${mid.id}`]);
+    const only = selectedFilters.length === 1 ? selectedFilters[0] : null;
+    // Only a kind with tiles has a level to land on; one checked in place opens the top.
+    openFilters(only && (only === 'festival' || PLACE_SUBCATEGORIES.some(option => option.filter === only)) ? [only] : []);
+  };
   const closeFilters = () => { play('selection'); setFiltersOpen(false); setDateOpen(false); setDateError(''); };
   const eventDates = Object.hasOwn(EVENT_CITIES, city.id) && !!eventCategory;
   const scopeName = scope === 'mine' ? '내가 저장한 곳' : scope === 'friends' ? '친구가 저장한 곳' : '모두';
@@ -749,21 +758,26 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const refineRow = (servicesOpen || subcategoryOptions.length > 0 || eventKinds.length > 0 || admissionChip) && <ScrollView horizontal analyticsId="discovery.subcategory" {...(servicesOpen && serviceSub ? serviceRow.scroll : null)} showsHorizontalScrollIndicator={false} style={[styles.filterRow, styles.artRow]} contentContainerStyle={[styles.filters, styles.artRowItems]}>
     {servicesOpen ? <ServiceRefineChips services={services} sub={serviceSub} onSub={sub => { setServiceSub(sub); setSheet(sub ? 'half' : 'closed'); }} onPicking={picking => setSheet(!picking && serviceSub ? 'half' : 'closed')} chip={serviceChip} /> : <>{admissionChip}{!admissionOn && <>{eventKinds.length > 0 && [eventKindChip(null, eventKinds.reduce((sum, option) => sum + option.count, 0)), ...eventKinds.map(option => eventKindChip(option.id, option.count))]}{subcategoryOptions.map(subcategoryChip)}</>}</>}</ScrollView>;
   const serviceName = serviceSub && serviceMidOf(serviceSub)?.subs.find(value => value.id === serviceSub);
+  const filtersOn = selectedFilters.length + activeSubcategories.length + (activeEventKind ? 1 : 0) + (activePrices.length ? 1 : 0) + (activeStatus ? 1 : 0) + (openNow ? 1 : 0) + (eventCategory && chosenDateFilter && chosenDateFilter !== (selectedFilters.includes('festival') ? 'week' : 'today') ? 1 : 0);
+  const sheetFilterButton = <Pressable analyticsId="discovery.filter" testID="sheet-filter" accessibilityRole="button" accessibilityLabel={filtersOn ? tr("분류와 날짜 필터 열기, {0}개 켜짐", filtersOn) : tr("분류와 날짜 필터 열기")} onPress={filtersHere} style={styles.icon}>
+    <SymbolView name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }} size={IconSize.inline} tintColor={filtersOn ? theme.accent : theme.text} /></Pressable>;
   const sheetHeader = serviceSub ? <View style={styles.sheetSummary}>
     {compareFull && <Pressable analyticsId="discovery.sheet" accessibilityRole="button" accessibilityLabel={tr('지도와 칩 다시 보기')} onPress={() => { play('selection'); setSheet('half'); }} style={styles.icon}>
       <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={IconSize.inline} tintColor={theme.text} /></Pressable>}
-    <View style={styles.flex}>
+    <Pressable analyticsId="discovery.filter" testID="sheet-filter" accessibilityRole="button" accessibilityHint={tr('필터 열기')} onPress={filtersHere} style={styles.flex}>
       <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{admissionOn ? tr('크리스마스 마켓 · {0}곳', services.filter(value => value.subs.includes(serviceSub)).length) : tr('생활 서비스 · {0} {1}곳', serviceName ? language === 'en' ? serviceName.en : serviceName.ko : '', services.filter(value => value.subs.includes(serviceSub)).length)}</ThemedText>
-    </View>
+    </Pressable>
+    {sheetFilterButton}
     <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
   </View> : <>
     <View style={styles.sheetSummary}>
       {/* One line like the price compare's: what is listed and how many (owner 2026-12-10 A안). */}
       {compareFull && <Pressable analyticsId="discovery.sheet" accessibilityRole="button" accessibilityLabel={tr('지도와 칩 다시 보기')} onPress={() => { play('selection'); setSheet('half'); }} style={styles.icon}>
         <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={IconSize.inline} tintColor={theme.text} /></Pressable>}
-      <View style={styles.flex}>
+      <Pressable analyticsId="discovery.filter" testID="sheet-filter" accessibilityRole="button" accessibilityHint={tr('필터 열기')} onPress={filtersHere} style={styles.flex}>
         <ThemedText type="smallBold" accessibilityRole="header" accessibilityLiveRegion="polite">{`${selectedFilters.length ? selectedFilters.map(id => tr(filters.find(value => value.id === id)!.label)).join(' · ') : tr('전체')} · ${tr(limited ? '{0}곳+' : '{0}곳', items.length)}`}{region ? ` · ${tr('이 지역')}` : ''}</ThemedText>
-      </View>
+      </Pressable>
+      {sheetFilterButton}
       <Pressable analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={tr('목록 닫기')} onPress={showMap} style={styles.icon}><SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={IconSize.inline} tintColor={theme.textSecondary} /></Pressable>
     </View>
     {listTop}
@@ -784,7 +798,6 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     >{orderButton(item)}<ReservationButton website={item.place?.website} style={styles.reserve} /></DiscoveryRow></View>{adsSupported && !loading && !current?.errors.length && !selectedFilters.includes('top25') && index === 3 && contentAdPosition(index, listedCount) && <FeedAd key={`ad-after-${item.id}`} surface="map" />}</>,
     [showUnknown, listedCount, unknownRow, clayBox, theme, now, userLocation, onClose, visibleResultIds, viewerScope, friendsOf, savesOf, statusesOf, open, orderButton, loading, current?.errors.length, selectedFilters, openRow]);
   // What the filter button counts: chosen chips and sub-chips, each condition, and a date other than the chip's own default.
-  const filtersOn = selectedFilters.length + activeSubcategories.length + (activeEventKind ? 1 : 0) + (activePrices.length ? 1 : 0) + (activeStatus ? 1 : 0) + (openNow ? 1 : 0) + (eventCategory && chosenDateFilter && chosenDateFilter !== (selectedFilters.includes('festival') ? 'week' : 'today') ? 1 : 0);
   const searchHere = !!moved && moved.bounds !== region && (moved.zoom ?? FAR_ZOOM) >= FAR_ZOOM && sheet !== 'full' && !cardShown;
   // As a tab there is no back button; the bottom edge already stops above the tab bar (iOS inset includes it, Android content ends at it).
   // The route opened from a list wears the shared round-back bar (owner 2026-11-04 "위쪽: 동그란 뒤로 + 가운데 제목"); the tab and the chat sheet keep their own row.
@@ -814,7 +827,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <ClayIcon clay="search" claySize={24} name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={18} tintColor={theme.textSecondary} /><ThemedText style={styles.unifiedSearchText} themeColor={query ? 'text' : 'textSecondary'}>{query || searchLabel}</ThemedText>
       </Pressable>}
       {!!query && <Pressable analyticsId="discovery.search" accessibilityRole="button" accessibilityLabel={tr("검색어 지우기")} onPress={() => { play('selection'); setQuery(''); }} style={styles.icon}><ThemedText>×</ThemedText></Pressable>}
-      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={filtersOn ? tr("분류와 날짜 필터 열기, {0}개 켜짐", filtersOn) : tr("분류와 날짜 필터 열기")} accessibilityState={{ expanded: filtersOpen }} onPress={openFilters} style={styles.icon}>
+      <Pressable analyticsId="discovery.filter" accessibilityRole="button" accessibilityLabel={filtersOn ? tr("분류와 날짜 필터 열기, {0}개 켜짐", filtersOn) : tr("분류와 날짜 필터 열기")} accessibilityState={{ expanded: filtersOpen }} onPress={() => openFilters()} style={styles.icon}>
         <ClayIcon clay="sliders" claySize={28} name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }} size={21} tintColor={filtersOn ? theme.accent : theme.text} />
         {filtersOn > 0 && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.filterBadge, { backgroundColor: theme.accent }]}><ThemedText type="smallBold" style={[styles.filterBadgeText, { color: theme.accentInk }]}>{filtersOn}</ThemedText></View>}
       </Pressable>
