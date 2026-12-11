@@ -511,7 +511,8 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   };
   // A pan that ends where it started (or a re-sent moveend) keeps the old state, so nothing downstream recomputes.
   const onMoved = useCallback((bounds: DiscoveryBounds, zoom?: number) => setMoved(prev => prev && prev.zoom === zoom && JSON.stringify(prev.bounds) === JSON.stringify(bounds) ? prev : { bounds, zoom }), []);
-  const mapCities = useMemo(() => CITIES.map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' })), [tr]);
+  // The map covers Canada; Seoul stays in the city picker as coming soon but is left off the zoomed-out map (owner 2026-12-11).
+  const mapCities = useMemo(() => CITIES.filter(value => value.province !== 'KR').map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' })), [tr]);
   const locate = async () => {
     if (locating) return;
     const revision = ++locationRevision.current; setLocating(true); setLocationError('');
