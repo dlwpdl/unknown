@@ -106,6 +106,8 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
   // Guests see only the vetted title, teaser and cover, so those pages may be indexed; meetups and invites stay out.
   const indexable = ready && !authenticated && !!preview && preview.kind !== 'meetup' && !invite;
   const prerendered = typeof window !== 'undefined' && /^\/posts\/[^/]+\/?$/.test(window.location?.pathname ?? '');
+  // The build marks near-empty and duplicate posts noindex (scripts/prerender-public-posts.mjs indexedPosts); keep that after hydration.
+  const [buildNoindex] = useState(() => prerendered && /noindex/.test(globalThis.document?.querySelector?.('meta[name="robots"]')?.getAttribute('content') ?? ''));
   useEffect(() => {
     // The build-time copy of this preview (scripts/prerender-public-posts.mjs) is for crawlers without JavaScript.
     // Keep it on errors so a slow or failed fetch never leaves crawlers an empty page.
@@ -156,7 +158,7 @@ export function SharedPostLandingContent({ postId, preview, post = null, authent
     <Head><title>{ready ? `${title} | ${ko ? '글링' : 'Gling'}` : ko ? '글링 공유 글' : 'Shared post | Gling'}</title>
       <meta property="og:site_name" content={publicSiteName(language)} /><meta property="og:locale" content={ko ? 'ko_KR' : 'en_CA'} />
       {/* On prerendered /posts/:id pages, loading and fetch errors keep the static robots tag; only a removed post, meetup, invite or signed-in view opts out. */}
-      {(ready || status === 'unavailable' || !prerendered) && <meta name="robots" content={indexable ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />}
+      {(ready || status === 'unavailable' || !prerendered) && <meta name="robots" content={indexable && !buildNoindex ? 'index, follow, max-image-preview:large' : 'noindex, follow'} />}
       <meta name="description" content={indexable ? publicPostDescription(facts!) : description} />
       <meta property="og:title" content={ready ? title : ko ? '글링 공유 글' : 'Shared post | Gling'} />
       <meta property="og:description" content={indexable && preview!.teaser ? preview!.teaser : description} />

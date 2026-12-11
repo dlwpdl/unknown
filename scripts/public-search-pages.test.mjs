@@ -173,7 +173,7 @@ test('검색용 글·허브·옛 주소 페이지는 H1 하나, 70자 이상 설
     }
     assert.match(sitemap, new RegExp(`<loc>${PUBLIC_SITE}/vancouver/rent</loc><lastmod>2026-10-30</lastmod>`));
     assert.ok(!sitemap.includes('?city=') && !sitemap.includes('/vancouver/jobs') && !sitemap.includes('/vancouver/2<') && !sitemap.includes('/account-deletion'));
-    assert.equal((sitemap.match(/<url>/g) ?? []).length, 41 + 20, '41 posts + home, 3 cities, 2 hubs, 3 settlement guides, 3 city meetups, meetups, visited, immigration, faq, business, en, terms, privacy');
+    assert.equal((sitemap.match(/<url>/g) ?? []).length, 1 + 20, 'the one post with a real body (the 40 with a 5-character teaser stay noindex) + home, 3 cities, 2 hubs, 3 settlement guides, 3 city meetups, meetups, visited, immigration, faq, business, en, terms, privacy');
 
     const notFound = readFileSync(join(directory, '404.html'), 'utf8');
     assert.match(notFound, /l\.replace\(t\+l\.search\+l\.hash\)/, 'the 404 page sends old links to the canonical address');

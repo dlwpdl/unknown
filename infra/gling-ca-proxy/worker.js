@@ -2,6 +2,20 @@
 // shortcut: proxy instead of moving hosting; remove once GitHub Pages serves gling.ca directly.
 const ORIGIN = 'gling.ej-entertainment.com';
 
+// City × topic hubs (TOPIC_HUBS in src/lib/public-seo.ts) drop out when a topic has under 5 posts, and Google had indexed
+// several of them. When the origin 404s one, send it to the nearest live page; a hub that comes back is served as normal.
+const RETIRED_HUB = /^\/(vancouver|toronto|montreal)\/(rent|jobs|used|food|life|settlement|education|travel|shopping|festival|business)\/?$/;
+export function retiredHubTarget(pathname) {
+  const [, city, slug] = pathname.match(RETIRED_HUB) ?? [];
+  if (!city) return null;
+  if (['food', 'travel', 'shopping'].includes(slug)) return `/${city}/places`;
+  return slug === 'festival' ? `/${city}/meetups` : `/${city}`;
+}
+
+// Public HTML may sit at the edge for 5 minutes; sign-in, account and verification paths always go to the origin.
+const NO_EDGE_CACHE = /^\/(?:auth|merchant|admin|chat|compose|profile|notifications|user|meetup-|\.well-known)/;
+export const edgeCacheable = (method, pathname) => method === 'GET' && !NO_EDGE_CACHE.test(pathname);
+
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -10,7 +24,10 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     url.hostname = ORIGIN;
-    const upstream = await fetch(new Request(url, request), { redirect: 'manual' });
+    const cf = edgeCacheable(request.method, url.pathname) ? { cacheEverything: true, cacheTtlByStatus: { '200-299': 300 } } : undefined;
+    const upstream = await fetch(new Request(url, request), { redirect: 'manual', cf });
+    const target = upstream.status === 404 && retiredHubTarget(url.pathname);
+    if (target) return Response.redirect(`https://gling.ca${target}`, 301);
     const headers = new Headers(upstream.headers);
     const location = headers.get('location');
     if (location) headers.set('location', location.replace(`https://${ORIGIN}`, 'https://gling.ca'));

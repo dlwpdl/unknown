@@ -3,9 +3,9 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITIES, TAGS } from '../src/lib/mock.ts';
 import {
-  CITY_PAGE_SIZE, jsonLd, PUBLIC_SITE, publicSiteName, PUBLIC_SOURCE, publicAboutGling, publicAboutGlingEn, publicCitySubpageMeta, publicCompanyUrl, publicDisambiguation, publicImmigrationMeta, PUBLIC_PLAY_STORE, publicPostUrl, TOPIC_HUBS,
+  CITY_PAGE_SIZE, jsonLd, PUBLIC_SITE, publicSiteName, publicAboutGling, publicAboutGlingEn, publicCitySubpageMeta, publicCompanyUrl, publicDisambiguation, publicImmigrationMeta, PUBLIC_PLAY_STORE, publicPostUrl, TOPIC_HUBS,
 } from '../src/lib/public-seo.ts';
-import { breadcrumbHtml, escapeHtml, isoDate, koreanDate, loadPublicPosts, postCover, prerenderPublicPosts, redirectPage, withStaticPage, topicHubs } from './prerender-public-posts.mjs';
+import { breadcrumbHtml, escapeHtml, indexedPosts, isoDate, koreanDate, loadPublicPosts, postCover, prerenderPublicPosts, redirectPage, withStaticPage, topicHubs } from './prerender-public-posts.mjs';
 import { prerenderPublicCompanies } from './prerender-public-companies.mjs';
 import { prerenderEnglishPosts } from './english-posts.mjs';
 import { loadPlaceCatalog, loadPlaceRatings, publicPlaces, writePublicPlaces } from './prerender-public-places.mjs';
@@ -218,7 +218,7 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
   copyFileSync(join(directory, '+not-found.html'), join(directory, '404.html'));
   writeFileSync(join(directory, '404.html'), readFileSync(join(directory, '404.html'), 'utf8').replace(/<head[^>]*>/, match => `${match}${LEGACY_REDIRECT}`));
   const cities = CITIES.filter(city => city.state === 'open');
-  const hubs = topicHubs(posts);
+  const hubs = topicHubs(posts), indexed = indexedPosts(posts);
   const template = existsSync(join(directory, '+not-found.html')) ? readFileSync(join(directory, '+not-found.html'), 'utf8') : '';
   const shell = /<\/head>/.test(template) && /<body[^>]*>/.test(template);
   const newest = list => list.map(post => post.lastmod).filter(Boolean).sort().at(-1);
@@ -279,12 +279,12 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
   const day = value => { const time = Date.parse(value); return Number.isFinite(time) ? `<lastmod>${new Date(time).toISOString().slice(0, 10)}</lastmod>` : ''; };
   // `/?city=` pages canonicalize to `/`, so only distinct pages are listed. /visited canonicalizes to itself for the first city.
   const paths = [...entries, ['/meetups', newest(meetups.map(item => ({ lastmod: item.createdAt })))], ['/visited'], ['/immigration', publicImmigrationMeta.checked], ['/faq'], ['/business'], ['/en'], ['/terms'], ['/privacy']];
-  writeFileSync(join(directory, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(([path, lastmod]) => `<url><loc>${PUBLIC_SITE}${path}</loc>${day(lastmod)}</url>`).join('')}${posts.map(post => `<url><loc>${publicPostUrl(post.id)}</loc>${day(post.lastmod)}</url>`).join('')}${companies.map(company => `<url><loc>${publicCompanyUrl(company.id)}</loc></url>`).join('')}</urlset>\n`);
+  writeFileSync(join(directory, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map(([path, lastmod]) => `<url><loc>${PUBLIC_SITE}${path}</loc>${day(lastmod)}</url>`).join('')}${indexed.map(post => `<url><loc>${publicPostUrl(post.id)}</loc>${day(post.lastmod)}</url>`).join('')}${companies.map(company => `<url><loc>${publicCompanyUrl(company.id)}</loc></url>`).join('')}</urlset>\n`);
   const protectedPaths = ['/merchant/', '/auth/', '/admin', '/chat', '/compose', '/profile', '/notifications', '/user/', '/meetup-create', '/meetup-join', '/meetup-application', '/meetup-profile'];
   // Owner 2026-11-13: block AI-training crawlers only; search and answer crawlers (Googlebot, Bingbot, Yeti, OAI-SearchBot, Claude-SearchBot, PerplexityBot, Google-Extended) stay allowed.
   const trainingBots = ['GPTBot', 'ClaudeBot', 'CCBot', 'Applebot-Extended', 'meta-externalagent', 'Bytespider'];
   writeFileSync(join(directory, 'robots.txt'), `${trainingBots.map(bot => `User-agent: ${bot}`).join('\n')}\nDisallow: /\n\nUser-agent: *\nAllow: /\n${protectedPaths.map(path => `Disallow: ${path}`).join('\n')}\n\nSitemap: ${PUBLIC_SITE}/sitemap.xml\n`);
-  const recent = city => posts.filter(post => post.cityId === city.id).slice(0, 20)
+  const recent = city => indexed.filter(post => post.cityId === city.id).slice(0, 20)
     .map(post => `- [${String(post.title).replace(/[\\[\]\n\r]/g, ' ')}](${publicPostUrl(post.id)})${post.teaser ? `: ${String(post.teaser).replace(/[\n\r]/g, ' ')}` : ''}`).join('\n');
   const facts = [
     `- 열린 도시: ${cities.map(city => `${city.name}(${city.englishName})`).join(', ')}`,
@@ -306,7 +306,7 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
     ['글링은 무료인가요?', '무료로 쓸 수 있어요. 일부 기능만 앱 안에서 결제해요.'],
   ].map(([question, answer]) => `- **${question}** ${answer}`).join('\n');
   const updated = new Date(now).toISOString().slice(0, 10);
-  writeFileSync(join(directory, 'llms.txt'), `# 글링 Gling: 캐나다 한인 커뮤니티 (${cities.map(city => city.name).join('·')})\n\n마지막 갱신 ${updated}\n\n> ${publicAboutGlingEn}\n\n${publicDisambiguation}\n\n${publicAboutGling}\n\n${facts}\n\n## 자주 묻는 질문\n\n${faq}\n\n공개 미리보기는 작성자의 게시물 정보이며 글링의 공식 사실 확인이나 비즈니스 소유 인증을 뜻하지 않습니다. 게스트는 허용된 대표 이미지 한 장과 짧은 소개를 볼 수 있습니다. 로그인하거나 정상 가입을 마치면 현재 공개 상태와 열람 권한을 확인한 뒤 공개 글의 전체 본문을 웹에서 읽을 수 있습니다. 댓글 작성·대화·모임 참여는 앱에서 이용합니다. 아래 원문은 현재 공개 상태를 조회합니다. 삭제·비공개 글의 내용, 개인 대화와 계정 정보는 제공하지 않습니다. 공개 미리보기를 전체 원문으로 간주하지 마세요.\n\n## 공개 이야기\n\n- [글링 공개 게시판](${PUBLIC_SITE}/)\n${cities.map(city => `- [${city.name} 공개 미리보기 · 다음 페이지](${PUBLIC_SOURCE}?format=markdown&city=${city.id})`).join('\n')}\n${cities.map(city => recent(city) && `\n## ${city.name} 최근 글\n\n${recent(city)}\n`).filter(Boolean).join('')}\n## 이용 안내\n\n- [자주 묻는 질문](${PUBLIC_SITE}/faq)\n- [${publicImmigrationMeta.heading}](${PUBLIC_SITE}/immigration)\n- [비즈니스 등록·요금제](${PUBLIC_SITE}/business)\n- [English](${PUBLIC_SITE}/en)\n- [iPhone 앱](https://apps.apple.com/ca/app/id6809273242)\n- [Android 앱](${PUBLIC_PLAY_STORE})\n- [이용약관](${PUBLIC_SITE}/terms)\n- [개인정보처리방침](${PUBLIC_SITE}/privacy)\n- [계정 삭제](${PUBLIC_SITE}/account-deletion)\n`);
+  writeFileSync(join(directory, 'llms.txt'), `# 글링 Gling: 캐나다 한인 커뮤니티 (${cities.map(city => city.name).join('·')})\n\n마지막 갱신 ${updated}\n\n> ${publicAboutGlingEn}\n\n${publicDisambiguation}\n\n${publicAboutGling}\n\n${facts}\n\n## 자주 묻는 질문\n\n${faq}\n\n공개 미리보기는 작성자의 게시물 정보이며 글링의 공식 사실 확인이나 비즈니스 소유 인증을 뜻하지 않습니다. 게스트는 허용된 대표 이미지 한 장과 짧은 소개를 볼 수 있습니다. 로그인하거나 정상 가입을 마치면 현재 공개 상태와 열람 권한을 확인한 뒤 공개 글의 전체 본문을 웹에서 읽을 수 있습니다. 댓글 작성·대화·모임 참여는 앱에서 이용합니다. 삭제·비공개 글의 내용, 개인 대화와 계정 정보는 제공하지 않습니다. 공개 미리보기를 전체 원문으로 간주하지 마세요.\n\n## 공개 이야기\n\n- [글링 공개 게시판](${PUBLIC_SITE}/)\n${cities.map(city => `- [${city.name} 한인 커뮤니티](${PUBLIC_SITE}/${city.id})`).join('\n')}\n${cities.map(city => recent(city) && `\n## ${city.name} 최근 글\n\n${recent(city)}\n`).filter(Boolean).join('')}\n## 이용 안내\n\n- [자주 묻는 질문](${PUBLIC_SITE}/faq)\n- [${publicImmigrationMeta.heading}](${PUBLIC_SITE}/immigration)\n- [비즈니스 등록·요금제](${PUBLIC_SITE}/business)\n- [English](${PUBLIC_SITE}/en)\n- [iPhone 앱](https://apps.apple.com/ca/app/id6809273242)\n- [Android 앱](${PUBLIC_PLAY_STORE})\n- [이용약관](${PUBLIC_SITE}/terms)\n- [개인정보처리방침](${PUBLIC_SITE}/privacy)\n- [계정 삭제](${PUBLIC_SITE}/account-deletion)\n`);
   // Naver Search Advisor and other feed readers pick up new pages from this (post previews only, same as the post pages).
   const date = value => { const time = Date.parse(value); return Number.isFinite(time) ? `<pubDate>${new Date(time).toUTCString()}</pubDate>` : ''; };
   const item = ({ title, link, description, lastmod }) => `<item><title>${escapeHtml(title)}</title><link>${link}</link><guid isPermaLink="true">${link}</guid><description>${escapeHtml(description)}</description>${date(lastmod)}</item>`;
@@ -318,16 +318,21 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
       return { title: meta.title, link: `${PUBLIC_SITE}${hub.path}`, description: meta.description, lastmod: newest(posts.filter(post => post.cityId === city.id && post.tagSlug === hub.tagSlug)) ?? HUB_GUIDES[`${city.id}/${hub.tagSlug}`]?.checked };
     }),
     { title: publicImmigrationMeta.title, link: `${PUBLIC_SITE}/immigration`, description: publicImmigrationMeta.description, lastmod: publicImmigrationMeta.checked },
-    ...posts.slice(0, 100).map(post => ({ title: post.title, link: publicPostUrl(post.id), description: post.preview || post.teaser || [post.city, post.label].filter(Boolean).join(' · '), lastmod: post.lastmod })),
+    ...indexed.slice(0, 100).map(post => ({ title: post.title, link: publicPostUrl(post.id), description: post.preview || post.teaser || [post.city, post.label].filter(Boolean).join(' · '), lastmod: post.lastmod })),
   ].map(item).join('')}</channel></rss>\n`);
   // GitHub Pages answers /profile with a 301 to /profile/ when only that folder exists, and 404.html strips the slash again (a loop):
   // give each such page folder (profile/, auth/, place-only city folders) the app shell as its own page.
   for (const name of readdirSync(directory)) {
     const folder = join(directory, name);
     if (statSync(folder).isDirectory() && !existsSync(`${folder}.html`) && !existsSync(join(folder, 'index.html'))
-      && readdirSync(folder).some(file => file.endsWith('.html'))) copyFileSync(join(directory, '+not-found.html'), `${folder}.html`);
+      && readdirSync(folder).some(file => file.endsWith('.html'))) {
+      // Unopened cities have only place pages: point /calgary at /calgary/places instead of a title-less app shell.
+      const placesOnly = CITIES.some(city => city.id === name && city.state !== 'open') && existsSync(join(folder, 'places.html'));
+      if (placesOnly) writeFileSync(`${folder}.html`, redirectPage(`${PUBLIC_SITE}/${name}/places`, `${CITIES.find(city => city.id === name).name} 맛집·카페·가 볼 곳 | 글링`));
+      else copyFileSync(join(directory, '+not-found.html'), `${folder}.html`);
+    }
   }
-  return { hubs, sitemap: paths.length + posts.length };
+  return { hubs, sitemap: paths.length + indexed.length };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
