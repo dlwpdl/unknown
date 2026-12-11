@@ -115,7 +115,7 @@ test('장소 페이지는 11개 도시에서 소개·글·후기·직접 방문�
     const spot = read(directory, 'vancouver/places/node-6.html');
     assert.match(spot, /<p class="place-lead">바다가 보이는 넓은 공원이에요\.<\/p><a class="place-lead-link" href="https:\/\/intro\.example\/list"[^>]*>소개에 참고한 페이지 ↗<\/a>/);
     assert.match(spot, /<dd>1 Main St, Vancouver<\/dd>/, 'province, postal code and country leave the street line');
-    assert.match(spot, /볼 수 있어요\. 바다가 보이는 넓은 공원이에요\."/, 'the intro joins the description, word for word');
+    assert.match(spot, /content="바다가 보이는 넓은 공원이에요\. 밴쿠버 가볼 만한 곳 Intro Spot의/, 'the intro leads the description, word for word');
     assert.equal(graph(spot)[0]['@type'], 'TouristAttraction');
     assert.doesNotMatch(read(directory, 'vancouver/places/node-5.html'), /<img/, 'a photo without its licence link is not shown');
     for (const path of ['vancouver/places/node-2.html', 'vancouver/places/node-4.html', 'toronto/places']) assert.ok(!existsSync(join(directory, path)), path);
@@ -136,8 +136,8 @@ test('장소 페이지는 11개 도시에서 소개·글·후기·직접 방문�
     assert.match(first, /<nav aria-label="경로" class="place-crumbs"><a href="\/">글링<\/a> › 캘거리 › 장소<\/nav>/, 'no link to a city page that does not exist');
     assert.match(first, /<p class="reader-meta">1 \/ 2쪽<\/p><a class="reader-secondary" href="\/calgary\/places\/2" rel="next">다음 1곳 보기<\/a>/);
     assert.match(second, /<title data-rh="true">캘거리 맛집·카페·가 볼 곳 31곳 · 2쪽 \| 글링<\/title>/);
-    assert.equal(description(first), '캘거리에서 글링 회원 글이나 소개가 있는 장소 31곳을 골랐어요. 맛집·카페·가 볼 곳마다 지도 링크가 있어요.');
-    assert.equal(description(second), '캘거리에서 글링 회원 글이나 소개가 있는 장소 31곳을 골랐어요. 2쪽에는 31번째 곳이 있어요. 맛집·카페·가 볼 곳마다 지도 링크가 있어요.', 'each list page has its own description');
+    assert.equal(description(first), '캘거리에서 글링 회원 글이나 소개가 있는 장소 31곳을 골랐어요. 맛집·카페·가 볼 곳마다 주소와 지도 링크를 볼 수 있어요.');
+    assert.equal(description(second), '캘거리에서 글링 회원 글이나 소개가 있는 장소 31곳을 골랐어요. 2쪽에는 31번째 곳이 있어요. 맛집·카페·가 볼 곳마다 주소와 지도 링크를 볼 수 있어요.', 'each list page has its own description');
     assert.ok(!skips(first) && !skips(second));
     assert.match(second, new RegExp(`<link rel="canonical" href="${PUBLIC_SITE}/calgary/places/2"`));
     assert.match(second, /href="\/calgary\/places" rel="prev">이전 30곳 보기<\/a><\/div>/);
@@ -169,13 +169,13 @@ test('장소 설명은 160자 안에서 문장 끝이나 단어 끝에서 자른
   const city = { name: '밴쿠버', province: 'BC', englishName: 'Vancouver' };
   const meta = (name, reason) => publicPlaceMeta({ place: { name, address: '' }, city, kind: 'food', reviews: null, posts: [], reason: { reason } }).description;
   const sentences = '좁은 방 천장을 휘어 놓은 합판 아치가 끝까지 덮고 있어서, 까만 바 위로 나뭇결이 따뜻하게 비쳐요. 잉글우드 Super Variety 뒤 골목으로 들어가는 21석 칵테일 바라 밤에 한잔하러 가기 딱이에요. 바 자리에서 찍으면 휘어진 나뭇결 아치가 사진에 그대로 담겨요.';
-  assert.equal(meta('Business & Pleasure', sentences), '밴쿠버 맛집 Business & Pleasure의 지도 링크를 볼 수 있어요. 좁은 방 천장을 휘어 놓은 합판 아치가 끝까지 덮고 있어서, 까만 바 위로 나뭇결이 따뜻하게 비쳐요. 잉글우드 Super Variety 뒤 골목으로 들어가는 21석 칵테일 바라 밤에 한잔하러 가기 딱이에요.', 'the whole sentences that fit; the third is left out');
+  assert.equal(meta('Business & Pleasure', sentences), '좁은 방 천장을 휘어 놓은 합판 아치가 끝까지 덮고 있어서, 까만 바 위로 나뭇결이 따뜻하게 비쳐요. 잉글우드 Super Variety 뒤 골목으로 들어가는 21석 칵테일 바라 밤에 한잔하러 가기 딱이에요. 바 자리에서 찍으면 휘어진 나뭇결 아치가 사진에 그대로 담겨요.', 'the intro leads whole; the templated sentence is what gets cut');
   // One long sentence, Korean and English words: cut after the last whole word.
-  const full = `밴쿠버 맛집 Long Bar의 지도 링크를 볼 수 있어요. ${'Relais Desserts 목록에 '.repeat(9)}이름을 올린 집이에요.`;
-  const cut = meta('Long Bar', full.slice(full.indexOf('. ') + 2));
+  const full = `${'Relais Desserts 목록에 '.repeat(9)}이름을 올린 집이에요. 밴쿠버 맛집 Long Bar의 지도 링크를 볼 수 있어요.`;
+  const cut = meta('Long Bar', full.slice(0, full.indexOf('. ') + 1));
   assert.ok(cut.length <= 160 && cut.endsWith('…'), cut);
   assert.ok(full.startsWith(cut.slice(0, -1)) && /\s/.test(full[cut.length - 1]), 'no word is cut in half');
-  assert.equal(meta('Short', '바다가 보이는 공원이에요.'), '밴쿠버 맛집 Short의 지도 링크를 볼 수 있어요. 바다가 보이는 공원이에요.', 'a short intro stays whole');
+  assert.equal(meta('Short', '바다가 보이는 공원이에요.'), '바다가 보이는 공원이에요. 밴쿠버 맛집 Short의 지도 링크를 볼 수 있어요.', 'a short intro stays whole');
 });
 
 test('장소 주소는 지도 장소 번호로 오가고, 영업시간은 읽을 수 있는 것만 바꾸고, 후기 수는 공개 요약에서 25곳씩 읽는다', async () => {
