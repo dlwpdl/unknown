@@ -5492,6 +5492,8 @@ export const uiEnglish: Record<string, string> = {
   "카테고리 목록 열기": "Open the category list",
   "{0}, 고른 항목 있음": "{0}, has picks",
   "비즈니스 {0}곳": "{0} businesses",
+  "{0}종류": "{0} kinds",
+  "뒤로, {0}": "Back, {0}",
   "카테고리 더 보기": "More categories",
   "이 목록에서 이름·주소로 찾기": "Find in this list by name or address",
 };
