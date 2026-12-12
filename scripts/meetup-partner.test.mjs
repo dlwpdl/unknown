@@ -61,6 +61,6 @@ test('the meetup card and detail summary render the partner line', () => {
   const card = readFileSync(new URL('../src/components/chilling-event.tsx', import.meta.url), 'utf8');
   const detail = readFileSync(new URL('../src/components/post-detail.tsx', import.meta.url), 'utf8');
   // Right after the card's own open button closes, so it is a separate control.
-  assert.match(card, /<\/Pressable>\s*\{\/\*[^*]*\*\/\}\s*<MeetupPartnerLine partner=\{room\?\.partner\}/);
+  assert.match(card, /<\/Pressable>\s*(?:<View style=\{styles\.partner\}><TranslationControl translation=\{translation\} \/><\/View>\s*)?\{\/\*[^*]*\*\/\}\s*<MeetupPartnerLine partner=\{room\?\.partner\}/);
   assert.match(detail, /<MeetupPartnerLine partner=\{room\.partner\} onBeforeNavigate=\{onClose\} \/>/);
 });
