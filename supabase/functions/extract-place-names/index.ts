@@ -8,7 +8,7 @@ const CORS = {
 const MAX_TEXT_LENGTH = 10_000;
 const MAX_NAMES = 200;
 const MAX_NAME_LENGTH = 120;
-const MODEL = Deno.env.get('PLACE_IMPORT_MODEL') ?? 'gpt-5-nano';
+const MODEL = Deno.env.get('PLACE_IMPORT_MODEL') ?? 'gpt-6-luna';
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -42,7 +42,7 @@ Deno.serve(async (request) => {
       body: JSON.stringify({
         model: MODEL,
         store: false,
-        reasoning: { effort: 'minimal' },
+        reasoning: { effort: 'none' },
         instructions: PROMPT,
         input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify({ note: text }) }] }],
         text: {

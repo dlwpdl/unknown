@@ -41,7 +41,7 @@ test('retained versions reach the actual model input across normal bounded runs'
   }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { ai_safety_consent_at: 'yes' } }) }) }) }) };
   const worker = runtime(client, async (_url, options) => {
     const payload = JSON.parse(options.body);
-    assert.equal(payload.model, 'gpt-5-mini');
+    assert.equal(payload.model, 'gpt-5.4-mini');
     assert.equal(payload.store, false);
     const input = payload.input[0].content[0].text;
     inputs.push(input); calls += 1;

@@ -37,7 +37,7 @@ test('one topic uses the existing authenticated provider and quota with an expli
   assert.deepEqual(app.calls, ['reserve_ai_draft']);
   const sent = app.requests[0];
   assert.equal(sent.url, 'https://api.openai.com/v1/responses');
-  assert.equal(sent.model, 'gpt-5-mini'); assert.equal(sent.store, false);
+  assert.equal(sent.model, 'gpt-5.4-mini'); assert.equal(sent.store, false);
   assert.deepEqual(JSON.parse(sent.input[0].content[0].text), { cityName: input.cityName, selectedCategory: 'meetup', mode: 'create_meetup', topic: input.topic, language: 'ko' });
   const schema = sent.text.format.schema;
   assert.equal(schema.additionalProperties, false);
