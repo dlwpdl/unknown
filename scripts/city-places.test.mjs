@@ -1531,6 +1531,10 @@ test('a service price compares only with the same item in the same unit, fresh a
   const s = servicesApi(), rows = s.readCityServices(serviceFixture()), now = Date.parse('2026-12-08T00:00:00Z');
   const items = s.serviceItems(rows, 'waxing');
   assert.deepEqual(plain(items.map(item => [item.label, item.unit, item.shops])), [['겨드랑이', 'per_service', 3], ['겨드랑이', 'per_half_hour', 1], ['다리 전체', 'per_service', 1], ['브라질리언', 'per_service', 1]]);
+  // English shows each item's English name; the key stays the same so a chosen item survives a language switch.
+  const en = s.serviceItems(rows, 'waxing', 'en');
+  assert.deepEqual(plain(en.map(item => item.key).sort()), plain(items.map(item => item.key).sort()));
+  assert.ok(en.every(item => !/[가-힣]/.test(item.label)), JSON.stringify(plain(en.map(item => item.label))));
   const byPrice = s.compareServices(rows, 'waxing', items[0].key, 'price', now);
   // Same $25: the fixed price before the starting price; the 97-day-old $10 sinks to the bottom.
   assert.deepEqual(plain(byPrice.priced.map(row => [row.service.id, row.stale])), [['svc:wax-a', false], ['svc:wax-b', false], ['svc:wax-c', true]]);
