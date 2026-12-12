@@ -30,6 +30,22 @@ export function getAcquisitionSource(entryUrl: string | null): AcquisitionSource
   } catch { return 'unknown'; }
 }
 
+// Untagged visits: name the channel from the referring site's host only; the referrer URL itself is never stored.
+const REFERRER_SOURCES: [RegExp, AcquisitionSource][] = [
+  [/(^|\.)naver\.com$/, 'naver'],
+  [/(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com|daum\.net|ecosia\.org)$/, 'search'],
+  [/(^|\.)instagram\.com$/, 'instagram'],
+  [/(^|\.)threads\.(net|com)$/, 'threads'],
+  [/(^|\.)(facebook\.com|fb\.com)$/, 'facebook'],
+  [/(^|\.)kakao\.com$/, 'kakao'],
+];
+export function getReferrerSource(referrer: string | null): AcquisitionSource {
+  try {
+    const host = new URL(referrer ?? '').hostname.toLowerCase();
+    return REFERRER_SOURCES.find(([pattern]) => pattern.test(host))?.[1] ?? 'unknown';
+  } catch { return 'unknown'; }
+}
+
 // Google Play's install referrer is a bare query ("utm_source=instagram&utm_campaign=bio"); its own "google-play" is not one of our channels.
 export function getInstallReferrerSource(referrer: string | null): AcquisitionSource {
   try { return knownAcquisitionSource(new URLSearchParams(referrer ?? '').get('utm_source')); } catch { return 'unknown'; }

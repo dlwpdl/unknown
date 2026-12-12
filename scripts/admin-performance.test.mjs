@@ -25,6 +25,12 @@ test('source extraction returns only recognized channels from Gling entry links'
   }
 });
 
+test('untagged visits name the channel from the referring host only', () => {
+  const cases = { 'https://www.google.ca/': 'search', 'https://search.naver.com/search.naver?query=x': 'naver', 'https://m.blog.naver.com/glingapp/1': 'naver', 'https://l.instagram.com/?u=x': 'instagram', 'https://www.threads.com/@gling': 'threads', 'https://m.facebook.com/': 'facebook', 'https://www.bing.com/': 'search' };
+  for (const [referrer, source] of Object.entries(cases)) assert.equal(product.getReferrerSource?.(referrer), source, referrer);
+  for (const referrer of [null, '', 'bad', 'https://gling.ca/vancouver', 'https://notnaver.com/', 'https://naver.com.evil.example/']) assert.equal(product.getReferrerSource?.(referrer), 'unknown', String(referrer));
+});
+
 test('Play install referrers count only our own channels', () => {
   assert.equal(product.getInstallReferrerSource?.('utm_source=Instagram&utm_campaign=bio'), 'instagram');
   assert.equal(product.getInstallReferrerSource?.('utm_campaign=get&utm_source=naver'), 'naver');

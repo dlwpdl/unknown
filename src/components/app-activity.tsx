@@ -10,7 +10,7 @@ import { analyticsScreen } from '@/lib/analytics';
 import { useAuth } from '@/lib/auth';
 import { buildLabel } from '@/lib/error-reporting';
 import { getOAuthCallbackPath } from '@/lib/kakao-auth';
-import { getAcquisitionSource, getInstallReferrerSource, knownAcquisitionSource, type AcquisitionSource } from '@/lib/product-analytics';
+import { getAcquisitionSource, getInstallReferrerSource, getReferrerSource, knownAcquisitionSource, type AcquisitionSource } from '@/lib/product-analytics';
 import { supabase } from '@/lib/supabase';
 
 const INSTALL_SOURCE_KEY = 'gling.install-source';
@@ -42,7 +42,7 @@ export function AppActivity() {
     let active = true;
     if (initial) {
       const revision = context.revision;
-      if (Platform.OS === 'web') context.source = getAcquisitionSource(typeof window === 'undefined' ? null : window.location.href);
+      if (Platform.OS === 'web') { const tagged = getAcquisitionSource(typeof window === 'undefined' ? null : window.location.href); context.source = tagged === 'unknown' && typeof document !== 'undefined' ? getReferrerSource(document.referrer) : tagged; }
       else {
         const linked = Linking.getInitialURL().then(url => { if (context.revision === revision) context.source = getAcquisitionSource(url); }, () => {});
         // A tagged link that opened the app wins; otherwise the guest keeps the store install source.
