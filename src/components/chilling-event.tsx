@@ -1,6 +1,6 @@
 import { useLanguage } from '@/hooks/use-language';
 import { Pressable } from '@/components/analytics-controls';
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Image } from 'expo-image';
 import { ControlMotion } from '@/constants/design-system';
 import { Alert, StyleSheet, View } from 'react-native';
@@ -21,6 +21,9 @@ import { meetupFeeAmount, meetupFeeDue } from '@/lib/meetup-host-tools';
 import { MeetupLabelBadges, useMeetupLabelPrefix } from '@/components/newcomer';
 import { languagePairLabel, meetupCategoryOf, parseLanguageExchange } from '@/lib/meetup-language';
 import { MeetupPartnerLine } from '@/components/meetup-partner-line';
+import { TranslationControl } from '@/components/content-translation';
+import { useContentTranslation } from '@/hooks/use-content-translation';
+import { visibleTranslationSource } from '@/lib/translation-source';
 import type { Post, RoomPreview } from '@/lib/types';
 
 export function ChillingKindTabs({ value, onChange }: { value: ChillingKind; onChange: (kind: ChillingKind) => void }) {
@@ -89,8 +92,8 @@ export function meetupMenuActions({ tr, onHide, onReport }: { tr: (key: string) 
   ];
 }
 
-export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, onAuthor, requestStatus }: {
-  post: Post; city: string; onOpen: () => void; onAuthor: () => void; requestStatus?: 'pending' | 'approved';
+export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, onAuthor, requestStatus, translationVisible = true }: {
+  post: Post; city: string; onOpen: () => void; onAuthor: () => void; requestStatus?: 'pending' | 'approved'; translationVisible?: boolean;
 }) {
   const { tr, t, locale: appLocale } = useLanguage();
   const theme = useTheme(), clay = useClay();
@@ -100,6 +103,10 @@ export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, o
   const hide = useHideMeetup(post.id);
   const [sharing, setSharing] = useState(false);
   const [failed, setFailed] = useState<string>();
+  // Same source as the meetup's detail screen, so the card and the detail share one cached translation.
+  const translationSource = useMemo(() => visibleTranslationSource('post', post.title, post.body, true), [post.title, post.body]);
+  const translation = useContentTranslation('post', post.id, translationSource, translationVisible);
+  const title = translation.display.title ?? post.title;
   const source = getPostImageSource(post, isAuthed ? me.id : 'guest');
   const photo = source && source.uri !== failed ? source : null;
   const group = chillingKind(post.room ?? {}) === 'group';
@@ -113,7 +120,7 @@ export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, o
   const { labels, prefix } = useMeetupLabelPrefix(post);
   const requestLabel = requestStatus === 'pending' ? tr('승인 대기') : requestStatus === 'approved' ? tr('참여 승인') : '';
   return <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.line }]}>
-    <Pressable analyticsId="components_chilling-event.pressable.2" onPress={() => { play('selection'); onOpen(); }} accessibilityRole="button" accessibilityLabel={`${prefix}${post.title}, ${exchange ? `${languagePairLabel(exchange)}, ` : ''}${schedule}${room?.fee ? `, ${tr('회비 {0}', meetupFeeAmount(room.fee.amount))}` : ''}${room?.recruitingClosed ? `, ${tr('모집 마감')}` : ''}${requestLabel ? `, ${requestLabel}` : ''}`} style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}>
+    <Pressable analyticsId="components_chilling-event.pressable.2" onPress={() => { play('selection'); onOpen(); }} accessibilityRole="button" accessibilityLabel={`${prefix}${title}, ${exchange ? `${languagePairLabel(exchange)}, ` : ''}${schedule}${room?.fee ? `, ${tr('회비 {0}', meetupFeeAmount(room.fee.amount))}` : ''}${room?.recruitingClosed ? `, ${tr('모집 마감')}` : ''}${requestLabel ? `, ${requestLabel}` : ''}`} style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}>
       {/* No photo, no stand-in art: an empty poster read as a photo that failed to load (QA meetup-no-cover). */}
       {photo && <Image source={photo} transition={ControlMotion.settleMs} style={styles.photo} contentFit="cover" recyclingKey={post.id} onError={() => setFailed(photo.uri)} />}
       {photo && <MeetupLabelBadges labels={labels} />}
@@ -127,7 +134,7 @@ export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, o
         {!!requestLabel && <View style={[styles.countdown, clay ? styles.clayLabel : { backgroundColor: theme.backgroundSelected }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" style={styles.support}>{requestLabel}</ThemedText></View>}
         {room?.recruitingClosed && <View style={[styles.countdown, clay ? styles.clayLabel : { backgroundColor: theme.backgroundElement }]}>{clay && <ClayPillFill kind="white" />}<ThemedText type="smallBold" style={styles.support} themeColor="textSecondary">{tr('모집 마감')}</ThemedText></View>}
       </View>
-      <ThemedText accessibilityRole="header" style={styles.title}>{post.title}</ThemedText>
+      <ThemedText accessibilityRole="header" style={styles.title}>{title}</ThemedText>
       <ThemedText style={styles.schedule}>{schedule}</ThemedText>
       <ThemedText type="small" style={styles.support} themeColor="textSecondary">{recommendedAgeLabel(post.room ?? {}, appLocale)}</ThemedText>
       {room?.fee ? <MeetupFeeLine fee={room.fee} /> : null}
@@ -139,6 +146,7 @@ export const ChillingEvent = memo(function ChillingEvent({ post, city, onOpen, o
       {room ? <SeatBar room={room} /> : null}
       </View>
     </Pressable>
+    <View style={styles.partner}><TranslationControl translation={translation} /></View>
     {/* Outside the card's open button so screen readers reach the business link on its own. */}
     <MeetupPartnerLine partner={room?.partner} style={styles.partner} />
     <View style={[styles.footer, styles.cardActions, { borderTopColor: theme.line }]}>

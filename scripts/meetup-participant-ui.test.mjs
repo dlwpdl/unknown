@@ -46,6 +46,7 @@ export function mountParticipant(screen, options = {}) {
     '@/hooks/use-language': { useLanguage: () => ({ language: ctx.language, locale: ctx.language === 'en' ? 'en-CA' : 'ko-KR', t: translationsFor(ctx.language), tr: (value, ...args) => translateUi(ctx.language, value, ...args) }) },
     '@/components/clay': { useClay: () => false, useClayBox: () => false, ClayIcon: ({ name, size, tintColor }) => name ? { type: 'Symbol', props: { name, size, tintColor } } : null, ClayPillFill: () => null, ClayBoxFill: () => null, ClayCoinFill: () => null, ClayControlFill: () => null, ClayPhoto: () => null },
     '@/hooks/use-chat-identity': { useChatIdentity: () => null }, '@/app/profile/merchant': { default: 'MerchantScreen' }, '@/hooks/use-theme': { useTheme: () => ctx.theme ?? {} }, '@/hooks/use-content-visibility': { useContentVisibility: () => () => false },
+    '@/hooks/use-content-translation': { useTranslationVisibleIds: () => [new Set(), noop] }, '@/lib/content-translation': { CONTENT_TRANSLATION_VIEWABILITY: {} },
     '@/lib/auth': { useAuth: () => ctx.auth }, '@/lib/community-city': { useCommunityCity: () => ({ city: { id: 'vancouver', name: '밴쿠버', state: 'open' } }) },
     '@/lib/membership-provider': { useMembership: () => ({ membership: {}, refresh: noop }) }, '@/components/relationship-slot-card': { relationshipSlotData: () => null },
     '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play: value => calls.push(['feedback', value]) }) },
@@ -405,12 +406,14 @@ test('the meetup card, schedule and fee line render the compact CAD fee in both 
   // English copy comes from the shared i18n table; here it only needs the CAD amount and a localized date.
   for (const [language, expected, status] of [['ko', /^회비 \$15\.50 · e-Transfer · 11월 1일까지$/, /^회비 \$20 · 아직 안 냈어요$/], ['en', /\$15\.50 · e-Transfer · .*November 1/, /\$20 · /]]) {
     const exports = {}, imports = {
-      react: { memo: value => value, useState: value => [value, () => {}] }, 'react/jsx-runtime': { jsx: (type, props) => typeof type === 'function' ? type(props) : { type, props }, jsxs: (type, props) => typeof type === 'function' ? type(props) : { type, props }, Fragment: 'Fragment' },
+      react: { memo: value => value, useMemo: fn => fn(), useState: value => [value, () => {}] }, 'react/jsx-runtime': { jsx: (type, props) => typeof type === 'function' ? type(props) : { type, props }, jsxs: (type, props) => typeof type === 'function' ? type(props) : { type, props }, Fragment: 'Fragment' },
       'react-native': { StyleSheet: { create: value => value, hairlineWidth: 1 }, View: 'View' }, 'expo-image': { Image: 'Image' }, '@/constants/design-system': { ControlMotion: { settleMs: 180 } },
       '@/hooks/use-language': { useLanguage: () => ({ language, locale: language === 'en' ? 'en-CA' : 'ko-KR', tr: (value, ...args) => translateUi(language, value, ...args) }) },
       '@/hooks/use-chat-identity': { useChatIdentity: () => null }, '@/hooks/use-theme': { useTheme: () => ({}) }, '@/lib/auth': { useAuth: () => ({ me: { id: 'viewer' }, isAuthed: true }) }, '@/lib/chilling': chilling, '@/lib/meetup-language': meetupLanguage, '@/lib/meetup-host-tools': hostTools,
       '@/lib/feed-data': { getPostImageSource: () => null }, '@/lib/community-data': {}, '@/lib/supabase': {}, '@/lib/interaction-feedback': { useInteractionFeedback: () => ({ play() {} }) },
       '@/components/newcomer': { MeetupLabelBadges: 'MeetupLabelBadges', useMeetupLabelPrefix: () => '' }, '@/components/clay': { useClay: () => false, ClayPillFill: () => null },
+      '@/lib/translation-source': { visibleTranslationSource: (_, title, body) => ({ title, body }) },
+      '@/hooks/use-content-translation': { useContentTranslation: (kind, id, source) => ({ display: { title: language === 'en' ? `EN ${source.title}` : undefined } }) },
     };
     vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require: name => {
       if (name in imports) return imports[name];
@@ -423,6 +426,8 @@ test('the meetup card, schedule and fee line render the compact CAD fee in both 
     const card = exports.ChillingEvent({ post: { ...participantPost, room: feeRoom }, city: 'Vancouver', onOpen() {}, onAuthor() {} });
     assert.ok(lines(card).some(line => expected.test(line)), language);
     assert.match(nodes(card).find(node => node.props?.analyticsId === 'components_chilling-event.pressable.2').props.accessibilityLabel, /\$15\.50/);
+    // The card shows the translated meetup title when one is ready, and the original otherwise.
+    assert.ok(lines(card).includes(language === 'en' ? `EN ${participantPost.title}` : participantPost.title), language);
     assert.match(lines(exports.MeetupFeeLine({ fee: { amount: 20 }, paid: false }))[0], status);
     assert.equal(lines(exports.ChillingEventSchedule({ room: participantPost.room })).some(line => line.includes('$')), false);
   }
