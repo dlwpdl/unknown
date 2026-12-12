@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import unittest
 from unittest.mock import patch
@@ -149,10 +150,14 @@ class DailyPlaces(unittest.TestCase):
         self.assertEqual((groom['quoteOnly'], groom['prices']), (True, []))
         self.assertEqual([loader.tax(v) for v in ['포함', '세금 추가 없음', 'GST 5%, PST 없음', '별도', '미표시']], ['included', 'included', 'extra', 'extra', None])
         sent = []
-        with patch.object(loader.refresh, 'http', side_effect=lambda url, body, headers: sent.append(json.loads(body)['query'])):
+        with patch.object(loader.refresh, 'http', side_effect=lambda url, body, headers: sent.append(json.loads(body)['query'])), patch.object(loader.refresh, 'PUBLISH_PART', 100):
             loader.publish('vancouver', services, '2026-12-07T11:11:46Z', 'fixture-token')
-        self.assertIn("jsonb_set(payload,'{cities,vancouver,services}'", sent[0])
-        self.assertIn("payload->>'collectedAt'='2026-12-07T11:11:46Z'", sent[0])
+        body = json.dumps(services, ensure_ascii=False, sort_keys=True, separators=(',', ':')); tag = '$svc_' + hashlib.sha256(body.encode()).hexdigest()[:16] + '$'
+        self.assertGreater(len(sent), 2)  # sent in parts, joined in order, then published once
+        self.assertEqual(''.join(q.split(tag)[1] for q in sent[:-1]), body)
+        self.assertIn("jsonb_set(payload,'{cities,vancouver,services}'", sent[-1])
+        self.assertIn("payload->>'collectedAt'='2026-12-07T11:11:46Z'", sent[-1])
+        self.assertIn(hashlib.sha256(body.encode()).hexdigest(), sent[-1])
         with self.assertRaises(ValueError): loader.publish('vancouver', services, "x' or true --", 'fixture-token')
 
     def publication_fixture(self):

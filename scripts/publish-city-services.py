@@ -138,13 +138,19 @@ def merged_size(catalog, city_id, services):
 
 def publish(city_id, services, collected_at, token):
     body = json.dumps(services, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-    tag = '$svc_' + hashlib.sha256(body.encode()).hexdigest()[:16] + '$'
-    if tag in body or "'" in collected_at or not re.fullmatch(r'[a-z_]+', city_id): raise ValueError('INVALID_SERVICE_PAYLOAD')
-    query = f"""update private.city_place_catalog set payload=jsonb_set(payload,'{{cities,{city_id},services}}',{tag}{body}{tag}::jsonb),updated_at=now()
-      where id and payload->'cities' ? '{city_id}' and payload->>'collectedAt'='{collected_at}'
-      returning payload->>'collectedAt' collected_at, jsonb_array_length(payload->'cities'->'{city_id}'->'services') services;"""
-    return refresh.http(f'https://api.supabase.com/v1/projects/{refresh.PROJECT}/database/query',
-                        json.dumps({'query': query}, ensure_ascii=False).encode(), {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token})
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    tag = '$svc_' + digest[:16] + '$'
+    if tag[:-1] in body or "'" in collected_at or not re.fullmatch(r'[a-z_]+', city_id): raise ValueError('INVALID_SERVICE_PAYLOAD')
+    send = lambda query: refresh.http(f'https://api.supabase.com/v1/projects/{refresh.PROJECT}/database/query',
+                                      json.dumps({'query': query}, ensure_ascii=False).encode(), {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token})
+    # Same 3 MiB request limit as the place catalog (Toronto passed it 2026-12-12): send parts, publish the join only if its sha256 matches.
+    for part, start in enumerate(range(0, len(body), refresh.PUBLISH_PART)):
+        send(f"insert into private.city_place_catalog_upload(upload_id,part,body) values('{digest}',{part},{tag}{body[start:start+refresh.PUBLISH_PART]}{tag}) on conflict do nothing;")
+    return send(f"""with whole as (select string_agg(body,'' order by part) body from private.city_place_catalog_upload where upload_id='{digest}')
+      update private.city_place_catalog set payload=jsonb_set(payload,'{{cities,{city_id},services}}',whole.body::jsonb),updated_at=now() from whole
+      where id and payload->'cities' ? '{city_id}' and payload->>'collectedAt'='{collected_at}' and encode(sha256(convert_to(whole.body,'UTF8')),'hex')='{digest}'
+      returning payload->>'collectedAt' collected_at, jsonb_array_length(payload->'cities'->'{city_id}'->'services') services;
+      delete from private.city_place_catalog_upload where upload_id='{digest}' or created_at < now() - interval '2 days';""")
 
 
 def main():
