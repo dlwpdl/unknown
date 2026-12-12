@@ -89,7 +89,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
   const services = useMemo(() => isAuthed ? [...withReceiptPrices(listed, receipts), ...reportedServices(receipts)] : listed, [listed, receipts, isAuthed]);
   // A price checked on a Vancouver evening is already the next day in UTC (QA svc-date-utc), so the day follows the city's clock.
   const monthDay = (value: string) => zoneMonthDay(value, meetupZone(null, cityId));
-  const items = useMemo(() => serviceItems(services, sub), [services, sub]);
+  const items = useMemo(() => serviceItems(services, sub, language), [services, sub, language]);
   const [chosen, setChosen] = useState<string | null>(null), [picked, setSort] = useState<ServiceSort | null>(null);
   // With the phone's position known the nearest business leads, until the member picks another order.
   const sort: ServiceSort = picked ?? (origin ? 'near' : 'price');
@@ -120,8 +120,9 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     {price.weekly ? <Tag label={tr('주 {0} 기준', dollars(price.weekly))} tone="quiet" /> : null}
     {price.tax && <Tag label={price.tax === 'included' ? tr('세금 포함') : tr('+세금')} tone="quiet" />}
     {/* The business's own name for the item, so a compare of two different things shows at once. */}
-    {price.itemKo && price.item !== price.itemKo && <Tag label={price.item} tone="quiet" />}
-    <Tag label={price.source === 'receipt' ? tr('회원 영수증 · {0}', monthDay(price.observedAt)) : tr(price.source === 'post' ? '{0} 비즈니스 글' : '{0} 홈페이지', monthDay(price.observedAt))} tone={stale ? 'danger' : price.source === 'receipt' ? 'accent' : 'quiet'} />
+    {language !== 'en' && price.itemKo && price.item !== price.itemKo && <Tag label={price.item} tone="quiet" />}
+    {/* Website and business-post dates are not shown on each card (owner 2026-12-12); receipts keep theirs. */}
+    {price.source === 'receipt' && <Tag label={tr('회원 영수증 · {0}', monthDay(price.observedAt))} tone={stale ? 'danger' : 'accent'} />}
     {price.was && <Tag label={tr('홈페이지 값 ${0} · {1}', price.was.price, monthDay(price.was.observedAt))} tone="quiet" />}
     {stale && <Tag label={tr('60일 넘은 가격')} tone="danger" />}
   </>;
@@ -156,7 +157,9 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
         </View>}
         {mine && mine.status !== 'pending' && (<ThemedText type="caption" themeColor="textSecondary">{tr('이번 영수증은 반영하지 못했어요 · {0} · 다시 보낼 수 있어요', tr(mine.note ?? ''))}</ThemedText>)}
       </Pressable>
-      {expanded && (service.hours || service.freeTimes) && <View style={styles.notes}>
+      {expanded && (service.hours || service.freeTimes || price) && <View style={styles.notes}>
+        {/* Instead of a source date on every card, one note when the card opens (owner 2026-12-12). */}
+        {price && <ThemedText type="caption" themeColor="textSecondary">{tr('표시된 가격과 실제 가격이 다를 수 있어요')}</ThemedText>}
         {service.hours && <ThemedText type="caption" themeColor="textSecondary">{tr('시간 · {0}', service.hours)}</ThemedText>}
         {service.freeTimes && <ThemedText type="caption" themeColor="textSecondary">{tr('무료 · {0}', service.freeTimes)}</ThemedText>}
       </View>}

@@ -142,10 +142,10 @@ export function serviceCounts(services: CityService[]) {
 
 export type ServiceItem = { key: string; label: string; unit: string; shops: number };
 /** The items of one sub, those more businesses price first. */
-export function serviceItems(services: CityService[], sub: string): ServiceItem[] {
+export function serviceItems(services: CityService[], sub: string, language: 'ko' | 'en' = 'ko'): ServiceItem[] {
   const items = new Map<string, ServiceItem & { ids: Set<string> }>();
   for (const service of servicesIn(services, sub)) for (const price of pricesIn(service, sub)) {
-    const key = itemKey(price), item = items.get(key) ?? { key, label: price.itemKo ?? price.item, unit: price.unit, shops: 0, ids: new Set<string>() };
+    const key = itemKey(price), item = items.get(key) ?? { key, label: language === 'en' ? price.item : price.itemKo ?? price.item, unit: price.unit, shops: 0, ids: new Set<string>() };
     item.ids.add(service.id); item.shops = item.ids.size; items.set(key, item);
   }
   return [...items.values()].sort((a, b) => b.shops - a.shops || a.label.localeCompare(b.label)).map(({ ids: _ids, ...item }) => item);

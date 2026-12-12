@@ -5464,6 +5464,7 @@ export const uiEnglish: Record<string, string> = {
   "확인 중 · 내가 보낸 ${0}": "Checking · you sent ${0}",
   "확인 중인 값은 나에게만 보여요.": "Only you can see prices that are being checked.",
   "회원 영수증 · {0}": "Member receipt · {0}",
+  "표시된 가격과 실제 가격이 다를 수 있어요": "The actual price may differ from the one shown",
   "영수증이 흐려요": "The receipt is blurry",
   "금액이 달라요": "The amount doesn’t match",
   "다른 비즈니스예요": "It’s a different business",
