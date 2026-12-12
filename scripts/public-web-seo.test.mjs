@@ -159,7 +159,7 @@ test('열리지 않은 도시 주소는 그 도시 장소 페이지로 보낸다
 
 test('gling.ca 워커: 사라진 주제 페이지 301 대상과 엣지 캐시 제외 경로', async () => {
   const { retiredHubTarget, edgeCacheable, default: worker } = await import('../infra/gling-ca-proxy/worker.js');
-  for (const [path, target] of [['/ig', '/get?utm_source=instagram&utm_campaign=bio'], ['/th/', '/?utm_source=threads&utm_campaign=bio'], ['/app', '/get?utm_source=share&utm_campaign=app-link']]) {
+  for (const [path, target] of [['/ig', '/get?utm_source=instagram&utm_campaign=bio'], ['/th/', '/?utm_source=threads&utm_campaign=bio'], ['/app', '/get?utm_source=share&utm_campaign=app-link'], ['/nb', '/get?utm_source=naver&utm_campaign=blog']]) {
     const res = await worker.fetch(new Request(`https://gling.ca${path}`));
     assert.equal(res.status, 302, path);
     assert.equal(res.headers.get('location'), `https://gling.ca${target}`, path);
