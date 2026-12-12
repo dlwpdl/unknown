@@ -12,6 +12,14 @@ export function retiredHubTarget(pathname) {
   return slug === 'festival' ? `/${city}/meetups` : `/${city}`;
 }
 
+// Short profile links (gling.ca/ig) so bios show a clean address; the utm still reaches the analytics. 302 so a target can change.
+// shortcut: lives in this proxy; keep it (or move it to Cloudflare redirect rules) when gling.ca moves off the proxy.
+export const SHORT_LINKS = {
+  '/ig': '/get?utm_source=instagram&utm_campaign=bio',
+  '/th': '/?utm_source=threads&utm_campaign=bio',
+  '/app': '/get?utm_source=share&utm_campaign=app-link',
+};
+
 // Public HTML may sit at the edge for 5 minutes; sign-in, account and verification paths always go to the origin.
 const NO_EDGE_CACHE = /^\/(?:auth|merchant|admin|chat|compose|profile|notifications|user|meetup-|\.well-known)/;
 export const edgeCacheable = (method, pathname) => method === 'GET' && !NO_EDGE_CACHE.test(pathname);
@@ -23,6 +31,8 @@ export default {
       url.hostname = 'gling.ca';
       return Response.redirect(url.toString(), 301);
     }
+    const short = SHORT_LINKS[url.pathname.replace(/\/$/, '')];
+    if (short) return Response.redirect(`https://gling.ca${short}`, 302);
     url.hostname = ORIGIN;
     const cf = edgeCacheable(request.method, url.pathname) ? { cacheEverything: true, cacheTtlByStatus: { '200-299': 300 } } : undefined;
     const upstream = await fetch(new Request(url, request), { redirect: 'manual', cf });
