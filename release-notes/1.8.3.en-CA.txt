@@ -1,3 +1,4 @@
 Links to Gling's new address, gling.ca, now open right in the app.
 Map search results load more smoothly.
+You can now translate meetup titles right from the meetup list.
 Small bug fixes.
