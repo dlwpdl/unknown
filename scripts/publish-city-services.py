@@ -82,6 +82,10 @@ def convert(rows, mids):
             if isinstance(p.get('biweekly'), (int, float)) and price['unit'] == 'per_month':
                 if abs(p['biweekly'] * 26 / 12 - price['price']) > 0.01: dropped.append(f"{row.get('name')}: {p.get('item')} biweekly"); continue
                 price['biweekly'] = p['biweekly']
+            # Only a weekly rate on the page: `price` must be that × 52 ÷ 12 (owner 2026-12-12).
+            if isinstance(p.get('weekly'), (int, float)) and price['unit'] == 'per_month':
+                if abs(p['weekly'] * 52 / 12 - price['price']) > 0.01: dropped.append(f"{row.get('name')}: {p.get('item')} weekly"); continue
+                price['weekly'] = p['weekly']
             if free_ok and isinstance(p.get('season'), int) and 2000 < p['season'] < 2200: price['season'] = p['season']  # kept every year so next year can show last year's value
             if p.get('priceSource') == 'community_business_post': price['source'] = 'post'
             prices.append(price)

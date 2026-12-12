@@ -1549,6 +1549,18 @@ test('a service price compares only with the same item in the same unit, fresh a
   assert.equal(s.priceLabel({ price: 189, max: 209, type: 'range' }), '$189–209');
 });
 
+test('a monthly price made from a two-week or weekly rate keeps that rate and reads as approximate', () => {
+  const s = servicesApi(), [base] = serviceFixture(), monthly = { item: 'Membership', price: 255.67, type: 'fixed', unit: 'per_month', sourceUrl: 'https://gym.example', observedAt: '2026-12-11T00:00:00Z' };
+  const read = over => s.readCityServices([{ ...base, prices: [{ ...monthly, ...over }] }])[0].prices[0];
+  assert.equal(read({ weekly: 59 }).weekly, 59);
+  assert.equal(read({ price: 54.15, biweekly: 24.99 }).biweekly, 24.99);
+  // Only a monthly price carries the original rate; a junk value is dropped, the price stays.
+  assert.equal(read({ unit: 'per_visit', weekly: 59 }).weekly, undefined);
+  assert.equal(read({ weekly: '59' }).weekly, undefined);
+  assert.equal(s.priceLabel(read({ weekly: 59 })), '≈$255.67');
+  assert.equal(s.priceLabel(read({})), '$255.67');
+});
+
 
 test('a Christmas market admission can be free, keeps last season and shows this season first', () => {
   const s = servicesApi(), now = Date.parse('2026-12-08T00:00:00Z');
