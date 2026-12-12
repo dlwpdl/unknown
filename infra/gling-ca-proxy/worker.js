@@ -17,6 +17,7 @@ export function retiredHubTarget(pathname) {
 export const SHORT_LINKS = {
   '/ig': '/get?utm_source=instagram&utm_campaign=bio',
   '/th': '/?utm_source=threads&utm_campaign=bio',
+  '/app': '/get?utm_source=share&utm_campaign=app-link',
 };
 
 // Public HTML may sit at the edge for 5 minutes; sign-in, account and verification paths always go to the origin.
