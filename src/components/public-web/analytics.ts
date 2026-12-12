@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { behavior, behaviorScreen, configureBehavior, flushBehavior, scrollThresholds } from '@/lib/behavior-analytics';
-import { ACQUISITION_SOURCES, getAcquisitionSource, type AcquisitionSource } from '@/lib/product-analytics';
+import { ACQUISITION_SOURCES, getAcquisitionSource, getReferrerSource, type AcquisitionSource } from '@/lib/product-analytics';
 
 // First tagged entry for this tab, so a campaign link still counts after the visitor moves to another page.
 export function webEntrySource(): AcquisitionSource {
-  const source = getAcquisitionSource(window.location.href);
+  const tagged = getAcquisitionSource(window.location.href);
+  const source = tagged === 'unknown' ? getReferrerSource(document.referrer) : tagged;
   try {
     const saved = sessionStorage.getItem('gling.entry-source');
     if (saved !== 'unknown' && (ACQUISITION_SOURCES as readonly string[]).includes(saved ?? '')) return saved as AcquisitionSource;
