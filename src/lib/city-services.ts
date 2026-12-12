@@ -11,6 +11,8 @@ export type ServicePrice = {
   was?: { price: number; observedAt: string };
   /** The business only lists a two-week rate: `price` is that rate × 26 ÷ 12 so it compares per month (owner 2026-12-08). */
   biweekly?: number;
+  /** The business only lists a weekly rate: `price` is that rate × 52 ÷ 12 (owner 2026-12-12). */
+  weekly?: number;
   /** The year of a seasonal price (a Christmas market's 2026 ticket), kept next year so the screen can show last year's value. */
   season?: number;
 };
@@ -82,6 +84,7 @@ function readPrice(v: unknown, free: boolean): ServicePrice | null {
   return {
     item: p.item, ...(text(p.itemKo, 200) ? { itemKo: p.itemKo } : {}), ...(text(p.sub, 40) ? { sub: p.sub } : {}), price: p.price, ...(p.max !== undefined ? { max: p.max as number } : {}),
     type: p.type as ServicePriceType, unit: p.unit, ...(p.tax === 'included' || p.tax === 'extra' ? { tax: p.tax } : {}), ...(p.source === 'post' ? { source: 'post' as const } : {}),
+    ...(p.unit === 'per_month' && money(p.biweekly) ? { biweekly: p.biweekly } : {}), ...(p.unit === 'per_month' && money(p.weekly) ? { weekly: p.weekly } : {}),
     sourceUrl: p.sourceUrl, observedAt: p.observedAt, ...(Number.isInteger(p.season) && (p.season as number) > 2000 && (p.season as number) < 2200 ? { season: p.season as number } : {}),
   };
 }
@@ -193,7 +196,7 @@ export const dollars = (value: number) => `$${(Number.isInteger(value) ? String(
 export function priceLabel(price: ServicePrice, free = '무료') {
   if (price.price === 0) return free;
   if (price.type === 'range' && price.max) return `${dollars(price.price)}–${dollars(price.max).slice(1)}`;
-  return (price.biweekly ? '≈' : '') + dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
+  return (price.biweekly || price.weekly ? '≈' : '') + dollars(price.price) + (price.type === 'from' ? '\u00a0~' : '');
 }
 
 /** A member's receipt price (20261208120000_service_price_reports.sql). Only `approved` ones reach the compare. */

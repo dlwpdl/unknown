@@ -117,6 +117,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
   const tags = (price: ServicePrice, stale: boolean) => <>
     {price.type === 'from' && <Tag label={tr('시작가')} tone="quiet" />}
     {price.biweekly ? <Tag label={tr('2주 {0} 기준', dollars(price.biweekly))} tone="quiet" /> : null}
+    {price.weekly ? <Tag label={tr('주 {0} 기준', dollars(price.weekly))} tone="quiet" /> : null}
     {price.tax && <Tag label={price.tax === 'included' ? tr('세금 포함') : tr('+세금')} tone="quiet" />}
     {/* The business's own name for the item, so a compare of two different things shows at once. */}
     {price.itemKo && price.item !== price.itemKo && <Tag label={price.item} tone="quiet" />}
