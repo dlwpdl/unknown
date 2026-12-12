@@ -148,8 +148,10 @@ async function analyze(openAiKey: string, targetType: string, content: string) {
     method: 'POST',
     headers: { Authorization: `Bearer ${openAiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'gpt-5-mini',
+      model: 'gpt-5.4-mini',
       store: false,
+      // gpt-5.4 defaults to no reasoning; keep the retired gpt-5-mini's medium default for safety calls.
+      reasoning: { effort: 'medium' },
       input: [{
         role: 'user',
         content: [{

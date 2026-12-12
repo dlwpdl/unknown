@@ -11,7 +11,8 @@ const UUID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
 const DAILY_LIMIT = 300;
 // The daily web build's English post pages (scripts/english-posts.mjs) share one cap; it reuses the cache, so only new or edited posts count.
 const SEARCH_DAILY_LIMIT = 200;
-const MODEL = Deno.env.get('TRANSLATION_MODEL') ?? 'gpt-5-nano';
+// Cheapest listed model (2026-12-11); gpt-5-nano/mini now 404 and newer models reject effort 'minimal'.
+const MODEL = Deno.env.get('TRANSLATION_MODEL') ?? 'gpt-6-luna';
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -78,7 +79,7 @@ async function translateSource(service, input, original, requester, limit) {
     body: JSON.stringify({
       model: MODEL,
       store: false,
-      reasoning: { effort: 'minimal' },
+      reasoning: { effort: 'none' },
       instructions: prompt(input.language),
       input: [{ role: 'user', content: [{ type: 'input_text', text: JSON.stringify(protectedSource.source) }] }],
       text: {

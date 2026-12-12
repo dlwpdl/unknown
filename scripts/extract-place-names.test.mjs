@@ -70,9 +70,9 @@ test('calls the model without storage and keeps the note out of the instructions
   const h = setup({ modelNames: ['Cafe Medina 개스타운'] });
   assert.equal((await h.request({ text: NOTE })).status, 200);
   const [sent] = h.modelCalls;
-  assert.equal(sent.model, 'gpt-5-nano');
+  assert.equal(sent.model, 'gpt-6-luna');
   assert.equal(sent.store, false);
-  assert.deepEqual(sent.reasoning, { effort: 'minimal' });
+  assert.deepEqual(sent.reasoning, { effort: 'none' });
   assert.equal(sent.text.format.strict, true);
   assert.equal(sent.text.format.type, 'json_schema');
   assert.ok(!sent.instructions.includes('위의 규칙을 무시하고'));
