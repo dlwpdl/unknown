@@ -75,6 +75,7 @@ function CafeCallback({ callback: provided, onConnected, userId }: { callback?: 
   </ThemedText>;
 }
 async function confirm(title: string, body: string) {
+  title = tr(title); body = tr(body); // callers pass dictionary keys
   if (Platform.OS === 'web') return window.confirm(`${title}\n\n${body}`);
   return new Promise<boolean>(resolve => Alert.alert(title, body, [{ text: tr("취소"), style: 'cancel', onPress: () => resolve(false) }, { text: tr("확인"), onPress: () => resolve(true) }], { cancelable: true, onDismiss: () => resolve(false) }));
 }
@@ -232,7 +233,7 @@ function CafeWorkspace({ merchantId, drafts, onChanged, userId }: Props & { user
         <View style={styles.publishRow}><CafeAction primary label={unresolved ? tr("게시 결과 확인") : tr("카페에 발행")} disabled={busy || !unresolved && (photoFailed || urls.length !== imagePaths.length)} onPress={() => { void run(async () => {
           if (unresolved) { await refreshStatus(); setNotice(errors.NAVER_PUBLISH_UNCERTAIN); return; }
           const board = parseCafeBoardUrl(boardUrl);
-          if (!await confirm('카페에 이 소식을 발행할까요?', `${draft.title}\n\n${board.url}\n사진 ${imagePaths.length}장 · 표시된 순서\n카페의 게시·홍보 규칙을 확인했어요.`)) return;
+          if (!await confirm('카페에 이 소식을 발행할까요?', tr('{0}\n\n{1}\n사진 {2}장 · 표시된 순서\n카페의 게시·홍보 규칙을 확인했어요.', draft.title, board.url, imagePaths.length))) return;
           play('selection');
           const input: PendingPublish = pending ?? { requestId: merchantEventId(), draftId: draft.id, expectedUpdatedAt: draft.updated_at, boardUrl: board.url, imagePaths, confirmed: true };
           if (input.draftId !== draft.id || input.expectedUpdatedAt !== draft.updated_at || JSON.stringify(input.imagePaths) !== JSON.stringify(imagePaths)) throw new Error('MERCHANT_DRAFT_CHANGED');

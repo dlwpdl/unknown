@@ -5465,6 +5465,8 @@ export const uiEnglish: Record<string, string> = {
   "확인 중인 값은 나에게만 보여요.": "Only you can see prices that are being checked.",
   "회원 영수증 · {0}": "Member receipt · {0}",
   "표시된 가격과 실제 가격이 다를 수 있어요": "The actual price may differ from the one shown",
+  "비즈니스 관리에서 열 수 없는 페이지예요.": "This page isn't available in business management.",
+  "{0}\n\n{1}\n사진 {2}장 · 표시된 순서\n카페의 게시·홍보 규칙을 확인했어요.": "{0}\n\n{1}\n{2} photos · in the order shown\nI checked the café's posting and promotion rules.",
   "영수증이 흐려요": "The receipt is blurry",
   "금액이 달라요": "The amount doesn’t match",
   "다른 비즈니스예요": "It’s a different business",
