@@ -14,7 +14,8 @@ test('a draft needs 2 to 5 distinct choices of each kind it uses', () => {
   assert.ok(pollDraftError({ dates: [future(2)], places: [] }), 'one date is not a vote');
   assert.ok(pollDraftError({ dates: [future(2), future(3)], places: ['공원'] }), 'one place beside dates is not a vote');
   assert.ok(pollDraftError({ dates: [], places: ['a', 'b', 'c', 'd', 'e', 'f'] }), 'six is too many');
-  assert.ok(pollDraftError({ dates: [future(2), future(2)], places: [] }), 'duplicate dates');
+  const twice = future(2); // one value: two future(2) calls can land a millisecond apart
+  assert.ok(pollDraftError({ dates: [twice, twice], places: [] }), 'duplicate dates');
   assert.ok(pollDraftError({ dates: [], places: ['공원', ' 공원 '] }), 'duplicate places ignore spacing');
   assert.ok(pollDraftError({ dates: [], places: ['공원', ''] }), 'blank place');
   assert.ok(pollDraftError({ dates: [], places: ['공원', '가'.repeat(61)] }), 'long place');
