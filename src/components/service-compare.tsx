@@ -74,7 +74,7 @@ export function ServiceRefineChips({ services, sub, onSub, onPicking, chip }: { 
 }
 
 /** The sheet body: one item's prices across the businesses of a service, as cards or a table. */
-export function ServiceCompare({ cityId, services: listed, sub, bottomInset, origin = null }: { cityId: string; services: CityService[]; sub: string; bottomInset: number; origin?: PostPin | null }) {
+export function ServiceCompare({ cityId, services: listed, sub, bottomInset, origin = null, onFocus }: { cityId: string; services: CityService[]; sub: string; bottomInset: number; origin?: PostPin | null; onFocus?: (service: CityService) => void }) {
   const theme = useTheme(), { tr, language } = useLanguage(), { play } = useInteractionFeedback(), { isAuthed, promptLogin } = useAuth();
   // Members' receipt prices (approved for everyone, the caller's own pending/rejected ones only for them).
   const [receipts, setReceipts] = useState<ServiceReceipt[]>([]), [receiptRevision, setReceiptRevision] = useState(0);
@@ -133,7 +133,7 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
     return <View key={service.id} style={[styles.card, wide && styles.half, { backgroundColor: theme.card, borderColor: cheapest ? theme.accent : theme.line }]}>
       <Pressable analyticsId="service.card" accessibilityRole="button" accessibilityState={{ expanded }}
         accessibilityLabel={[service.name, price ? `${priceLabel(price, tr('무료'))} ${price.price ? unitLabel(price.unit, language) : ''}`.trim() : '', was ? tr('작년 {0}, {1}', priceLabel(was, tr('무료')), seasonChange(price!, was, tr('같아요'))) : '', cheapest ? tr('가장 싸요') : ''].filter(Boolean).join(', ')}
-        onPress={() => { play('selection'); if (!expanded) track(cityId, service, 'business_card'); setOpenId(expanded ? null : service.id); }} style={styles.cardBody}>
+        onPress={() => { play('selection'); if (!expanded) { track(cityId, service, 'business_card'); onFocus?.(service); } setOpenId(expanded ? null : service.id); }} style={styles.cardBody}>
         <View style={styles.cardTop}>
           <View style={styles.flex}>
             <ThemedText type="smallBold" numberOfLines={2}>{service.name}</ThemedText>
@@ -163,13 +163,14 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
         {service.hours && <ThemedText type="caption" themeColor="textSecondary">{tr('시간 · {0}', service.hours)}</ThemedText>}
         {service.freeTimes && <ThemedText type="caption" themeColor="textSecondary">{tr('무료 · {0}', service.freeTimes)}</ThemedText>}
       </View>}
+      {/* Small pills sized to the card text, 44pt to touch through hitSlop (owner 2026-12-13 "버튼들사이즈가 큰거같은데 글 사이즈에비해"). */}
       {expanded && <View style={styles.actions}>
-        {site && <RaisedActionButton compact tone="secondary" analyticsId="service.website" label={tr(service.bookingUrl ? '예약 ↗' : '홈페이지 ↗')} onPress={() => { play('selection'); open(site, warn, () => track(cityId, service, 'business_website')); }} />}
-        {price && price.source !== 'receipt' && price.sourceUrl !== site && <RaisedActionButton compact tone="secondary" analyticsId="service.price-source" label={tr('가격 출처 ↗')} onPress={() => { play('selection'); open(price.sourceUrl, warn); }} />}
-        {service.address && <RaisedActionButton compact tone="secondary" analyticsId="service.maps" label="Google Maps"
-          onPress={() => { play('selection'); open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${service.name} ${service.address}` })}`, warn, () => track(cityId, service, 'business_directions')); }} />}
-        {!service.id.startsWith('report:') && <RaisedActionButton compact tone="secondary" analyticsId="service.receipt.open" label={tr('가격이 달라요 · 영수증으로 알려 주기')}
-          onPress={() => { play('selection'); if (isAuthed) setReporting(service); else promptLogin(tr('영수증으로 가격을 알려 주려면 로그인해 주세요.')); }} />}
+        {site && pill('site', tr(service.bookingUrl ? '예약 ↗' : '홈페이지 ↗'), false, 'service.website', () => { play('selection'); open(site, warn, () => track(cityId, service, 'business_website')); })}
+        {price && price.source !== 'receipt' && price.sourceUrl !== site && pill('source', tr('가격 출처 ↗'), false, 'service.price-source', () => { play('selection'); open(price.sourceUrl, warn); })}
+        {service.address && pill('maps', 'Google Maps', false, 'service.maps',
+          () => { play('selection'); open(`https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: `${service.name} ${service.address}` })}`, warn, () => track(cityId, service, 'business_directions')); })}
+        {!service.id.startsWith('report:') && pill('receipt', tr('가격이 달라요 · 영수증으로 알려 주기'), false, 'service.receipt.open',
+          () => { play('selection'); if (isAuthed) setReporting(service); else promptLogin(tr('영수증으로 가격을 알려 주려면 로그인해 주세요.')); })}
       </View>}
     </View>;
   };

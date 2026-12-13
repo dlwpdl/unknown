@@ -130,8 +130,9 @@ export default function CompanyProfileRoute() {
     });
     return () => { active = false; };
   }, [profile?.review_post_id, isAuthLoading, key, reviewRevision, hidden]);
+  // Posts and saves start beside the profile read, not after it (owner 2026-12-13 "로딩이 엄청느린데"); they still render only once the profile is there.
   useEffect(() => {
-    if (!profile?.id || isAuthLoading) return;
+    if (!merchantId || isAuthLoading) return;
     const operation = { active: true, reading: false };
     postRequest.current = operation;
     void loadMerchantProfilePosts(supabase, merchantId, postKind, 0, isAuthed ? me.id : 'guest').then(page => {
@@ -142,14 +143,14 @@ export default function CompanyProfileRoute() {
       if (operation.active) setPostResult(previous => ({ key: listKey, page: previous?.key === listKey ? previous.page : null, failed: true, attempt: postRevision }));
     }).finally(() => { if (operation.active) setPostBusy(false); });
     return () => { operation.active = false; };
-  }, [profile?.id, isAuthLoading, isAuthed, me.id, merchantId, key, listKey, postKind, postRevision, hidden]);
+  }, [isAuthLoading, isAuthed, me.id, merchantId, key, listKey, postKind, postRevision, hidden]);
   // Who saved it and similar places; nothing shows when the server has no real saves.
   useEffect(() => {
-    if (!profile?.id || isAuthLoading) return;
+    if (!merchantId || isAuthLoading) return;
     let active = true;
     void loadMerchantSaves(supabase, merchantId).then(value => { if (active) setSaves({ key, value }); }).catch(() => { if (active) setSaves({ key, value: null }); });
     return () => { active = false; };
-  }, [profile?.id, isAuthLoading, merchantId, key, revision, hidden]);
+  }, [isAuthLoading, merchantId, key, revision, hidden]);
   // R2-14: 위치 보기 opens the business's own pin on the Gling map when it is linked to one.
   useEffect(() => {
     if (!profile?.city_id || isAuthLoading) return;
