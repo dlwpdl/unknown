@@ -24,8 +24,6 @@ const COPY: Record<PushPromptReason, { title: string; body: string; preview?: st
   comment: { title: '답글 달리면 바로 알려 드릴까요?', body: '방금 쓴 댓글에 누가 답하면 휴대폰으로 알려 드려요. 알림 종류는 설정에서 언제든 바꿀 수 있어요.', preview: '내 댓글에 답글이 달렸어요' },
   post: { title: '댓글이 달리면 바로 알려 드릴까요?', body: '방금 올린 글에 댓글이 달리면 휴대폰으로 알려 드려요. 알림 종류는 설정에서 언제든 바꿀 수 있어요.', preview: '내 글에 댓글이 달렸어요' },
   meetup_request: { title: '호스트가 수락하면 바로 알려 드릴까요?', body: '호스트가 내 신청을 수락하면 휴대폰으로 알려 드려요. 알림 종류는 설정에서 언제든 바꿀 수 있어요.', preview: '모임 참여 신청이 수락됐어요' },
-  // 가입 직후 안내(contract push_ask_*). 예시 알림 줄 문구는 정해진 게 없어 보여 주지 않는다.
-  signup: { title: '새 글이나 답글이 올라오면 알려 드릴까요?', body: '동네 소식은 하루 세 번까지만 보내요. 받고 싶은 것만 설정에서 골라 둘 수 있어요.' },
   meetup_create: { title: '참여 신청이 오면 바로 알려 드릴까요?', body: '누가 내 모임에 신청하면 휴대폰으로 알려 드려요. 알림 종류는 설정에서 언제든 바꿀 수 있어요.', preview: '내 모임에 새 참여 신청이 왔어요' },
 };
 const readReasons = async () => { try { const value = JSON.parse(await AsyncStorage.getItem(REASONS_KEY) ?? '[]'); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []; } catch { return []; } };

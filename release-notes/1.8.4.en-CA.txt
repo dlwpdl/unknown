@@ -1,0 +1,4 @@
+After you sign up, one screen explains what notifications and location are used for before your phone asks.
+Weekly gym rates in the Compare tab now show as an approximate monthly price.
+With the app set to English, Compare tab item names and business screens now appear in English too.
+Small bug fixes.
