@@ -36,6 +36,7 @@ if (name === '@/lib/interaction-feedback') return { useInteractionFeedback: () =
     if (name === '@/lib/mock') return { CITIES: [] };
     if (name === '@/lib/personal-info') return personalInfo;
     if (name === '@/components/signup-source-question') return { SignupSourceQuestion: 'SignupSourceQuestion' };
+    if (name === '@/components/signup-permissions') return { SignupPermissions: 'SignupPermissions' };
     if (name === '@/components/personal-info-fields') return { PersonalInfoFields: 'PersonalInfoFields' };
     if (name === '@/lib/supabase') return { supabase: { rpc: async (...args) => { calls.push(args); return { error: fail ? new Error('offline') : null }; } } };
     return {};
@@ -44,8 +45,9 @@ if (name === '@/lib/interaction-feedback') return { useInteractionFeedback: () =
   const boxes = () => nodes(render()).filter(n => n.props?.accessibilityRole === 'checkbox');
   const save = async () => { nodes(render()).find(n => n.props?.accessibilityState?.busy !== undefined).props.onPress(); for (let i = 0; i < 10; i++) await Promise.resolve(); };
   const question = () => nodes(render()).find(n => n.type === 'SignupSourceQuestion');
-  const finishWelcome = () => { question()?.props.onDone(); nodes(render()).find(n => n.props?.onContinue)?.props.onContinue(); };
-  return { render, boxes, save, question, finishWelcome, prompts, calls, opened, completed, setFail: value => { fail = value; } };
+  const permissions = () => nodes(render()).find(n => n.type === 'SignupPermissions');
+  const finishWelcome = () => { permissions()?.props.onDone(); question()?.props.onDone(); nodes(render()).find(n => n.props?.onContinue)?.props.onContinue(); };
+  return { render, boxes, save, question, permissions, finishWelcome, prompts, calls, opened, completed, setFail: value => { fail = value; } };
 }
 
 test('signup requires each mandatory agreement; select all is optional and reversible', async () => {
@@ -71,7 +73,7 @@ test('signup requires each mandatory agreement; select all is optional and rever
   assert.deepEqual(ui.prompts, [], 'no push sheet before the welcome screen is done');
   ui.finishWelcome();
   assert.equal(ui.completed.length, 1, 'required only can finish signup');
-  assert.deepEqual(ui.prompts, ['signup'], 'one push sheet right after the welcome screen');
+  assert.deepEqual(ui.prompts, [], 'the permissions step asks instead of a late push sheet');
 });
 
 test('details never check consent, optional information needs its own consent, failed persistence cannot finish', async () => {
@@ -137,12 +139,17 @@ test('Sign in with Apple signup never asks for name again (App Review 4)', async
   assert.equal(ui.calls[0][1].p_full_name, null);
 });
 
-test('new signup asks where they heard about gling once, between saving and the welcome moment', async () => {
+test('new signup shows the permissions step first, then the source question, then the welcome moment', async () => {
   const ui = onboarding();
+  assert.equal(ui.permissions(), undefined);
   assert.equal(ui.question(), undefined);
   ui.boxes()[0].props.onPress();
   await ui.save();
-  assert.ok(ui.question(), 'question comes right after the profile is saved');
+  assert.equal(ui.permissions()?.props.userId, 'member', 'permissions step comes right after the profile is saved');
+  assert.equal(ui.question(), undefined, 'question waits for the permissions step');
+  ui.permissions().props.onDone();
+  assert.equal(ui.permissions(), undefined);
+  assert.ok(ui.question(), 'question comes after the permissions step');
   assert.equal(nodes(ui.render()).find(n => n.props?.onContinue), undefined, 'welcome waits for the question');
   ui.question().props.onDone();
   assert.equal(ui.question(), undefined);
@@ -151,12 +158,14 @@ test('new signup asks where they heard about gling once, between saving and the 
   assert.equal(ui.completed.length, 1);
 });
 
-test('consent-only and failed saves never show the question', async () => {
+test('consent-only and failed saves never show the question or the permissions step', async () => {
   const existing = onboarding({ nickname: '기존회원', city_id: 'vancouver', avatar_path: null, photoUri: null });
   existing.boxes()[0].props.onPress(); await existing.save();
   assert.equal(existing.question(), undefined);
+  assert.equal(existing.permissions(), undefined);
   assert.equal(existing.completed.length, 1);
   const failing = onboarding();
   failing.boxes()[0].props.onPress(); failing.setFail(true); await failing.save();
   assert.equal(failing.question(), undefined);
+  assert.equal(failing.permissions(), undefined);
 });

@@ -5332,8 +5332,6 @@ export const uiEnglish: Record<string, string> = {
   "혼자 가기 애매했던 가게에 같이 가요. 먹은 만큼 각자 계산하고, 자리는 제가 예약해 둘게요.": "Let's go together to a place that felt awkward to go to alone. Everyone pays for what they ate, and I'll reserve the table.",
   "같은 취미 하는 분들이랑 편하게 만나고 싶어요. 처음 해 보는 분도 괜찮은지는 아래에 적어 둘게요.": "Looking to meet people into the same hobby. I've noted below if beginners are welcome.",
   // 알림 정리 (copy/contract.json, 2026-11-16)
-  "새 글이나 답글이 올라오면 알려 드릴까요?": "Want a heads-up on new posts and replies?",
-  "동네 소식은 하루 세 번까지만 보내요. 받고 싶은 것만 설정에서 골라 둘 수 있어요.": "We send city updates three times a day at most. You can pick what you get in settings.",
   "{0}님의 댓글": "{0} commented",
   "{0}님의 답글": "{0} replied",
   "{0} 새 글 {1}개": "{1} new posts in {0}",

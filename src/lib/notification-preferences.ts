@@ -199,7 +199,7 @@ export function settingPatch(preferences: Pick<NotificationPreferences, Notifica
 }
 
 export const PUSH_PROMPT_EVENT = 'pushPromptRequested';
-export type PushPromptReason = 'comment' | 'post' | 'meetup_request' | 'meetup_create' | 'signup';
+export type PushPromptReason = 'comment' | 'post' | 'meetup_request' | 'meetup_create';
 export const PUSH_PROMPT_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
 /** Whether a contextual push sheet may open: not snoozed by "나중에", this reason not asked before, and the OS can still ask. */
 export function pushPromptAllowed(state: { authed: boolean; configured: boolean; snoozedAt: string | null; askedReasons: string[]; reason: PushPromptReason; permissionGranted: boolean; canAsk: boolean; now: number }) {
