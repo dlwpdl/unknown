@@ -142,13 +142,25 @@ export function serviceCounts(services: CityService[]) {
 
 export type ServiceItem = { key: string; label: string; unit: string; shops: number };
 /** The items of one sub, those more businesses price first. */
+// English for the comparison names the collection writes on purpose, so one shop's plan name ("Move") never names the group.
+const ITEM_EN: Record<string, string> = {
+  '월 회원권': 'Monthly membership', '연 회원권': 'Annual membership', '1회 이용권': 'Day pass', 'PT 1회': 'PT session',
+  '1회 수업': 'Drop-in class', '10회권': '10-class pack', '일반 입장': 'General admission',
+};
+/** English label of a group: its fixed name, else the item text most of its shops use (shortest on a tie). */
+function englishLabel(ko: string | undefined, names: Map<string, number>) {
+  if (ko && ITEM_EN[ko]) return ITEM_EN[ko];
+  return [...names].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]))[0][0];
+}
 export function serviceItems(services: CityService[], sub: string, language: 'ko' | 'en' = 'ko'): ServiceItem[] {
-  const items = new Map<string, ServiceItem & { ids: Set<string> }>();
+  const items = new Map<string, ServiceItem & { ids: Set<string>; names: Map<string, number>; ko?: string }>();
   for (const service of servicesIn(services, sub)) for (const price of pricesIn(service, sub)) {
-    const key = itemKey(price), item = items.get(key) ?? { key, label: language === 'en' ? price.item : price.itemKo ?? price.item, unit: price.unit, shops: 0, ids: new Set<string>() };
+    const key = itemKey(price), item = items.get(key) ?? { key, label: price.itemKo ?? price.item, unit: price.unit, shops: 0, ids: new Set<string>(), names: new Map<string, number>(), ko: price.itemKo };
+    if (!item.ids.has(service.id)) item.names.set(price.item.trim(), (item.names.get(price.item.trim()) ?? 0) + 1);
     item.ids.add(service.id); item.shops = item.ids.size; items.set(key, item);
   }
-  return [...items.values()].sort((a, b) => b.shops - a.shops || a.label.localeCompare(b.label)).map(({ ids: _ids, ...item }) => item);
+  if (language === 'en') for (const item of items.values()) item.label = englishLabel(item.ko, item.names);
+  return [...items.values()].sort((a, b) => b.shops - a.shops || a.label.localeCompare(b.label)).map(({ ids: _ids, names: _names, ko: _ko, ...item }) => item);
 }
 
 export type ServiceSort = 'price' | 'recommended' | 'near';
