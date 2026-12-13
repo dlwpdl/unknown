@@ -119,7 +119,7 @@ export function MerchantAccountInvitations({ refreshSignal = 0, onChanged }: { r
     if (pending.current) return;
     play(accept ? 'selection' : 'warning');
     if (!await confirmConnection([invitation.merchant_name, invitation.address, invitation.city_name,
-      MERCHANT_ACCOUNT_ROLES[invitation.role], '', accept ? '이 비즈니스 계정을 연결할까요?' : '이 초대를 거절할까요?',
+      tr(MERCHANT_ACCOUNT_ROLES[invitation.role]), '', accept ? tr('이 비즈니스 계정을 연결할까요?') : tr('이 초대를 거절할까요?'),
     ].join('\n'))) return;
     if (current.current !== me.id) return;
     pending.current = true; setBusy(true); setError('');
@@ -175,14 +175,14 @@ export function MerchantAccountManagement({ merchantId, merchantName, refreshSig
         <View style={styles.member}><View style={styles.name}><ThemedText type="smallBold" numberOfLines={1} style={styles.shrink}>{connection.nickname}</ThemedText><MerchantBadge label={tr(MERCHANT_ACCOUNT_ROLES[connection.role])} tone={connection.role === 'owner' ? 'accent' : 'neutral'} /></View></View>
         {(connection.role === 'operator' || connection.user_id === me.id || isAdmin) && <AccountAction danger label={tr("연결 해제")} disabled={busy} onPress={() => { void revoke(
           () => disconnectMerchantAccount(supabase, merchantId, connection, data.updated_at, '비즈니스 소유자가 계정 연결을 해제함'),
-          connection.nickname + ' · ' + MERCHANT_ACCOUNT_ROLES[connection.role] + '\n\n' + (connection.role === 'owner' ? '소유자와 운영 담당자 연결, 대기 중인 초대를 모두 해제해요. ' : '') + '비즈니스와 저장한 글은 그대로 남아요.',
+          connection.nickname + ' · ' + tr(MERCHANT_ACCOUNT_ROLES[connection.role]) + '\n\n' + (connection.role === 'owner' ? tr('소유자와 운영 담당자 연결, 대기 중인 초대를 모두 해제해요.') + ' ' : '') + tr('비즈니스와 저장한 글은 그대로 남아요.'),
         ); }} />}
       </View>)}
       {data.invitations.map(invitation => <View key={invitation.id} style={styles.row}>
         {avatar(invitation.nickname)}
         <View style={styles.member}><View style={styles.name}><ThemedText type="smallBold" numberOfLines={1} style={styles.shrink}>{invitation.nickname}</ThemedText><MerchantBadge label={tr("수락 대기")} tone="warn" /></View>
           <ThemedText type="small" themeColor="textSecondary">{tr(MERCHANT_ACCOUNT_ROLES[invitation.role])}</ThemedText></View>
-        <AccountAction label={tr("초대 취소")} disabled={busy} onPress={() => { void revoke(() => cancelMerchantAccountInvitation(supabase, invitation.id), invitation.nickname + ' 초대를 취소할까요?'); }} />
+        <AccountAction label={tr("초대 취소")} disabled={busy} onPress={() => { void revoke(() => cancelMerchantAccountInvitation(supabase, invitation.id), tr('{0} 초대를 취소할까요?', invitation.nickname)); }} />
       </View>)}
       <ThemedText type="small" themeColor="textSecondary">{tr("연결을 해제해도 비즈니스와 저장한 글은 남아요.")}</ThemedText>
     </>}

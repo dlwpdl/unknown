@@ -989,7 +989,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
     ) : (
       <View style={styles.soon}>
         <ThemedText type="subtitle" style={styles.soonTitle}>
-          {t.feed.soonTitle(city.name)}
+          {t.feed.soonTitle(tr(city.name))}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" style={styles.soonBody}>
           {t.feed.soonBody}

@@ -5,14 +5,15 @@ import { Pressable } from '@/components/analytics-controls';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { useLanguage } from '@/hooks/use-language';
 
 export default function MerchantNotFound() {
-  const router = useRouter(), theme = useTheme(), { play } = useInteractionFeedback();
+  const router = useRouter(), theme = useTheme(), { play } = useInteractionFeedback(), { tr } = useLanguage();
   return <View style={[styles.page, { backgroundColor: theme.background }]}>
-    <ThemedText type="subtitle">비즈니스 관리에서 열 수 없는 페이지예요.</ThemedText>
-    <Pressable analyticsId="merchant-web.not-found.return" accessibilityRole="button" accessibilityLabel="비즈니스 관리로 돌아가기"
+    <ThemedText type="subtitle">{tr("비즈니스 관리에서 열 수 없는 페이지예요.")}</ThemedText>
+    <Pressable analyticsId="merchant-web.not-found.return" accessibilityRole="button" accessibilityLabel={tr("비즈니스 관리로 돌아가기")}
       onPress={() => { play('selection'); router.replace('/'); }} style={({ pressed }) => [styles.button, { opacity: pressed ? 0.65 : 1 }]}>
-      <ThemedText type="smallBold" themeColor="accent">비즈니스 관리로 돌아가기</ThemedText>
+      <ThemedText type="smallBold" themeColor="accent">{tr("비즈니스 관리로 돌아가기")}</ThemedText>
     </Pressable>
   </View>;
 }

@@ -107,6 +107,7 @@ async function readStockRequest(key: string): Promise<StockRequest | null> {
 }
 
 async function confirmAction(title: string, message: string, confirm = tr("계속")) {
+  title = tr(title); message = tr(message); // callers pass dictionary keys; dynamic text passes through unchanged
   if (Platform.OS === 'web') return window.confirm(`${title}\n\n${message}`);
   return new Promise<boolean>((resolve) => Alert.alert(title, message, [
     { text: tr("취소"), style: 'cancel', onPress: () => resolve(false) },
@@ -115,7 +116,7 @@ async function confirmAction(title: string, message: string, confirm = tr("계�
 }
 async function shareText(text: string) {
   if (Platform.OS === 'web' && navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-  else if (Platform.OS === 'web') window.prompt('아래 내용을 복사해 주세요', text);
+  else if (Platform.OS === 'web') window.prompt(tr('아래 내용을 복사해 주세요'), text);
   else await Share.share({ message: text });
 }
 
@@ -258,7 +259,7 @@ function MerchantWorkspaceContent({ merchantId, refreshSignal = 0, initialMercha
     {registering && <Section title={tr("내 비즈니스 등록")}>
       <Field label={tr("비즈니스 이름")} value={registration.name} disabled={busy} onChange={(name) => setRegistration({ ...registration, name })} />
       <Field label={tr("담당자 · 연락처")} value={registration.contact} maxLength={1000} disabled={busy} onChange={(contact) => setRegistration({ ...registration, contact })} />
-      <ThemedText type="small">{tr("운영 도시")}</ThemedText><View style={styles.actions}>{CITIES.filter((c) => c.state === 'open').map((c) => <Action key={c.id} label={c.name} selected={registration.city_id === c.id} disabled={busy} onPress={() => setRegistration({ ...registration, city_id: c.id })} />)}</View>
+      <ThemedText type="small">{tr("운영 도시")}</ThemedText><View style={styles.actions}>{CITIES.filter((c) => c.state === 'open').map((c) => <Action key={c.id} label={tr(c.name)} selected={registration.city_id === c.id} disabled={busy} onPress={() => setRegistration({ ...registration, city_id: c.id })} />)}</View>
       <ThemedText type="small" themeColor="textSecondary">{tr("기본 도구는 무료예요. 등록한 날부터 14일 동안 여러 건 한 번에 승인·입출고도 써 볼 수 있어요. 글을 공개하기 전에 이 비즈니스 주인이 맞는지 확인해요.")}</ThemedText>
       <Action primary label={tr(busy ? tr("등록 중…") : tr("비즈니스 등록하기"))} disabled={busy || !registration.name.trim()} onPress={() => { void register(); }} />
       <Action label={tr("비즈니스 등록 취소")} disabled={busy} onPress={() => { setRegistering(false); setChoosing(true); }} />
@@ -561,7 +562,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
   }
   const recent: MerchantRecentItem[] = [
     ...data.drafts.filter(d => !d.archived_at && !d.published_at && !d.external_url).map(d => ({ at: d.updated_at, item: { key: `d:${d.id}`, title: d.title || tr('제목 없음'),
-      detail: `${MERCHANT_CHANNELS[d.channel] ?? d.channel} · ${d.updated_at.slice(0, 10)}`, status: d.approved_at ? 'approved' as const : 'draft' as const, onPress: () => { void openDraft(d); } } })),
+      detail: `${MERCHANT_CHANNELS[d.channel] ? tr(MERCHANT_CHANNELS[d.channel]) : d.channel} · ${d.updated_at.slice(0, 10)}`, status: d.approved_at ? 'approved' as const : 'draft' as const, onPress: () => { void openDraft(d); } } })),
     ...data.posts.map(p => ({ at: p.created_at ?? '', item: { key: `p:${p.post_id}`, title: p.title, detail: tr('조회 {0}회', p.displayed_views), status: 'published' as const, onPress: () => selectNav('posts') } })),
   ].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4).map(row => row.item);
   let calculated: ReturnType<typeof calculateMerchantCost> | null = null;
@@ -711,7 +712,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
           <Pressable analyticsId="merchant.select_draft" accessibilityRole="checkbox" accessibilityLabel={tr("{0} 선택", (d.title))} accessibilityState={{ checked: selection.includes(d.id), disabled: busy }} aria-checked={selection.includes(d.id)} disabled={busy} onPress={() => toggleDraft(d.id)}
             {...(Platform.OS === 'web' ? { onKeyDown: (event: KeyDownEvent) => { if (event.nativeEvent.key === ' ') { event.preventDefault(); toggleDraft(d.id); } } } : {})}
             style={styles.checkbox}><ThemedText>{selection.includes(d.id) ? '☑' : '□'}</ThemedText></Pressable>
-          <Pressable analyticsId="merchant.open_draft" accessibilityRole="button" accessibilityLabel={`${d.title}, ${MERCHANT_CHANNELS[d.channel]}`} disabled={busy} onPress={() => { play('selection'); void openDraft(d); }} style={styles.draftTitle}><ThemedText type="smallBold">{d.title}</ThemedText><ThemedText type="small" themeColor="textSecondary">{MERCHANT_CHANNELS[d.channel]} · {new Date(d.updated_at).toLocaleDateString(appLocale)}</ThemedText></Pressable>
+          <Pressable analyticsId="merchant.open_draft" accessibilityRole="button" accessibilityLabel={`${d.title}, ${tr(MERCHANT_CHANNELS[d.channel])}`} disabled={busy} onPress={() => { play('selection'); void openDraft(d); }} style={styles.draftTitle}><ThemedText type="smallBold">{d.title}</ThemedText><ThemedText type="small" themeColor="textSecondary">{MERCHANT_CHANNELS[d.channel]} · {new Date(d.updated_at).toLocaleDateString(appLocale)}</ThemedText></Pressable>
           <MerchantBadge label={d.published_at ? tr("글링에 올림") : d.external_url ? tr("카페 주소 저장함") : d.approved_at ? tr("승인됨") : tr("초안")} tone={d.published_at || d.external_url ? 'ok' : d.approved_at ? 'accent' : 'neutral'} />
         </View>)}
         {!data.drafts.some((d) => draftMatches(d, draftFilter)) && <ThemedText type="small" themeColor="textSecondary">{draftFilter === 'archived' ? tr("보관한 소식이 없어요.") : draftFilter === 'published' ? tr('아직 게시한 소식이 없어요.') : tr("새 초안을 작성해 주세요.")}</ThemedText>}
@@ -738,7 +739,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
           </> : <ThemedText type="small" themeColor="textSecondary">{tr('AI 초안은 유료 비즈니스 멤버십에서 쓸 수 있어요. 직접 작성은 계속할 수 있어요.')}</ThemedText>}
         </Disclosure>}
         {aiDraftReady && <ThemedText type="small" accessibilityLiveRegion="polite" themeColor="textSecondary">{tr("AI 초안이에요. 가격·시간·연락처를 확인하고 사장님 말투로 고쳐도 좋아요.")}</ThemedText>}
-        {editor.channel !== 'gling' && <><ThemedText type="small">{tr("소식 채널")}</ThemedText><View style={styles.actions}>{Object.entries(MERCHANT_CHANNELS).map(([key, label]) => <Action key={key} label={label} selected={editor.channel === key} disabled={busy || published} onPress={() => changeDraft({ channel: key as MerchantChannel })} />)}</View></>}
+        {editor.channel !== 'gling' && <><ThemedText type="small">{tr("소식 채널")}</ThemedText><View style={styles.actions}>{Object.entries(MERCHANT_CHANNELS).map(([key, label]) => <Action key={key} label={tr(label)} selected={editor.channel === key} disabled={busy || published} onPress={() => changeDraft({ channel: key as MerchantChannel })} />)}</View></>}
         <Field label={tr("제목")} value={editor.title} maxLength={100} disabled={busy || published} placeholder={tr("어떤 소식인지 한 줄로")} onChange={(title) => changeDraft({ title })} />
         <View style={styles.field}><ThemedText type="small" themeColor="textSecondary">{tr("내용")}</ThemedText>
           <PostBodyEditor accessibilityLabel={tr("내용")} value={editor.body} placeholder={tr("가격, 날짜, 시간처럼 손님이 물어볼 걸 먼저 적어 주세요")} placeholderTextColor={theme.textSecondary} cityName={CITIES.find(city => city.id === data.merchant.city_id)?.englishName} allowLocation={editor.channel === 'gling'} maxLength={editor.channel === 'gling' ? 1000 : 4700} multiline editable={!busy && !published} onChangeText={(body) => changeDraft({ body })}
@@ -826,7 +827,7 @@ function MerchantTools({ id, refreshSignal, onDirty, onConnectionsChanged, onCho
           {costKeys.some(key => cost[key]) && <Action label={tr("새로 계산")} disabled={busy} onPress={() => setCost(emptyCost())} />}</View>}
       <ThemedText type="small" themeColor="textSecondary">{tr("임대료·인건비·세금 전 금액이라 순이익과 달라요.")}</ThemedText>
       <MerchantHelp items={[tr("공헌이익은 판매가에서 입력한 변동 비용을 뺀 금액이에요."), tr("저장한 메뉴는 이 기기에만 남아요. 길게 누르면 지울 수 있어요.")]} />
-      <Action label={tr("계산 내역 복사·공유")} disabled={!calculated || busy} onPress={() => { if (calculated) void run(() => shareText(`${data.merchant.name} 원가 계산\n전체 재료비 ${money(costInput.batchCost)} / 수량 ${costInput.yield}\n개당 포장비 ${money(costInput.packaging)} · 기타비 ${money(costInput.other)}\n판매가 ${money(costInput.price)} · 수수료 ${costInput.feePercent}%\n개당 변동 원가 ${money(calculated.unitCost)}\n개당 공헌이익 ${money(calculated.contribution)} (고정비·세금 반영 전)`), '계산 내역을 준비했어요.', false); }} />
+      <Action label={tr("계산 내역 복사·공유")} disabled={!calculated || busy} onPress={() => { if (calculated) void run(() => shareText(tr('{0} 원가 계산\n전체 재료비 {1} / 수량 {2}\n개당 포장비 {3} · 기타비 {4}\n판매가 {5} · 수수료 {6}%\n개당 변동 원가 {7}\n개당 공헌이익 {8} (고정비·세금 반영 전)', data.merchant.name, money(costInput.batchCost), costInput.yield, money(costInput.packaging), money(costInput.other), money(costInput.price), costInput.feePercent, money(calculated.unitCost), money(calculated.contribution))), '계산 내역을 준비했어요.', false); }} />
     </>}
     {activeTab === 'stock' && <>
       {lowItems.length > 0 && <View style={[styles.alert, { backgroundColor: theme.backgroundElement, borderColor: merchantToneColor(theme, 'warn') }]} accessible accessibilityLabel={tr("{0}개 품목이 부족해요: {1}", lowItems.length, lowItems.map(i => i.name).join(', '))}>

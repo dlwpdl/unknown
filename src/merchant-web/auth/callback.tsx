@@ -8,9 +8,10 @@ import { useAuth } from '@/lib/auth';
 import { merchantMcpReturnPath } from '@/lib/merchant-mcp';
 import { useTheme } from '@/hooks/use-theme';
 import { useInteractionFeedback } from '@/lib/interaction-feedback';
+import { useLanguage } from '@/hooks/use-language';
 
 export default function MerchantAuthCallback() {
-  const router = useRouter(), theme = useTheme(), { play } = useInteractionFeedback();
+  const router = useRouter(), theme = useTheme(), { play } = useInteractionFeedback(), { tr } = useLanguage();
   const { isAuthed, isAuthLoading } = useAuth();
   function returnToWorkspace() {
     let path: ReturnType<typeof merchantMcpReturnPath> = '/';
@@ -24,10 +25,10 @@ export default function MerchantAuthCallback() {
     router.replace(path);
   }, [isAuthed, isAuthLoading, router]);
   return <View style={[styles.page, { backgroundColor: theme.background }]}>
-    <ThemedText type="subtitle">로그인을 완료하는 중이에요.</ThemedText>
-    <Pressable analyticsId="merchant-web.callback.return" accessibilityRole="button" accessibilityLabel="비즈니스 관리로 돌아가기"
+    <ThemedText type="subtitle">{tr("로그인을 완료하는 중이에요.")}</ThemedText>
+    <Pressable analyticsId="merchant-web.callback.return" accessibilityRole="button" accessibilityLabel={tr("비즈니스 관리로 돌아가기")}
       onPress={() => { play('selection'); returnToWorkspace(); }} style={({ pressed }) => [styles.button, { opacity: pressed ? 0.65 : 1 }]}>
-      <ThemedText type="smallBold" themeColor="accent">비즈니스 관리로 돌아가기</ThemedText>
+      <ThemedText type="smallBold" themeColor="accent">{tr("비즈니스 관리로 돌아가기")}</ThemedText>
     </Pressable>
   </View>;
 }
