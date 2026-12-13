@@ -1535,6 +1535,11 @@ test('a service price compares only with the same item in the same unit, fresh a
   const en = s.serviceItems(rows, 'waxing', 'en');
   assert.deepEqual(plain(en.map(item => item.key).sort()), plain(items.map(item => item.key).sort()));
   assert.ok(en.every(item => !/[가-힣]/.test(item.label)), JSON.stringify(plain(en.map(item => item.label))));
+  // A group is named by its fixed English name or by what most shops call it, never by one shop's plan name.
+  const gym = (id, item) => ({ id, name: id, mid: 'fitness', subs: ['gym_pt'], checkedAt: '2026-12-01', prices: [{ item, itemKo: '월 회원권', sub: 'gym_pt', price: 50, type: 'fixed', unit: 'per_month', sourceUrl: 'https://example.com', observedAt: '2026-12-01T00:00:00Z' }] });
+  assert.equal(s.serviceItems([gym('a', 'Move'), gym('b', 'Bronze 1 Month')], 'gym_pt', 'en')[0].label, 'Monthly membership');
+  const cut = (id, item) => ({ ...gym(id, item), prices: [{ ...gym(id, item).prices[0], itemKo: '남성 커트', unit: 'per_service' }] });
+  assert.equal(s.serviceItems([cut('a', 'Haircut (Men)'), cut('b', 'Men Haircut'), cut('c', 'Men Haircut')], 'gym_pt', 'en')[0].label, 'Men Haircut');
   const byPrice = s.compareServices(rows, 'waxing', items[0].key, 'price', now);
   // Same $25: the fixed price before the starting price; the 97-day-old $10 sinks to the bottom.
   assert.deepEqual(plain(byPrice.priced.map(row => [row.service.id, row.stale])), [['svc:wax-a', false], ['svc:wax-b', false], ['svc:wax-c', true]]);
