@@ -3,7 +3,7 @@ import { WebNightColors } from '@/constants/theme';
 import { webAdConfig } from '@/lib/ads.web';
 import { mountWebAdUnit, observeWebAdConsent, webAdPageAllowed, type AdSurface, type WebAdStatus } from '@/lib/adsense';
 
-export function FeedAd({ surface = 'feed' }: { surface?: AdSurface } = {}) {
+export function FeedAd({ surface = 'feed' }: { surface?: AdSurface; load?: boolean } = {}) {
   const [allowed, setAllowed] = useState(false);
   const [status, setStatus] = useState<WebAdStatus>('pending');
   const consent = useRef(false);

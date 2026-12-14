@@ -281,11 +281,12 @@ for (const os of ['ios', 'web']) test(`화면 둘러보기 points at Home's own 
 
 test('returning from system settings or a permission sheet checks feed ad permission again', () => {
   const listeners = {}, cleanups = [];
-  let cleared = 0, revision = 0, removed = 0;
+  let cleared = 0, revision = 0, removed = 0, loadedAt;
   const { FeedAd } = load('feed-ad', {
     react: {
       useState: initial => [initial, initial === 0 ? next => { revision = next(revision); } : next => { assert.equal(next, null); cleared++; }],
       useEffect: effect => { cleanups.push(effect()); },
+      useRef: value => loadedAt = { current: value },
     },
     'react-native': {
       AppState: { addEventListener: (_, handler) => { listeners.activity = handler; return { remove: () => { removed++; } }; } },
@@ -306,8 +307,27 @@ test('returning from system settings or a permission sheet checks feed ad permis
   assert.equal(cleared, 2);
   listeners.privacy();
   assert.equal(revision, 3);
+  loadedAt.current = Date.now();
+  listeners.activity('active');
+  assert.equal(revision, 3, 'a loaded, unexpired ad stays instead of spending another request');
+  loadedAt.current = Date.now() - 61 * 60 * 1000;
+  listeners.activity('active');
+  assert.equal(revision, 4, 'an expired ad is replaced');
   for (const cleanup of cleanups) cleanup?.();
   assert.equal(removed, 2);
+});
+
+test('an ad slot below the fold does not request until the reader reaches it', () => {
+  let requests = 0;
+  const render = reached => load('feed-ad', {
+    react: { useState: initial => [initial === 0 ? 0 : null, () => {}], useEffect: effect => { effect(); }, useRef: value => ({ current: value }) },
+    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) }, DeviceEventEmitter: { addListener: () => ({ remove() {} }) }, StyleSheet: { create: value => value, hairlineWidth: 1 } },
+    '@/lib/ads': { prepareAds: () => { requests++; return Promise.resolve(null); } },
+  }).FeedAd({ load: reached });
+  render(false);
+  assert.equal(requests, 0);
+  render(true);
+  assert.equal(requests, 1);
 });
 
 test('native ads keep attribution and required assets inside an uninset native view', () => {
@@ -315,7 +335,7 @@ test('native ads keep attribution and required assets inside an uninset native v
     NativeAssetType: { HEADLINE: 'headline', BODY: 'body', ICON: 'icon', ADVERTISER: 'advertiser', CALL_TO_ACTION: 'callToAction' } };
   const ad = { headline: 'Test headline', body: 'Test body', advertiser: 'Test advertiser', callToAction: 'Install', icon: { url: 'https://example.com/icon.png' } };
   const { FeedAd } = load('feed-ad', {
-    react: { useState: initial => [initial === 0 ? 0 : { ad, sdk }, () => {}], useEffect() {} },
+    react: { useState: initial => [initial === 0 ? 0 : { ad, sdk }, () => {}], useEffect() {}, useRef: value => ({ current: value }) },
     '@/lib/ads': {},
   });
   const native = nodes(FeedAd()).find(node => node.type === 'NativeAdView');
