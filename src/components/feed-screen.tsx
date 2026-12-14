@@ -115,6 +115,7 @@ import { splitPostAttachments, withPostAttachments } from '../../supabase/functi
 // The list tells these rows from posts with `'area' in item`, so Post must never get a top-level `area` field.
 type AreaRow = { area: string; name: string; posts: Post[] };
 type FeedItem = Post | Post[] | AreaRow | 'free' | null;
+const feedRowIds = (item: FeedItem | undefined): string[] => Array.isArray(item) ? item.map(post => post.id) : !item || item === 'free' ? [] : 'area' in item ? item.posts.map(post => post.id) : [item.id];
 type FeedRowActions = { press: (post: Post) => void; join: (post: Post) => void; hashtag: (tag: string) => void; author: (post: Post) => void };
 
 // One post row of the feed. Its props stay equal while the screen re-renders (next page, sticky sort bar, + button),
@@ -179,10 +180,10 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
   const [justPosted, setJustPosted] = useState<JustPosted<Post> | null>(null);
   const [visibleFeedIds, setVisibleFeedIds] = useTranslationVisibleIds();
   const [visibleSearchIds, setVisibleSearchIds] = useTranslationVisibleIds();
-  // Rows the reader has reached; an ad slot requests only after the post above it was on screen.
+  // Rows the reader has reached; an ad slot requests once the row two above it is on screen, so it arrives before the slot does.
   const [seenFeedIds, setSeenFeedIds] = useState(() => new Set<string>());
   const trackTranslationFeed = useCallback(({ viewableItems }: { viewableItems: { item: FeedItem }[] }) => {
-    const ids = viewableItems.flatMap(({ item }) => Array.isArray(item) ? item.map(post => post.id) : !item || item === 'free' ? [] : 'area' in item ? item.posts.map(post => post.id) : [item.id]);
+    const ids = viewableItems.flatMap(({ item }) => feedRowIds(item));
     setVisibleFeedIds(ids);
     setSeenFeedIds(previous => ids.every(id => previous.has(id)) ? previous : new Set([...previous, ...ids]));
   }, [setVisibleFeedIds]);
@@ -1196,7 +1197,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
             // Only the first screen of cards slides in; rows mounted while scrolling appear at once instead of animating under the finger.
             <Reanimated.View entering={reducedMotion || index > firstRow + 5 ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: feedOpacity }}><FeedPostRow
               post={item} kind={listingCategory && item.listingDetails ? 'listing' : businessCategory ? 'business' : 'post'} big={usedBig} feed={!meetupsOnly}
-              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} joinStatus={myRequests[item.id]} zoom={isAuthed} actions={rowActions} />{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} load={Platform.OS === 'web' || seenFeedIds.has(item.id)} />}
+              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} joinStatus={myRequests[item.id]} zoom={isAuthed} actions={rowActions} />{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} load={Platform.OS === 'web' || feedRowIds(feedRows[index - firstRow - 1]).some(id => seenFeedIds.has(id))} />}
               {todayRows(index - firstRow)}</Animated.View></Reanimated.View>
           )}
         />
