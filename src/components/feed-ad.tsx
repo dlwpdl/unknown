@@ -1,25 +1,32 @@
 import { useLanguage } from '@/hooks/use-language';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, DeviceEventEmitter, Image, StyleSheet, Text, View } from 'react-native';
 import type { NativeAd } from 'react-native-google-mobile-ads';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { AD_PRIVACY_CHANGED, feedAdUnit, prepareAds } from '@/lib/ads';
 
-export function FeedAd(_props: { surface?: 'feed' | 'events' | 'map' } = {}) {
+// Native ads expire after an hour; a reload before then only adds unshown requests.
+const AD_TTL_MS = 60 * 60 * 1000;
+
+// load: request only once the slot is about to scroll into view, so off-screen slots don't spend requests.
+export function FeedAd({ load = true }: { surface?: 'feed' | 'events' | 'map'; load?: boolean } = {}) {
   const { tr } = useLanguage();
   const theme = useTheme();
   const [revision, setRevision] = useState(0);
   const [loaded, setLoaded] = useState<{ ad: NativeAd; sdk: NonNullable<Awaited<ReturnType<typeof prepareAds>>> } | null>(null);
+  const loadedAt = useRef(0);
   useEffect(() => {
     const refresh = () => { setLoaded(null); setRevision(value => value + 1); };
     const listener = DeviceEventEmitter.addListener(AD_PRIVACY_CHANGED, refresh);
     const activity = AppState.addEventListener('change', state => {
-      if (state === 'active') refresh();
+      // Retry when nothing loaded yet (a permission sheet deferred it); keep a loaded ad until it expires.
+      if (state === 'active' && (!loadedAt.current || Date.now() - loadedAt.current > AD_TTL_MS)) refresh();
     });
     return () => { listener.remove(); activity.remove(); };
   }, []);
   useEffect(() => {
+    if (!load) return;
     let active = true, ad: NativeAd | null = null;
     void prepareAds().then(async (sdk) => {
       if (!sdk || !active) return;
@@ -27,13 +34,13 @@ export function FeedAd(_props: { surface?: 'feed' | 'events' | 'map' } = {}) {
         requestNonPersonalizedAdsOnly: true, startVideoMuted: true,
         aspectRatio: sdk.NativeMediaAspectRatio.LANDSCAPE,
       });
-      if (active) setLoaded({ ad, sdk }); else ad.destroy();
+      if (active) { loadedAt.current = Date.now(); setLoaded({ ad, sdk }); } else ad.destroy();
     }).catch((error) => {
       // Keep the feed usable on no-fill or network errors; log only the SDK error code.
       console.warn('[ads] feed load failed', typeof error?.code === 'string' ? error.code : 'LOAD_FAILED');
     });
     return () => { active = false; ad?.destroy(); };
-  }, [revision]);
+  }, [revision, load]);
   if (!loaded) return null;
   const { ad, sdk: { NativeAdView, NativeAsset, NativeAssetType, NativeMediaView } } = loaded;
   // Fabric insets the native content view by padding/borders; keep those on the outer View.

@@ -179,8 +179,13 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
   const [justPosted, setJustPosted] = useState<JustPosted<Post> | null>(null);
   const [visibleFeedIds, setVisibleFeedIds] = useTranslationVisibleIds();
   const [visibleSearchIds, setVisibleSearchIds] = useTranslationVisibleIds();
-  const trackTranslationFeed = useCallback(({ viewableItems }: { viewableItems: { item: FeedItem }[] }) =>
-    setVisibleFeedIds(viewableItems.flatMap(({ item }) => Array.isArray(item) ? item.map(post => post.id) : !item || item === 'free' ? [] : 'area' in item ? item.posts.map(post => post.id) : [item.id])), [setVisibleFeedIds]);
+  // Rows the reader has reached; an ad slot requests only after the post above it was on screen.
+  const [seenFeedIds, setSeenFeedIds] = useState(() => new Set<string>());
+  const trackTranslationFeed = useCallback(({ viewableItems }: { viewableItems: { item: FeedItem }[] }) => {
+    const ids = viewableItems.flatMap(({ item }) => Array.isArray(item) ? item.map(post => post.id) : !item || item === 'free' ? [] : 'area' in item ? item.posts.map(post => post.id) : [item.id]);
+    setVisibleFeedIds(ids);
+    setSeenFeedIds(previous => ids.every(id => previous.has(id)) ? previous : new Set([...previous, ...ids]));
+  }, [setVisibleFeedIds]);
   const trackTranslationSearch = useCallback(({ viewableItems }: { viewableItems: { item: Post }[] }) =>
     setVisibleSearchIds(viewableItems.map(({ item }) => item.id)), [setVisibleSearchIds]);
   const { city, setCity } = useCommunityCity();
@@ -1191,7 +1196,7 @@ export default function FeedScreen({ meetupsOnly = false, writeRequest }: { meet
             // Only the first screen of cards slides in; rows mounted while scrolling appear at once instead of animating under the finger.
             <Reanimated.View entering={reducedMotion || index > firstRow + 5 ? undefined : FadeInDown.delay(Math.min(index, 5) * 65).duration(360)}><Animated.View style={{ opacity: feedOpacity }}><FeedPostRow
               post={item} kind={listingCategory && item.listingDetails ? 'listing' : businessCategory ? 'business' : 'post'} big={usedBig} feed={!meetupsOnly}
-              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} joinStatus={myRequests[item.id]} zoom={isAuthed} actions={rowActions} />{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} />}
+              translationVisible={visibleFeedIds.has(item.id) && !searching && !writing} joinStatus={myRequests[item.id]} zoom={isAuthed} actions={rowActions} />{!meetupsOnly && adsSupported && (Platform.OS !== 'web' || (!isAuthed && !feedError && !writing && !searching)) && feedAdPosition(index - firstRow, feedRows.length) && <FeedAd key={`ad-after-${item.id}`} load={Platform.OS === 'web' || seenFeedIds.has(item.id)} />}
               {todayRows(index - firstRow)}</Animated.View></Reanimated.View>
           )}
         />
