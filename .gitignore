@@ -55,6 +55,9 @@ yarn-error.*
 /supabase/.temp/
 /supabase/.branches/
 
+# Local git worktrees are full copies; keep them out of recursive searches too
+/.claude/worktrees/
+
 # Local analysis and internal QA artifacts
 /graphify-out/
 /src/graphify-out/
