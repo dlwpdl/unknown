@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { openBrowserAsync } from 'expo-web-browser';
 
-import { Pressable, ScrollView } from '@/components/analytics-controls';
+import { FlatList, Pressable, ScrollView } from '@/components/analytics-controls';
 import { SectionLabel, Tag } from '@/components/list-card';
 import { DragSheet } from '@/components/drag-sheet';
 import { FeedAd } from '@/components/feed-ad';
@@ -107,7 +107,11 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
   const sortName = sort === 'near' ? tr('가까운 순') : sort === 'price' ? tr('가격순') : tr('추천순');
   const checked = useMemo(() => servicesIn(listed, sub).flatMap(service => service.prices.map(price => price.observedAt)).sort().at(-1), [listed, sub]);
   const anyReceipt = servicesIn(services, sub).some(service => service.prices.some(price => price.source === 'receipt'));
-  const sameLabel = (label: string) => items.filter(item => item.label === label).length > 1;
+  const repeated = useMemo(() => {
+    const seen = new Set<string>(), twice = new Set<string>();
+    for (const item of items) (seen.has(item.label) ? twice : seen).add(item.label);
+    return twice;
+  }, [items]);
   const choose = (next: string) => { play('selection'); setChosen(next); setOpenId(null); };
   const pill = (id: string, label: string, selected: boolean, analyticsId: string, onPress: () => void, accessibilityLabel = label) =>
     <SelectionChip key={id} selected={selected} baseColor={theme.backgroundElement} analyticsId={analyticsId} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
@@ -239,10 +243,11 @@ export function ServiceCompare({ cityId, services: listed, sub, bottomInset, ori
       {!!find && <Pressable analyticsId="discovery.search" accessibilityRole="button" accessibilityLabel={tr('검색어 지우기')} hitSlop={10} onPress={() => { play('selection'); setFind(''); }}>
         <SymbolView name={{ ios: 'xmark.circle.fill', android: 'cancel', web: 'cancel' }} size={18} tintColor={theme.textSecondary} /></Pressable>}
     </View>}
-    {items.length > 0 && <ScrollView horizontal analyticsId="discovery.price" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemRow}>
-      {items.map(item => pill(item.key, `${item.label}${sameLabel(item.label) ? ` (${unitLabel(item.unit, language)})` : ''} · ${tr('{0}곳', item.shops)}`, item.key === key, 'discovery.price',
-        () => choose(item.key), tr('{0}, {1}, {2}곳 값 있음', item.label, unitLabel(item.unit, language), item.shops)))}
-    </ScrollView>}
+    {/* Only the chips near the screen are drawn: Toronto women's hair had 989 items and drawing them all froze the sheet (owner 2026-12-27). */}
+    {items.length > 0 && <FlatList horizontal analyticsId="discovery.price" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.itemRow}
+      data={items} keyExtractor={item => item.key} initialNumToRender={12} windowSize={5}
+      renderItem={({ item }) => pill(item.key, `${item.label}${repeated.has(item.label) ? ` (${unitLabel(item.unit, language)})` : ''} · ${tr('{0}곳', item.shops)}`, item.key === key, 'discovery.price',
+        () => choose(item.key), tr('{0}, {1}, {2}곳 값 있음', item.label, unitLabel(item.unit, language), item.shops))} />}
     {view === 'table' && columns.length ? table() : <>
       {fresh.length >= 3 && result.median !== undefined && <PriceRange key={key} prices={fresh.map(row => row.price.price).sort((a, b) => a - b)} median={result.median} />}
       {/* One ad after the fourth priced card, the place list's spacing (owner 2026-12-10: earn without crowding the compare); never in the table. */}
