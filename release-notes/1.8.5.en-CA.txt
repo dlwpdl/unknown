@@ -1,0 +1,2 @@
+Prices in the Compare tab open faster, with less freezing for services that list many items, such as hair.
+The feed no longer loads ads before you reach them.
