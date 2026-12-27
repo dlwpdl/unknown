@@ -3,6 +3,8 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "strict": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./.expo/cache/tsconfig.tsbuildinfo",
     "paths": {
       "@/*": [
         "./src/*"
