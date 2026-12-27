@@ -62,7 +62,7 @@
     "admin": "GLING_LOCAL_ADMIN=1 expo export --clear --platform web --output-dir .admin-dist && python3 scripts/serve-admin.py",
     "check:public-web": "node scripts/check-public-web.mjs",
     "storage:usage": "python3 scripts/storage-usage.py",
-    "test": "node --experimental-strip-types --test scripts/*.test.mjs",
+    "test": "node --import ./scripts/test-transpile-cache.mjs --experimental-strip-types --test scripts/*.test.mjs",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
