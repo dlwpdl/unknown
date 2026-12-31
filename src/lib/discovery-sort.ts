@@ -12,6 +12,16 @@ export function discoveryDistanceKm(item: Pick<DiscoveryItem, 'latitude' | 'long
   return 6371*2*Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
+/** The other city whose centre is nearest to `point` and within 80 km (Toronto's own suburbs reach about 65), or null around `cityId` and far from every city. */
+export function otherCityAt<T extends { id: string; center: PostPin }>(point: PostPin, cityId: string, cities: readonly T[]): T | null {
+  let near: T | null = null, best = 80;
+  for (const city of cities) {
+    const km = discoveryDistanceKm(point, city.center);
+    if (km !== null && km <= best) { near = city; best = km; }
+  }
+  return near?.id === cityId ? null : near;
+}
+
 /**
  * The zoom that shows `origin` with its `count` nearest points around it, within 150pt of the middle on a 512px-tile map (12–16).
  * Without a located point the city zoom (11) stays.

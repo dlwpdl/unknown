@@ -43,7 +43,7 @@ function gps({ granted = true, fix, defer = false } = {}) {
     Location: { Accuracy: { Balanced: 3 }, requestForegroundPermissionsAsync: async () => { calls.push('permission'); return { granted }; },
       getCurrentPositionAsync: async () => { calls.push('gps'); return defer ? new Promise(resolve => { finish = resolve; }) : value; } },
     play: kind => calls.push(kind), setLocating: value => { changes.locating = value; }, setLocationError: value => { changes.error = value; },
-    setSelectedId: value => { changes.selectedId = value; }, setCenter: value => { changes.center = value; }, setUserLocation: value => { changes.userLocation = value; }, setTimeout: () => 1, clearTimeout() {},
+    setSelectedId: value => { changes.selectedId = value; }, setMoved: value => { changes.moved = value; }, setCenter: value => { changes.center = value; }, setUserLocation: value => { changes.userLocation = value; }, setTimeout: () => 1, clearTimeout() {},
   });
   return { ...exports, changes, calls, locationRevision, AppState, finish: () => finish(value) };
 }

@@ -53,7 +53,7 @@ import { useAuth } from '@/lib/auth';
 import { useCommunityCity } from '@/lib/community-city';
 import { bindBusinessPlaces, loadCityBusinessLinks, loadCityBusinessMapPhotos, loadCityWebshops, type BusinessMapPhotos, type Webshop } from '@/lib/webshops';
 import { DELIVERY_PARTNERS, deliveryPartnerPlace } from '@/lib/delivery-partners';
-import { discoveryDistanceKm, nearbyZoom, sortDiscoveryItems } from '@/lib/discovery-sort';
+import { discoveryDistanceKm, nearbyZoom, otherCityAt, sortDiscoveryItems } from '@/lib/discovery-sort';
 import { DISCOVERY_CATEGORIES, PLACE_STATUS, PLACE_SUBCATEGORIES, PRICE_LEVELS, TOP25_GOLD, discoveryDays, discoveryEvent, mapPinEvent, discoveryKind, discoveryEventOnDays, discoveryMatches, discoveryPlace, discoveryRefines, EVENT_KINDS, eventKindMatches, eventKindOptions, mapAppUrl, mergeCityTop25, pinSubcategory, placeHot, placeStatuses, priceSymbol, type DiscoveryDate, type DiscoveryFilter, type DiscoveryItem, type EventKind, type MapPlaceStatus } from '@/lib/discovery';
 import type { DiscoveryBounds } from '@/lib/discovery-map-html';
 import { inBounds } from '@/lib/listing-details';
@@ -513,6 +513,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
   const onMoved = useCallback((bounds: DiscoveryBounds, zoom?: number) => setMoved(prev => prev && prev.zoom === zoom && JSON.stringify(prev.bounds) === JSON.stringify(bounds) ? prev : { bounds, zoom }), []);
   // The map covers Canada; Seoul stays in the city picker as coming soon but is left off the zoomed-out map (owner 2026-12-11).
   const mapCities = useMemo(() => CITIES.filter(value => value.province !== 'KR').map(value => ({ id: value.id, name: tr(value.name), englishName: value.englishName, open: value.state === 'open' })), [tr]);
+  const cityCenters = useMemo(() => mapCities.map(value => { const [longitude, latitude] = mapCityCenter(value.englishName); return { ...value, center: { latitude, longitude } }; }), [mapCities]);
   const locate = async () => {
     if (locating) return;
     const revision = ++locationRevision.current; setLocating(true); setLocationError('');
@@ -527,7 +528,7 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
       if (!freshMapFix(fix)) throw new Error('INACCURATE');
       setUserLocation({ latitude: fix.latitude, longitude: fix.longitude });
       // No ring (owner 2026-11-08): the map gliding to the dot is the answer, and the list's own lookup was never a tap.
-      setSelectedId(null); setCenter({ latitude: fix.latitude, longitude: fix.longitude, requestId: revision });
+      setSelectedId(null); setMoved(null); setCenter({ latitude: fix.latitude, longitude: fix.longitude, requestId: revision }); // The last pan no longer says what is on screen.
     } catch (error) {
       if (revision !== locationRevision.current) return;
       play('warning'); setLocationError(error instanceof Error && error.message === 'PERMISSION' ? LOCATION_OFF : "현재 위치를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
@@ -813,7 +814,10 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
     >{orderButton(item)}<ReservationButton website={item.place?.website} style={styles.reserve} /></DiscoveryRow></View>{adsSupported && !loading && !current?.errors.length && !selectedFilters.includes('top25') && index === 3 && contentAdPosition(index, listedCount) && <FeedAd key={`ad-after-${item.id}`} surface="map" />}</>,
     [showUnknown, listedCount, unknownRow, clayBox, theme, rowNow, userLocation, onClose, visibleResultIds, viewerScope, friendsOf, savesOf, statusesOf, open, orderButton, loading, current?.errors.length, selectedFilters, openRow, focusOn]);
   // What the filter button counts: chosen chips and sub-chips, each condition, and a date other than the chip's own default.
-  const searchHere = !!moved && moved.bounds !== region && (moved.zoom ?? FAR_ZOOM) >= FAR_ZOOM && sheet !== 'full' && !cardShown;
+  // Every list and pin here is this city's, so over another city the map is empty and "search here" finds nothing: say so instead (owner 2026-12-31).
+  const lookingAt = moved ? { latitude: (moved.bounds.south + moved.bounds.north) / 2, longitude: (moved.bounds.west + moved.bounds.east) / 2 } : center;
+  const otherCity = lookingAt && (moved?.zoom ?? FAR_ZOOM) >= FAR_ZOOM && sheet !== 'full' && !cardShown ? otherCityAt(lookingAt, city.id, cityCenters) : null;
+  const searchHere = !otherCity && !!moved && moved.bounds !== region && (moved.zoom ?? FAR_ZOOM) >= FAR_ZOOM && sheet !== 'full' && !cardShown;
   // As a tab there is no back button; the bottom edge already stops above the tab bar (iOS inset includes it, Android content ends at it).
   // The route opened from a list wears the shared round-back bar (owner 2026-11-04 "위쪽: 동그란 뒤로 + 가운데 제목"); the tab and the chat sheet keep their own row.
   const routeHeader = !tab && !onClose;
@@ -878,6 +882,14 @@ function CityMap({ city, placeId, onClose, initialFilter, tab, slot }: { city: (
         <SymbolView name={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} size={IconSize.inline} tintColor={theme.accent} />
         <ThemedText type="smallBold" themeColor="accent">{tr('이 지역에서 다시 찾기')}</ThemedText>
       </Pressable>}
+      {otherCity && <View pointerEvents="box-none" style={[styles.otherCity, { top: mapFiltersHeight, bottom: sheet === 'closed' ? rowBottom : sheetCover }]}>
+        <View accessibilityLiveRegion="polite" style={styles.otherCityCard}>
+          {/* Same registered target as the title's city picker: both change the map's city. */}
+          <StateCard kind="search" analyticsId="discovery.open" title={tr('지금 {0} 쪽을 보고 있어요', otherCity.name)}
+            body={otherCity.open ? tr('이 지도에는 {0} 정보만 나와요.', tr(city.name)) : tr('이 지도에는 {0} 정보만 나와요. {1} 지도는 아직 준비 중이에요.', tr(city.name), otherCity.name)}
+            {...otherCity.open ? { actionLabel: tr('{0} 지도로 바꾸기', otherCity.name), onAction: () => chooseCity(otherCity.id) } : {}} />
+        </View>
+      </View>}
       {/* An open place card has its own fold arrow on the same line; the list pill comes back once the card folds (QA 2026-12-09). */}
       {sheet === 'closed' && !meetupsOnly && !cardShown && (!servicesOpen || !!serviceSub) && <Pressable ref={listClear} analyticsId="discovery.mode" accessibilityRole="button" accessibilityLabel={serviceSub ? tr('가격 비교 보기') : tr("리스트 보기")} onPress={() => showList('half')} style={[styles.listLink, { backgroundColor: clay ? 'transparent' : theme.card, borderColor: clay ? 'transparent' : theme.line, bottom: rowBottom }]}>{clay && <ClayPillFill kind="white" />}<ClayIcon clay="list" claySize={24} name={{ ios: 'list.bullet', android: 'format_list_bulleted', web: 'format_list_bulleted' }} size={18} tintColor={theme.text} /><View style={styles.listLinkText}><ThemedText type="smallBold" accessibilityLiveRegion="polite">{serviceSub ? tr('가격 비교 보기') : tr(limited || more ? '목록 {0}개+' : '목록 {0}개', items.length)}</ThemedText>{!serviceSub && sortKnown && <ThemedText type="caption" themeColor="accent">{sortLabel}</ThemedText>}</View></Pressable>}
       {serviceCard ? <Reanimated.View key={serviceCard.id} entering={reduced ? undefined : SlideInDown.duration(ControlMotion.expandMs)} exiting={reduced ? undefined : SlideOutDown.duration(ControlMotion.sheetCloseMs)}
@@ -1136,6 +1148,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   sheetSummary: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 16, paddingRight: 8, paddingBottom: 6 },
   unknownRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14 },
+  otherCity: { position: 'absolute', left: 64, right: 64, alignItems: 'center', justifyContent: 'center' }, otherCityCard: { maxWidth: 320 },
   searchHere: { position: 'absolute', alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   screen: { flex: 1 }, header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8 }, tabHeader: { paddingLeft: 16 }, headerActions: { flexDirection: 'row', alignItems: 'center' },
   icon: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, heading: { flex: 1, gap: 2 },
