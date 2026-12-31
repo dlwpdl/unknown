@@ -34,8 +34,13 @@ if (process.env.GLING_PRERENDER_POSTS === '1') {
   // Prerendered posts are the indexable copies; the /post?id= shell below stays noindex.
   const posts = existsSync(join(directory, 'posts')) ? readdirSync(join(directory, 'posts')).filter(file => file.endsWith('.html')) : [];
   assert.ok(posts.length > 0 && sitemap.includes('https://gling.ca/posts/'), 'Public post pages were not prerendered');
-  const page = readFileSync(join(directory, 'posts', posts[0]), 'utf8');
-  assert.ok(page.includes('content="index, follow') && page.includes('id="gling-static-post"') && !/noindex/.test(page), 'Prerendered post must be indexable with static content');
+  // Thin posts are kept out of search on purpose, so only the ones the sitemap lists must be indexable.
+  const listed = posts.filter(file => sitemap.includes(`https://gling.ca/posts/${file.replace(/\.html$/, '')}<`));
+  assert.ok(listed.length > 0, 'No prerendered post is listed in the sitemap');
+  for (const file of listed) {
+    const page = readFileSync(join(directory, 'posts', file), 'utf8');
+    assert.ok(page.includes('content="index, follow') && page.includes('id="gling-static-post"') && !/noindex/.test(page), `Prerendered post must be indexable with static content: ${file}`);
+  }
   assert.ok(sitemap.includes('https://gling.ca/business<'), 'Business page is missing from the sitemap');
   const companies = existsSync(join(directory, 'company')) ? readdirSync(join(directory, 'company')).filter(file => file.endsWith('.html')) : [];
   assert.ok(companies.length > 0 && sitemap.includes('https://gling.ca/company/'), 'Public business profiles were not prerendered');
