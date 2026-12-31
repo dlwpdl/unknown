@@ -9,6 +9,7 @@ import * as discovery from '../src/lib/discovery.ts';
 import { bindBusinessPlaces } from '../src/lib/webshops.ts';
 import * as postMaps from '../src/lib/post-maps.ts';
 import * as discoverySort from '../src/lib/discovery-sort.ts';
+import { mapCityCenter } from '../src/lib/post-map-html.ts';
 import * as location from '../src/lib/location.ts';
 import { tr } from '../src/i18n/index.ts';
 import { contentAdPosition } from '../src/lib/content-ad-placement.ts';
@@ -57,7 +58,7 @@ function mount({ rowMore, serviceMids = [], cities = [], routeParams = {}, light
     '@/lib/delivery-partners': { DELIVERY_PARTNERS: [], deliveryPartnerPlace: () => undefined },
     '@/lib/webshops': { bindBusinessPlaces: (...args) => bindBusinessPlaces(...args).map(item => ({ ...item, ...business[item.sourceId] })), loadCityBusinessLinks: loadLinks, loadCityBusinessMapPhotos: loadPhotos, loadCityWebshops: loadWebshops },
     '@/components/live-bubbles': { useLive: () => ({ status: 'idle', map: null }), useLiveMarkers: () => noMarkers, useMeetupMarkers: () => noMarkers, useKeepClearOfNotice: () => ({ current: null }), LiveDock: 'LiveDock', LiveSheets: 'LiveSheets' },
-    '@/lib/live-bubbles': { loadLiveMap: async () => {} }, '@/lib/post-map-html': { mapCityCenter: () => [-123.12, 49.28] },
+    '@/lib/live-bubbles': { loadLiveMap: async () => {} }, '@/lib/post-map-html': { mapCityCenter },
     '@/components/discovery-map': { DiscoveryMap: 'DiscoveryMap' }, '@/components/gling-loader': { GlingLoader: 'GlingLoader' },
     '@/components/city-place-photo': { CityPlacePhoto: 'CityPlacePhoto' }, '@/components/category-icon': { CategoryIcon: 'CategoryIcon' },
     '@/components/feed-ad': { FeedAd: 'FeedAd' }, '@/lib/ads': { adsSupported: false }, '@/lib/content-ad-placement': { contentAdPosition },
@@ -757,6 +758,21 @@ test('search this area narrows to the moved map, hides when zoomed out to cities
   nodes(routed.render()).find(node => node.type === 'DiscoveryMap').props.onCity('toronto');
   assert.deepEqual(JSON.parse(JSON.stringify(routed.routes.at(-1))), { setParams: { cityId: 'toronto' } }, 'a map opened for a city link changes its own link');
   assert.deepEqual(routed.chosenCities, []);
+});
+
+test('panning to another city says this map is one city’s and offers the switch instead of an empty search', () => {
+  const cities = [{ id: 'vancouver', name: '밴쿠버', englishName: 'Vancouver', state: 'open' }, { id: 'toronto', name: '토론토', englishName: 'Toronto', state: 'open' }, { id: 'calgary', name: '캘거리', englishName: 'Calgary', state: 'soon' }];
+  const view = mount({ cities }); let tree = view.render();
+  const around = (latitude, longitude, zoom = 11) => { nodes(tree).find(node => node.type === 'DiscoveryMap').props.onMoved({ west: longitude - 0.2, south: latitude - 0.1, east: longitude + 0.2, north: latitude + 0.1 }, zoom); tree = view.render(); };
+  const notice = () => nodes(tree).find(node => node.type === 'StateCard' && /쪽을 보고 있어요/.test(node.props.title));
+  const searchHere = () => nodes(tree).some(node => node.props?.analyticsId === 'discovery.search-here');
+  assert.ok(!notice(), 'nothing before a pan');
+  around(49.19, -122.85); assert.ok(!notice() && searchHere(), 'Surrey is still the Vancouver map');
+  around(43.65, -79.38); assert.equal(notice().props.title, '지금 토론토 쪽을 보고 있어요'); assert.match(notice().props.body, /밴쿠버 정보만/); assert.ok(!searchHere());
+  notice().props.onAction(); assert.deepEqual(view.chosenCities, ['toronto']);
+  around(51.05, -114.07); assert.equal(notice().props.onAction, undefined, 'a city that is not open has no switch'); assert.match(notice().props.body, /캘거리 지도는 아직 준비 중/);
+  around(43.65, -79.38, 5); assert.ok(!notice(), 'the far stage has its own city pills');
+  around(48.43, -123.37); assert.ok(!notice(), 'Victoria is nobody’s other city');
 });
 
 test('map pins carry a second line, featured names and the category id for the drawn icon', () => {
