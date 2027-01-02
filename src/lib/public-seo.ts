@@ -1,6 +1,11 @@
 import { publicPostEvent } from './public-event.ts';
 
 export const PUBLIC_SITE = 'https://gling.ca';
+// Visitors on the first domain move to the same page on gling.ca (owner 2027-01-01). It runs in the page because GitHub Pages cannot
+// redirect, and gling.ca is served from that host (infra/gling-ca-proxy), so a redirect there would loop.
+// shortcut: these pages stay put on Android, where the app claims every gling.ca link and would open its home instead; drop the
+// exception once installed builds claim only the gling.ca pages they can show.
+export const MOVE_TO_PUBLIC_SITE = `if(location.hostname==='gling.ej-entertainment.com'&&!(/Android/i.test(navigator.userAgent)&&/^\\/(apply|partner|report|merchant|auth|terms|privacy|account-deletion|child-safety)(\\/|\\.|$)/.test(location.pathname)))location.replace('${PUBLIC_SITE}'+location.pathname+location.search+location.hash)`;
 // The Play listing without a referrer, for static pages, llms.txt and the app schema (public since 2026-11-12).
 export const PUBLIC_PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.dlwpdl.gling';
 export const PUBLIC_SOURCE = 'https://wjvahbdwmctzpkndqaxa.supabase.co/functions/v1/public-post';

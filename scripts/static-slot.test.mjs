@@ -1,80 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { adoptStatic, revealStatic } from '../src/components/public-web/static-slot.ts';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { adoptStatic } from '../src/components/public-web/static-slot.ts';
+import { MOVE_TO_PUBLIC_SITE } from '../src/lib/public-seo.ts';
 
-// A tiny DOM: nodes know their parent; removal and appendChild keep `isConnected` honest.
-function page(ids) {
-  const nodes = new Map();
-  const body = { id: 'body', children: [], isConnected: true };
-  const attach = (node, parent) => {
-    if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(child => child !== node);
-    node.parentNode = parent; parent.children.push(node); node.isConnected = parent.isConnected;
-  };
-  const make = id => {
-    const node = { id, children: [], parentNode: null, isConnected: false,
-      appendChild: child => attach(child, node),
-      remove: () => { node.parentNode.children = node.parentNode.children.filter(child => child !== node); node.parentNode = null; node.isConnected = false; nodes.delete(id); } };
-    nodes.set(id, node);
-    return node;
-  };
-  for (const id of ids) attach(make(id), body);
-  globalThis.document = { getElementById: id => nodes.get(id) ?? null };
-  return { body, slot: () => { const node = make(`slot-${nodes.size}`); attach(node, body); return node; }, has: id => nodes.has(id) };
-}
-
-test('without the wait marker the copy moves into its slot right away', () => {
-  const dom = page(['gling-static-city']);
-  const slot = dom.slot();
-  adoptStatic('gling-static-city')(slot);
-  assert.equal(slot.children[0].id, 'gling-static-city');
+test('build-time copy moves into its slot once', () => {
+  const copy = { parentNode: null };
+  const slot = { children: [], appendChild(node) { node.parentNode = slot; slot.children.push(node); } };
+  globalThis.document = { getElementById: id => id === 'gling-static-hub' ? copy : null };
+  const ref = adoptStatic('gling-static-hub');
+  ref(null); ref(slot); ref(slot);
+  assert.deepEqual(slot.children, [copy]);
 });
 
-test('home/city pages keep the copy in place until the feed is in, then swap in one step', () => {
-  const dom = page(['gling-static-wait', 'gling-static-city', 'gling-static-home']);
-  const slot = dom.slot();
-  adoptStatic('gling-static-city')(slot);
-  assert.equal(slot.children.length, 0, 'nothing moves while the reader is hidden');
-  assert.equal(dom.body.children[1].id, 'gling-static-city');
-  revealStatic(['gling-static-home']);
-  assert.equal(slot.children[0].id, 'gling-static-city');
-  assert.ok(!dom.has('gling-static-home') && !dom.has('gling-static-wait'), 'crawler copy and the hide rule go together');
+const go = (href, userAgent = 'Mozilla/5.0 (iPhone)') => {
+  const url = new URL(href); let moved = null;
+  vm.runInNewContext(MOVE_TO_PUBLIC_SITE, { navigator: { userAgent }, location: { hostname: url.hostname, pathname: url.pathname, search: url.search, hash: url.hash, replace: to => { moved = to; } } });
+  return moved;
+};
+test('the first domain moves every page to the same address on gling.ca', () => {
+  const old = 'https://gling.ej-entertainment.com';
+  for (const path of ['/', '/vancouver', '/post?id=1&shared=1', '/?utm_source=naver', '/partner#token', '/auth/callback?code=x', '/merchant/']) assert.equal(go(old + path), `https://gling.ca${path}`);
+  assert.equal(go('https://gling.ca/vancouver'), null, 'gling.ca is served from the same files and must not loop');
+  assert.equal(go('http://localhost:8081/'), null);
 });
-
-test('a failed feed shows the reader but keeps the home copy above it', () => {
-  const dom = page(['gling-static-wait', 'gling-static-home']);
-  revealStatic([]);
-  assert.ok(dom.has('gling-static-home') && !dom.has('gling-static-wait'));
+test('on Android, pages the app cannot show stay in the browser', () => {
+  const old = 'https://gling.ej-entertainment.com', android = 'Mozilla/5.0 (Linux; Android 15)';
+  for (const path of ['/apply?event=x', '/partner#t', '/merchant/', '/merchant', '/terms.html', '/privacy']) assert.equal(go(old + path, android), null);
+  for (const path of ['/', '/toronto', '/applying']) assert.equal(go(old + path, android), `https://gling.ca${path}`);
 });
-
-test('a slot that left the page before the reveal is skipped', () => {
-  const dom = page(['gling-static-wait', 'gling-static-city']);
-  const slot = dom.slot();
-  adoptStatic('gling-static-city')(slot);
-  slot.remove();
-  revealStatic(['gling-static-home']);
-  assert.equal(dom.body.children[0].id, 'gling-static-city', 'the copy stays where it was');
-});
-
-test('a feed that never answers still shows the reader after the fallback wait', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const dom = page(['gling-static-wait', 'gling-static-city', 'gling-static-home']);
-  const slot = dom.slot();
-  adoptStatic('gling-static-city')(slot);
-  t.mock.timers.tick(7999);
-  assert.ok(dom.has('gling-static-wait'), 'still waiting just before the fallback');
-  t.mock.timers.tick(1);
-  assert.equal(slot.children[0].id, 'gling-static-city');
-  assert.ok(dom.has('gling-static-home') && !dom.has('gling-static-wait'), 'reader shows under the copy, like a failed feed');
-  revealStatic(['gling-static-home']);
-  assert.ok(!dom.has('gling-static-home'), 'a late feed still drops the crawler copy');
-});
-
-test('a feed that answers in time cancels the fallback', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const dom = page(['gling-static-wait', 'gling-static-city', 'gling-static-home']);
-  adoptStatic('gling-static-city')(dom.slot());
-  revealStatic(['gling-static-home']);
-  const fresh = page(['gling-static-wait', 'gling-static-home']);
-  t.mock.timers.tick(10000);
-  assert.ok(fresh.has('gling-static-wait'), 'no stray reveal fires later');
+test('both page shells run the move first', () => {
+  for (const file of ['web', 'merchant-web']) assert.match(readFileSync(new URL(`../src/${file}/+html.tsx`, import.meta.url), 'utf8'), /<meta charSet="utf-8" \/>\s*<script dangerouslySetInnerHTML=\{\{ __html: MOVE_TO_PUBLIC_SITE \}\}/);
 });

@@ -3,7 +3,7 @@ import { Children, cloneElement, isValidElement, type PropsWithChildren } from '
 import { WebNightColors } from '@/constants/theme';
 import { publicFaqSchema, publicHomeSchema, publicImmigrationSchema, publicSettlementSchema } from '@/components/public-web/metadata';
 import { publicEnglishSchema } from '@/components/public-web/english';
-import { jsonLd } from '@/lib/public-seo';
+import { jsonLd, MOVE_TO_PUBLIC_SITE } from '@/lib/public-seo';
 
 export default function RootHtml({ children, pathname }: PropsWithChildren<{ pathname: string }>) {
   const { htmlAttributes, bodyAttributes, headNodes, bodyNodes } = useServerDocumentContext();
@@ -11,6 +11,7 @@ export default function RootHtml({ children, pathname }: PropsWithChildren<{ pat
     <html {...htmlAttributes} lang={pathname === '/en' ? 'en' : 'ko'} data-fixed-lang={pathname === '/en' ? 'en' : undefined} style={{ ...htmlAttributes?.style, backgroundColor: WebNightColors.background, colorScheme: 'dark' }}>
       <head>
         <meta charSet="utf-8" />
+        <script dangerouslySetInnerHTML={{ __html: MOVE_TO_PUBLIC_SITE }} />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
         <meta name="theme-color" content={WebNightColors.background} />

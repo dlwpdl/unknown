@@ -28,7 +28,7 @@ import { publicMerchantId, publicWebTarget } from '@/lib/public-web';
 import { buildSharedPostUrl } from '@/lib/sharing';
 import { publicWebClient } from '@/lib/public-web-client';
 import { jsonLd, postSeo, publicCitySubpage, publicCitySubpageMeta, publicCompanyUrl, publicMeetupsMeta, publicSiteName, PUBLIC_SITE } from '@/lib/public-seo';
-import { adoptStatic, revealStatic } from './static-slot';
+import { adoptStatic, BUILD_FILLED } from './static-slot';
 import { publicHomeSchema } from './metadata';
 import { InteractionFeedbackProvider, useInteractionFeedback } from '@/lib/interaction-feedback';
 import { loadMerchantSource, merchantSourceActionLabel, trackPublicMerchantSourceClick, type MerchantSource } from '@/lib/merchant-source';
@@ -230,9 +230,8 @@ function ReaderContent() {
   }, [sub?.kind, play]);
 
   useEffect(() => {
-    // The build-time home/city copy (scripts/finish-public-web.mjs) is for crawlers without JavaScript; drop it once the live feed is in.
-    // The reader stays hidden until then, so swapping copy for feed moves nothing on screen. A failed feed keeps the copy above it.
-    if (current) revealStatic(current.failed ? [] : ['gling-static-home']);
+    // The build-time post list under the page (scripts/finish-public-web.mjs) is for crawlers without JavaScript; drop it once the live feed is in.
+    if (current && !current.failed) globalThis.document?.getElementById?.('gling-static-home')?.remove();
   }, [current]);
 
   useEffect(() => {
@@ -303,7 +302,7 @@ function ReaderContent() {
           <div className="reader-intro"><p>{ko ? '밴쿠버·토론토·몬트리올 한인이 동네 정보를 묻고 모임을 찾는 무료 앱, 글링이에요.' : 'Gling is a free app where Koreans in Vancouver, Toronto and Montreal ask about their neighbourhood and find meetups.'}</p>
             <div className="reader-intro-action"><InstallAction className="reader-primary" onPress={() => play('selection')} /><AppStoreRating /></div></div>
           <div className="reader-section-heading"><div><h1 id="stories">{meetupPage ? ko ? publicMeetupsMeta.heading : 'Meetups' : cityHub ? ko ? `${city.name} 한인 커뮤니티` : `Korean community in ${city.englishName}` : path === '/' && !filters.size ? ko ? '캐나다 한인 커뮤니티 글링' : 'Gling, the Korean community in Canada' : ko ? '오늘' : 'Today'}</h1><p>{meetupPage ? ko ? '소모임이든 축제 동행이든 여기서 둘러보고, 참여는 앱에서 해요.' : 'Explore a meetup, then join in the app.' : ko ? '이 도시에서 나누는 이야기' : 'Stories from your city'}</p></div><span>{tr(city.name)} · {tr(tag?.label ?? '전체 이야기')}</span></div>
-          {cityPage && <div ref={adoptStatic('gling-static-city')} />}
+          {cityPage && <div data-static-slot="gling-static-city" dangerouslySetInnerHTML={BUILD_FILLED} suppressHydrationWarning />}
           <form key={`${city.id}:${tag?.id ?? ''}`} className="reader-filters" action={meetupPage ? '/meetups' : '/'} method="get">
             <label>{ko ? '도시' : 'City'}<select name="city" defaultValue={city.id} onChange={() => play('selection')}>{cities.map((item) => <option value={item.id} key={item.id}>{tr(item.name)}</option>)}</select></label>
             {!meetupPage && <label>{ko ? '주제' : 'Topic'}<select name="tag" defaultValue={tag?.slug ?? ''} onChange={() => play('selection')}><option value="">{ko ? '전체 이야기' : 'All stories'}</option>{TAGS.map((item) => <option value={item.slug} key={item.id}>{tr(item.label)}</option>)}</select></label>}
@@ -324,7 +323,7 @@ function ReaderContent() {
             </article>{contentAdPosition(index, current.posts.length) && <FeedAd key={`ad-after-${item.id}`} />}</Fragment>; })}</InteractionFeedbackProvider>}
           </div>}
           {current?.more && <button data-analytics="web_control_11" className="reader-more" onClick={() => { play('selection'); void more(); }} disabled={busy}>{busy ? ko ? '불러오는 중…' : 'Loading…' : meetupPage ? ko ? '모임 더 보기' : 'More meetups' : ko ? '이야기 더 보기' : 'More stories'}</button>}
-          {cityPage && <div ref={adoptStatic('gling-static-city-pages')} />}
+          {cityPage && <div data-static-slot="gling-static-city-pages" dangerouslySetInnerHTML={BUILD_FILLED} suppressHydrationWarning />}
         </> : company ? <InteractionFeedbackProvider>{merchantId
           ? <PublicMerchantProfile key={merchantId} merchantId={merchantId} />
           : hydrated ? <div className="reader-notice"><h1>{ko ? '비즈니스 프로필을 찾을 수 없어요' : 'Business profile not found'}</h1><p>{ko ? '올바른 비즈니스 프로필 링크를 열어 주세요.' : 'Check the link and try again.'}</p></div>
@@ -352,6 +351,7 @@ function ReaderContent() {
       </div>
       <aside id="app"><AppInvitation target={target} body={sub?.kind === 'place' ? '이 장소에 후기를 남기거나 같이 갈 모임을 찾으려면 앱에서 열어 주세요.' : undefined} /></aside>
     </main>}
+    {browse && <div data-static-slot="gling-static-home" dangerouslySetInnerHTML={BUILD_FILLED} suppressHydrationWarning />}
     <InstallBar />
     <PublicFooter />
   </div>;
