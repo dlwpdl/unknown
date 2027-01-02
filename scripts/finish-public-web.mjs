@@ -12,13 +12,16 @@ import { loadPlaceCatalog, loadPlaceRatings, publicPlaces, writePublicPlaces } f
 
 const LINK = 'color:#CBB9FF';
 const SECTION = 'max-width:720px;margin:24px auto;padding:20px;color:#F6F3F0;font:16px/1.6 system-ui,sans-serif';
-// Pages that swap this copy for the live feed keep the reader hidden until then (src/components/public-web/static-slot.ts),
-// so the swap is one change instead of the whole reader jumping up from below the copy.
-const WAIT = '<style id="gling-static-wait">#root{display:none}</style>';
+// The designed page is already in the HTML, so crawler copy goes into the empty elements reader.tsx renders for it, the post list
+// last: visitors see the design at once, not a plain list until the scripts load, and nothing above the list moves when it goes.
+function fillStaticSlot(html, id, copy) {
+  const slot = `<div data-static-slot="${id}"></div>`;
+  return html.includes(slot) ? html.replace(slot, () => slot.replace('></div>', () => `>${copy}</div>`)) : html.replace('</body>', () => `${copy}</body>`);
+}
 const label = slug => TAGS.find(tag => tag.slug === slug)?.label ?? slug;
 const ldScript = value => `<script type="application/ld+json">${jsonLd(value)}</script>`;
 
-// Crawler copy for the home and city hubs; the reader removes #gling-static-home once the live feed renders.
+// Crawler copy under the home and city hubs; the reader removes #gling-static-home once the live feed renders.
 function staticHub(cities, posts, city) {
   const list = (city ? posts.filter(post => post.cityId === city.id) : posts).slice(0, 30);
   return `<section id="gling-static-home" lang="ko" style="${SECTION}">`
@@ -62,7 +65,7 @@ function collectionSchema(url, name, description, posts, crumbs, lastReviewed) {
   ] };
 }
 
-// Kept on the city page (the reader moves it next to the live feed) so the city's own facts and paths stay visible.
+// Kept on the city page (next to the live feed) so the city's own facts and paths stay visible.
 function cityBlock(city, facts, hubs, hasPlaces = false) {
   const own = [...hubs.values()].filter(hub => hub.cityId === city.id).sort((a, b) => b.count - a.count);
   const business = own.find(hub => hub.tagSlug === 'business');
@@ -294,12 +297,11 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
     if (!existsSync(target)) continue;
     const own = city ? posts.filter(post => post.cityId === city.id) : [];
     const kept = city ? cityBlock(city, cityFacts(city, posts, meetups, now), hubs, shell && places.some(entry => entry.cityId === city.id)) : '';
-    // Page numbers come after the post list; the reader moves them under the live feed.
+    // Page numbers sit under the live feed.
     const pageNav = city ? pageList(city, Math.ceil(own.length / CITY_PAGE_SIZE), 1, 'gling-static-city-pages') : '';
     const schema = city ? ldScript(collectionSchema(`${PUBLIC_SITE}/${city.id}`, `${city.name} 한인 커뮤니티`, publicAboutGling, own.slice(0, CITY_PAGE_SIZE), [['글링', '/'], [city.name, `/${city.id}`]])) : '';
-    const html = readFileSync(target, 'utf8')
-      .replace('</head>', () => `${home}${city ? '' : languages}${schema}${WAIT}</head>`)
-      .replace(/<body[^>]*>/, match => `${match}${kept}${staticHub(cities, posts, city)}${pageNav}`);
+    let html = readFileSync(target, 'utf8').replace('</head>', () => `${home}${city ? '' : languages}${schema}</head>`);
+    for (const [id, copy] of [['gling-static-city', kept], ['gling-static-home', staticHub(cities, posts, city)], ['gling-static-city-pages', pageNav]]) if (copy) html = fillStaticSlot(html, id, copy);
     writeFileSync(target, html);
     // /vancouver/ (with the slash) now hits the folder above; serve the same page there, canonical to /vancouver.
     if (city && existsSync(join(directory, city.id))) writeFileSync(join(directory, city.id, 'index.html'), html);
@@ -318,7 +320,7 @@ export function finishPublicWeb(directory = 'dist', posts = [], companies = [], 
       { '@type': 'CollectionPage', '@id': `${PUBLIC_SITE}/meetups`, url: `${PUBLIC_SITE}/meetups`, name: publicMeetupsMeta.heading, description: publicMeetupsMeta.description, inLanguage: 'ko', isPartOf: { '@id': `${PUBLIC_SITE}/#website` } },
       { '@type': 'BreadcrumbList', itemListElement: [['글링', '/'], ['모임', '/meetups']].map(([name, item], index) => ({ '@type': 'ListItem', position: index + 1, name, item: `${PUBLIC_SITE}${item}` })) },
     ] };
-    writeFileSync(meetupsFile, readFileSync(meetupsFile, 'utf8').replace('</head>', `${WAIT}${ldScript(meetupsSchema)}</head>`).replace(/<body[^>]*>/, match => `${match}${copy}`));
+    writeFileSync(meetupsFile, fillStaticSlot(readFileSync(meetupsFile, 'utf8').replace('</head>', () => `${ldScript(meetupsSchema)}</head>`), 'gling-static-home', copy));
   }
   const day = value => { const time = Date.parse(value); return Number.isFinite(time) ? `<lastmod>${new Date(time).toISOString().slice(0, 10)}</lastmod>` : ''; };
   // `/?city=` pages canonicalize to `/`, so only distinct pages are listed. /visited canonicalizes to itself for the first city.
